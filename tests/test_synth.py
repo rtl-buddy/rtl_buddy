@@ -3116,6 +3116,35 @@ def test_synth_suite_config_loads_xfail_flags(tmp_path):
             {"tool": "yosys", "got": "str"},
             ["tool_overrides.yosys", "mapping", "str"],
         ),
+        pytest.param(
+            "synth.failed",
+            {"synth": "demo", "returncode": 17, "log": "a/synth_yosys.log"},
+            ['"demo"', "exited with code 17", "a/synth_yosys.log"],
+            id="synth.failed-exit",
+        ),
+        pytest.param(
+            "synth.failed",
+            {
+                "synth": "demo",
+                "returncode": -9,
+                "signal": "SIGKILL",
+                "log": "a/synth_yosys.log",
+            },
+            ["killed by SIGKILL", "out-of-memory", "a/synth_yosys.log"],
+            id="synth.failed-sigkill",
+        ),
+        pytest.param(
+            "synth.failed",
+            {"synth": "demo", "returncode": 0, "log": "a/synth_yosys.log"},
+            ["exited 0", "correctness gate", "a/synth_yosys.log"],
+            id="synth.failed-check",
+        ),
+        pytest.param(
+            "synth.failed",
+            {"synth": "demo", "log": "a/synth_yosys.log"},
+            ['"demo"', "before the tool started"],
+            id="synth.failed-not-started",
+        ),
     ],
 )
 def test_synth_override_human_messages_are_specific(event, fields, expected_substrings):
@@ -3169,6 +3198,51 @@ def test_yosys_failed_rerun_leaves_no_stale_netlist(tmp_path, monkeypatch):
     assert not rtlil.exists()
 
 
+def test_yosys_backend_kill_names_the_signal(tmp_path, monkeypatch, caplog):
+    model = _setup_run(tmp_path)
+    synth_cfg = SynthConfig(
+        name="s",
+        desc="",
+        model=model,
+        tool="yosys",
+        constraints=None,
+        params=None,
+        defines=None,
+        platform=None,
+        _reglvl=None,
+        tool_overrides=None,
+    )
+    ys = YosysSynth(
+        "t", synth_cfg=synth_cfg, tool_cfg=_tool_cfg(), suite_dir=str(tmp_path)
+    )
+    calls = []
+    monkeypatch.setattr(
+        synth_yosys_module, "task_status", lambda *a, **kw: nullcontext()
+    )
+    monkeypatch.setattr(
+        synth_yosys_module,
+        "run_managed_process",
+        _fake_managed_process(returncode=-9, calls=calls),
+    )
+
+    with caplog.at_level(logging.WARNING):
+        result = ys.run()
+
+    log = ys._log_path()
+    assert len(calls) == 1
+    assert isinstance(result, SynthFailResults)
+    assert result.results["desc"].startswith(
+        "Yosys was killed by SIGKILL (returncode -9); a SIGKILL usually comes "
+        "from the out-of-memory killer"
+    )
+    assert result.results["desc"].endswith(f"; see {log}")
+    assert [
+        r.rtl_fields
+        for r in caplog.records
+        if getattr(r, "rtl_event", None) == "synth.failed"
+    ] == [{"synth": "s", "returncode": -9, "signal": "SIGKILL", "log": log}]
+
+
 def test_openroad_failed_yosys_stage_leaves_no_stale_netlist(tmp_path, monkeypatch):
     """A failed stage 1 leaves no netlist for stage 2, `rb pnr` or `rb power`."""
     from rtl_buddy.tools import synth_openroad as synth_openroad_module
@@ -3218,7 +3292,7 @@ def test_openroad_failed_yosys_stage_leaves_no_stale_netlist(tmp_path, monkeypat
     result = or_synth.run()
 
     assert isinstance(result, SynthFailResults)
-    assert "Yosys stage failed" in result.results["desc"]
+    assert result.results["desc"].startswith("Yosys exited with code 1; see ")
     assert not mapped.exists()
     assert not rtlil.exists()
 
@@ -3469,7 +3543,7 @@ def test_openroad_yosys_stage_writes_then_fails_removes_the_netlist(
     result = or_synth.run()
 
     assert isinstance(result, SynthFailResults)
-    assert "Yosys stage failed" in result.results["desc"]
+    assert result.results["desc"].startswith("Yosys exited with code 1; see ")
     assert not netlist.exists()
 
 
@@ -4428,6 +4502,143 @@ def test_openroad_stage1_ignores_a_tristate_bus(tmp_path, monkeypatch):
     _patch_openroad_yosys(monkeypatch, write_log=_TRISTATE_WARNING * 8)
     _, ok, desc = or_synth._run_yosys_stage(fl)
     assert (ok, desc) == (True, None)
+
+
+# Stage-1 failures report the Yosys exit status (#1104)
+
+_SIGKILL_HINT = (
+    "; a SIGKILL usually comes from the out-of-memory killer or the batch "
+    "scheduler's memory or time limit, so the log can end without an error"
+)
+
+
+def _synth_failed_events(caplog) -> list[dict]:
+    return [
+        r.rtl_fields
+        for r in caplog.records
+        if getattr(r, "rtl_event", None) == "synth.failed"
+    ]
+
+
+@pytest.mark.parametrize(
+    "returncode, signal_name, desc_head",
+    [
+        pytest.param(17, None, "Yosys exited with code 17", id="exit-17"),
+        pytest.param(
+            -9,
+            "SIGKILL",
+            "Yosys was killed by SIGKILL (returncode -9)" + _SIGKILL_HINT,
+            id="sigkill",
+        ),
+    ],
+)
+def test_openroad_stage1_tool_exit_reports_the_returncode(
+    tmp_path, monkeypatch, caplog, returncode, signal_name, desc_head
+):
+    """A Yosys exit or kill reaches the result and `synth.failed` as itself, not a fixed -1."""
+    or_synth, _fl, _ = _gate_openroad(
+        tmp_path, _AUTOMATIC_FN_SRC, opts_overrides={"static_functions": "allow"}
+    )
+    calls = _patch_openroad_yosys(
+        monkeypatch, returncode=returncode, write_log="partial log\n"
+    )
+    with caplog.at_level(logging.WARNING):
+        result = or_synth.run()
+
+    log = or_synth._yosys_log_path()
+    assert [c[0] for c in calls] == ["yosys"]
+    assert Path(log).read_text() == "partial log\n"
+    assert isinstance(result, SynthFailResults)
+    assert result.results["desc"] == f"{desc_head}; see {log}"
+    expected = {"synth": "s", "returncode": returncode, "log": log}
+    if signal_name is not None:
+        expected["signal"] = signal_name
+    assert _synth_failed_events(caplog) == [expected]
+
+
+@pytest.mark.parametrize(
+    "write_log, desc_fragment",
+    [
+        pytest.param(
+            "ERROR: Module `missing' not found!\n", "1 ERROR(s) in ", id="error-line"
+        ),
+        pytest.param(
+            _SHARED_FORMAL_WARNING, "1 'multiple conflicting drivers'", id="gate"
+        ),
+    ],
+)
+def test_openroad_stage1_check_after_clean_exit_reports_returncode_0(
+    tmp_path, monkeypatch, caplog, write_log, desc_fragment
+):
+    """A log check or gate failing after Yosys exited 0 reports returncode 0, not a tool exit."""
+    or_synth, _fl, _ = _gate_openroad(
+        tmp_path, _AUTOMATIC_FN_SRC, opts_overrides={"static_functions": "allow"}
+    )
+    calls = _patch_openroad_yosys(monkeypatch, returncode=0, write_log=write_log)
+    with caplog.at_level(logging.WARNING):
+        result = or_synth.run()
+
+    log = or_synth._yosys_log_path()
+    assert [c[0] for c in calls] == ["yosys"]
+    assert isinstance(result, SynthFailResults)
+    assert desc_fragment in result.results["desc"]
+    assert log in result.results["desc"]
+    assert _synth_failed_events(caplog) == [{"synth": "s", "returncode": 0, "log": log}]
+
+
+def test_openroad_stage1_gate_before_yosys_reports_no_returncode(
+    tmp_path, monkeypatch, caplog
+):
+    """A gate that fails before Yosys starts leaves `returncode` out of `synth.failed`."""
+    or_synth, _fl, sv = _gate_openroad(
+        tmp_path, _STATIC_FN_SRC, opts_overrides={"static_functions": "error"}
+    )
+    calls = _patch_openroad_yosys(monkeypatch)
+    with caplog.at_level(logging.WARNING):
+        result = or_synth.run()
+
+    assert calls == []
+    assert isinstance(result, SynthFailResults)
+    assert f"{sv}:3: function inc" in result.results["desc"]
+    assert _synth_failed_events(caplog) == [
+        {"synth": "s", "log": or_synth._yosys_log_path()}
+    ]
+
+
+def test_openroad_stage2_kill_names_the_signal(tmp_path, monkeypatch, caplog):
+    from rtl_buddy.tools import synth_openroad as synth_openroad_module
+
+    or_synth, lib, lef = _repair_openroad(tmp_path, repair=False, sdc=False)
+    calls = []
+
+    def _openroad_killed(cmd, stdout, **kwargs):
+        calls.append(cmd)
+
+        class _R:
+            returncode = -9
+
+        return _R()
+
+    monkeypatch.setattr(
+        synth_openroad_module, "task_status", lambda *a, **kw: nullcontext()
+    )
+    monkeypatch.setattr(synth_openroad_module.subprocess, "run", _openroad_killed)
+    with caplog.at_level(logging.WARNING):
+        res = or_synth._run_or_stage(10, [str(lef)], [str(lib)])
+
+    assert len(calls) == 1
+    assert isinstance(res, SynthFailResults)
+    assert res.results["desc"] == (
+        "OpenROAD was killed by SIGKILL (returncode -9)" + _SIGKILL_HINT
+    )
+    assert _synth_failed_events(caplog) == [
+        {
+            "synth": or_synth.synth_cfg.get_name(),
+            "returncode": -9,
+            "signal": "SIGKILL",
+            "log": or_synth._or_log_path(),
+        }
+    ]
 
 
 def test_openroad_stage1_conflicting_drivers_allow(tmp_path, monkeypatch):

@@ -1994,6 +1994,25 @@ def _human_message(event: str, fields: Mapping[str, Any]) -> str:
                 "read_verilog, 1 under Icarus and slang). Drop one of the two "
                 "if the flows are meant to agree"
             )
+        case "synth.failed":
+            synth_name = f'synthesis "{fields.get("synth")}"'
+            code = fields.get("returncode")
+            if code is None:
+                return f"{synth_name}: failed before the tool started"
+            if code == 0:
+                return (
+                    f"{synth_name}: the tool exited 0 but a log check or correctness "
+                    f"gate failed; see {fields.get('log')}"
+                )
+            if isinstance(code, int) and code < 0:
+                sig = fields.get("signal") or f"signal {-code}"
+                hint = (
+                    " (usually the out-of-memory killer or the batch scheduler)"
+                    if sig == "SIGKILL"
+                    else ""
+                )
+                return f"{synth_name}: the tool was killed by {sig}{hint}; see {fields.get('log')}"
+            return f"{synth_name}: the tool exited with code {code}; see {fields.get('log')}"
         case "synth.conflicting_drivers":
             return (
                 f'synthesis "{fields.get("synth")}": {fields.get("count")} '

@@ -4,6 +4,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -68,6 +69,34 @@ def _flag_value(words: list[str], flag: str) -> str | None:
         if word == flag and i + 1 < len(words):
             return words[i + 1]
     return None
+
+
+def exit_signal_name(returncode: int | None) -> str | None:
+    """The signal that killed a process (``SIGKILL``) for a negative return code, else None."""
+    if returncode is None or returncode >= 0:
+        return None
+    try:
+        return signal.Signals(-returncode).name
+    except ValueError:
+        return f"signal {-returncode}"
+
+
+def describe_tool_exit(tool: str, returncode: int) -> str:
+    """Describe a nonzero tool exit: its code, or the signal that killed it.
+
+    A SIGKILL is named as the usual out-of-memory or scheduler kill, since the tool's log then
+    stops without an error of its own.
+    """
+    name = exit_signal_name(returncode)
+    if name is None:
+        return f"{tool} exited with code {returncode}"
+    desc = f"{tool} was killed by {name} (returncode {returncode})"
+    if -returncode == signal.SIGKILL:
+        desc += (
+            "; a SIGKILL usually comes from the out-of-memory killer or the batch "
+            "scheduler's memory or time limit, so the log can end without an error"
+        )
+    return desc
 
 
 # Maximum findings per machine-log line; the total and dropped counts are logged alongside.
@@ -1643,9 +1672,12 @@ class YosysSynth:
                 "synth.failed",
                 synth=self.synth_cfg.get_name(),
                 returncode=result.returncode,
+                signal=exit_signal_name(result.returncode),
                 log=log_path,
             )
-            return self._fail_after_yosys(f"Tool exited with code {result.returncode}")
+            return self._fail_after_yosys(
+                f"{describe_tool_exit('Yosys', result.returncode)}; see {log_path}"
+            )
 
         try:
             with open(log_path, "r") as f:

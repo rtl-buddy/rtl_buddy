@@ -45,7 +45,9 @@ from .synth_yosys import (
     library_fingerprint,
     elaboration_fingerprint,
     emit_frontend_read_cmds,
+    describe_tool_exit,
     describe_unresolved_interfaces,
+    exit_signal_name,
     find_conflicting_driver_warnings,
     find_unresolved_interface_warnings,
     lifetime_scan_inputs,
@@ -130,6 +132,8 @@ class OpenRoadSynth:
         self._constraints_sha256: str | None = None
         self.static_function_findings = 0
         self.unresolved_interfaces = 0
+        # Stage 1's Yosys returncode (negative: killed by that signal); None until Yosys has run.
+        self.yosys_returncode: int | None = None
         # Thread plan resolved by `_write_or_script`; None until stage 2 is scripted.
         self._thread_plan: ThreadPlan | None = None
         # Resolved `blocks:` abstracts, set by the runner.
@@ -357,10 +361,10 @@ class OpenRoadSynth:
     def _run_yosys_stage(self, fl_path: str) -> tuple[int | None, bool, str | None]:
         """Run the Yosys stage and return (gate_count, success, failure description).
 
-        The description is None when the log holds all the detail. The correctness gates supply one
-        because their finding is absent from the Yosys log (lifetime scan) or buried in it
-        (conflicting drivers).
+        The description is None only when Yosys was not started for want of a library, which that
+        event names. Sets ``yosys_returncode`` once Yosys has run.
         """
+        self.yosys_returncode = None
         lib_paths = self._resolve_lib_paths()
         if not lib_paths:
             log_event(
@@ -433,19 +437,24 @@ class OpenRoadSynth:
                     env=yosys_env(self.artefact_dir),
                 )
         clean_stat_json(self._stats_path())
+        self.yosys_returncode = result.returncode
 
         if result.returncode != 0:
-            return None, False, None
+            return (
+                None,
+                False,
+                f"{describe_tool_exit('Yosys', result.returncode)}; see {log_path}",
+            )
 
         try:
             with open(log_path) as f:
                 log_text = f.read()
-        except OSError:
-            return None, False, None
+        except OSError as e:
+            return None, False, f"Yosys exited 0 but {log_path} is unreadable: {e}"
 
         error_lines = [ln for ln in log_text.splitlines() if ln.startswith("ERROR:")]
         if error_lines:
-            return None, False, None
+            return None, False, f"{len(error_lines)} ERROR(s) in {log_path}"
 
         warn_abc_driving_cell_missing(
             log_text, self._abc_constr, self.synth_cfg.get_name(), log_path
@@ -807,11 +816,12 @@ class OpenRoadSynth:
                 "synth.failed",
                 synth=self.synth_cfg.get_name(),
                 returncode=result.returncode,
+                signal=exit_signal_name(result.returncode),
                 log=log_path,
             )
             return SynthFailResults(
                 name=self.name + "/results",
-                desc=f"OpenROAD exited with code {result.returncode}",
+                desc=describe_tool_exit("OpenROAD", result.returncode),
             )
 
         try:
@@ -1175,12 +1185,14 @@ class OpenRoadSynth:
 
         gate_count, yosys_ok, yosys_desc = self._run_yosys_stage(fl_path)
         if not yosys_ok:
+            # returncode 0: Yosys ran clean and a log check or correctness gate failed; None: never started.
             log_event(
                 logger,
                 logging.WARNING,
                 "synth.failed",
                 synth=self.synth_cfg.get_name(),
-                returncode=-1,
+                returncode=self.yosys_returncode,
+                signal=exit_signal_name(self.yosys_returncode),
                 log=self._yosys_log_path(),
             )
             # Stage 1 writes the netlist before its trailing `stat`; a crash or ERROR can leave one behind.
