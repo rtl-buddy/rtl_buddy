@@ -605,6 +605,12 @@
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/fpga/configure-fpgayaml.md"
         },
         {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/fpga/#measure-a-block-out-of-context",
+          "slug": "measure-a-block-out-of-context",
+          "title": "Measure a block out of context",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/fpga/measure-a-block-out-of-context.md"
+        },
+        {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/fpga/#share-parts-with-platforms",
           "slug": "share-parts-with-platforms",
           "title": "Share parts with platforms",

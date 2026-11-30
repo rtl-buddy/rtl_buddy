@@ -6,7 +6,7 @@ Use machine mode for automation:
 rb --machine fpga demo_fpga > result.json
 ```
 
-Vivado results can include LUT, FF, BRAM and DSP utilization; WNS, TNS and hold slack; timing status and failing paths; power; DRC counts; methodology warnings; and the bitstream path. openXC7 emits the smaller set described above.
+Every passing result carries `design_state`: `routed`, or `synthesized` for an out-of-context run. Vivado results can include LUT, FF, BRAM and DSP utilization; WNS, TNS and hold slack; timing status and failing paths; power; DRC counts; methodology warnings; and the bitstream path. openXC7 emits the smaller set described above.
 
 To close timing:
 
