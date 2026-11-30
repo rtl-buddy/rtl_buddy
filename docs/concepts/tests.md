@@ -189,6 +189,7 @@ rb regression --share-build
 `--dispatch` implies it. Verilator, VCS, Icarus and xezim support it; with another builder, or an absolute `builder-simv`, the test uses its own build directory and logs why sharing was declined.
 
 - Builds live in `artefacts/.shared-builds/obj_dir_<hash>/`. Plusargs, seeds and simulation timeouts do not affect the build; compile options, plusdefines, the simulator and the resolved filelist do.
+- The simulator is identified by its executable's name and real path. Two spellings of one install, such as a bare name and the path `PATH` finds or a symlink from another tool tree, share a build. Another install gets its own build directory, and an upgrade in place rebuilds in the same one.
 - Reuse requires that no tracked input under the project root changed by content. Regenerating a file byte-for-byte reuses the build; any real edit rebuilds it.
 - Verilator reports the files it read, so headers, `-y` library files and the Verilator binary itself invalidate the build.
 - VCS, Icarus and xezim report none, so every file under each `+incdir+` directory (recursively) and `-y` directory (flat) is tracked. Editing, adding or removing any of them rebuilds.

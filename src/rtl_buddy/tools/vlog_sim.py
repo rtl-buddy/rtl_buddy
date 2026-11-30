@@ -2765,6 +2765,9 @@ class VlogSim:
         (``("dir", recursive)``, ``"file"``, ``"filelist-cwd"``, ``"filelist-rel"``,
         ``"embedded"`` or ``"output"``).
 
+        ``key_cmd[0]``, the executable, is never yielded: it is not a compile input,
+        and :meth:`_fingerprint_toolchain` identifies the install it names.
+
         A token not yielded is not a path and stays verbatim. In particular a
         define's value (``+define+DATA="/checkout/data.hex"``, ``-D``, ``-G``,
         ``-pvalue+``, any ``key=value``) is compiled into the model and must not be
@@ -2772,7 +2775,7 @@ class VlogSim:
         :meth:`_cmd_path_tokens` drops it before anything is read.
         """
         awaiting = None
-        for index, token in enumerate(key_cmd):
+        for index, token in enumerate(key_cmd[1:], start=1):
             if not isinstance(token, str):
                 awaiting = None
                 continue
@@ -2820,16 +2823,20 @@ class VlogSim:
     def _relativise_cmd(self, key_cmd):
         """The compile line as the fingerprint records it.
 
-        Verbatim outside cache mode. In cache mode only the tokens
-        :meth:`_cmd_token_roles` recognises as paths are relativised against the
-        project root.
+        The executable is recorded by name alone. Its directory is only one spelling
+        of the install, which the ``toolchain`` entry identifies (see
+        :meth:`_fingerprint_toolchain`); the name stays because a multi-call binary
+        dispatches on it. The rest is verbatim outside cache mode. In cache mode only
+        the tokens :meth:`_cmd_token_roles` recognises as paths are relativised
+        against the project root.
         """
+        recorded = [os.path.basename(key_cmd[0]), *key_cmd[1:]]
         if self.shared_build_root is None:
-            return list(key_cmd)
+            return recorded
         relocatable = {index for index, _, _, _ in self._cmd_token_roles(key_cmd)}
         return [
             self._stamp_relpath(token) if index in relocatable else token
-            for index, token in enumerate(key_cmd)
+            for index, token in enumerate(recorded)
         ]
 
     def _nested_filelist_tokens(self, filelist_path, *, seen, depth, base):
@@ -3071,17 +3078,26 @@ class VlogSim:
     def _fingerprint_toolchain(self, exe):
         """Which simulator install this build would come out of.
 
-        ``cmd`` records the configured executable name, the same string whichever
-        install ``PATH`` resolves. Without this entry, switching simulators would
-        leave every shared stamp validating and the run would report PASS on the old
-        toolchain's binary.
+        ``cmd`` records the executable by name only, the same string whichever
+        install it names. Without this entry, switching simulators would leave every
+        shared stamp validating and the run would report PASS on the old toolchain's
+        binary.
 
-        ``exe`` goes in the key, so two installs get two build dirs. Size, mtime and
-        version go in the stamp, so an in-place upgrade rebuilds in place.
+        ``exe`` is the real path of what ``PATH`` or the configured path resolves to,
+        and goes in the key: two installs get two build dirs, while two spellings of
+        one install (a bare name and its absolute path, or a symlink from a layered
+        tool tree) share one. Size, mtime and version go in the stamp, so an in-place
+        upgrade rebuilds in place.
+
+        The real path assumes a launcher finds its install from its real location,
+        as Verilator's ``bin/verilator`` does (``FindBin``'s ``$RealBin``). The
+        version is probed through the spelling the compile executes, so a launcher
+        that resolves its install from the name it was run by still invalidates the
+        stamp when that install differs, for families with a version banner.
         """
         resolved = shutil.which(exe)
         entry = {
-            "exe": resolved or exe,
+            "exe": exe if resolved is None else os.path.realpath(resolved),
             "size": None,
             "mtime_ns": None,
             "version": None,
