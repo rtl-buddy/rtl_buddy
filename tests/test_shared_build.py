@@ -4236,11 +4236,25 @@ def test_a_gated_job_declines_on_a_missing_stamp_beside_a_real_simv(
     assert "not recompiling" in sim.compile_fail_desc
 
 
+@pytest.mark.parametrize(
+    ("record", "reason"),
+    [
+        ({"fingerprint_sha": "sha"}, "no readable stamp"),
+        # #1052: a config the build job prepared and held records no build of its own.
+        (
+            {},
+            "the verilate job left no usable build of it, and its preproc here put "
+            "it in this build",
+        ),
+    ],
+    ids=["recorded", "prepared-here"],
+)
 def test_a_gated_job_names_a_released_build_the_build_job_held(
-    tmp_path, monkeypatch, caplog
+    tmp_path, monkeypatch, caplog, record, reason
 ):
     """A build the build job left alone because its key had released simulations is
-    reported with the build job's reason, not as a compile the build job made."""
+    reported with the build job's reason, not as a compile the build job made, and
+    is not recompiled under the simulation reservation."""
     import logging as _logging
 
     _write_source(tmp_path)
@@ -4252,13 +4266,7 @@ def test_a_gated_job_names_a_released_build_the_build_job_held(
         tmp_path,
         failed=[],
         built=["test_b"],
-        builds=[
-            {
-                "test": "test_b",
-                "fingerprint_sha": "sha",
-                "released_build_changed": "no readable stamp",
-            }
-        ],
+        builds=[{"test": "test_b", **record, "released_build_changed": reason}],
     )
     sim = _gated(tmp_path, monkeypatch, "test_b", envelope=envelope)
     _stamp_path(sim).unlink()
@@ -4268,9 +4276,9 @@ def test_a_gated_job_names_a_released_build_the_build_job_held(
 
     assert calls == []
     (rejected,) = _events(caplog, "compile.build_stamp_rejected")
-    assert rejected["released_build_changed"] == "no readable stamp"
+    assert rejected["released_build_changed"] == reason
     desc = sim.compile_fail_desc
-    assert "no readable stamp" in desc and "released" in desc
+    assert reason in desc and "released" in desc
     assert "build job built this test" not in desc
     assert str(tmp_path / "artefacts" / ".dispatch" / "build-rtl_buddy-1.log") in desc
 
