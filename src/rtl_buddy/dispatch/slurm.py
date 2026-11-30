@@ -23,6 +23,7 @@ import subprocess
 import tempfile
 import time
 from collections.abc import Sequence
+from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
@@ -151,20 +152,108 @@ def _is_transient_refusal(stderr: str | None) -> bool:
     return any(marker in text for marker in _TRANSIENT_SUBMIT_ERRORS)
 
 
+# sbatch gave up waiting for the controller's answer. The controller may have accepted
+# the job all the same, so the submission is never repeated: the queue is searched for
+# the job instead (see `SlurmDispatchBackend._await_unanswered`). sbatch itself does
+# not retry this error, for the same reason.
+_UNANSWERED_SUBMIT_ERRORS = ("socket timed out on send/recv operation",)
+# An unanswered submission's queue is searched after the same doubling waits as a
+# retry, until the next wait would pass SUBMIT_ADOPT_DEADLINE_SEC since the answer
+# failed. Past that, the run fails without resubmitting. Five minutes is MUNGE's
+# default credential lifetime, after which a request the controller had not yet read
+# is refused rather than queued.
+SUBMIT_ADOPT_DEADLINE_SEC = 300
+# Seconds a job's submit time may precede the attempt, for clock differences between
+# the head and the controller.
+_ADOPT_CLOCK_SKEW_SEC = 10
+
+
+def _is_unanswered(stderr: str | None) -> bool:
+    text = (stderr or "").lower()
+    return any(marker in text for marker in _UNANSWERED_SUBMIT_ERRORS)
+
+
+def _last_line(stderr: str | None) -> str:
+    text = (stderr or "").strip()
+    return text.splitlines()[-1] if text else ""
+
+
+def _last_long_option(argv: Sequence[str], option: str) -> str | None:
+    """The value of the last ``--option=value`` in ``argv``, the one sbatch obeys."""
+    found = None
+    for arg in argv:
+        if arg.startswith(f"{option}="):
+            found = arg.partition("=")[2]
+    return found
+
+
 class _SbatchOutcome(NamedTuple):
     proc: subprocess.CompletedProcess
-    # Resubmissions after the first attempt, and seconds spent waiting between them.
+    # Resubmissions after the first attempt, and seconds from it to this outcome.
     retries: int
     waited_sec: float
+    # Set when the last attempt went unanswered (`_UNANSWERED_SUBMIT_ERRORS`) and no
+    # job of it was taken over: the job name searched for, the searches made and how
+    # many of them could not read the queue, the jobs found when more than one could be
+    # it, and why the queue was not searched at all.
+    unanswered: bool = False
+    job_name: str | None = None
+    searches: int = 0
+    failed_searches: int = 0
+    candidates: tuple[str, ...] = ()
+    unsearched: str = ""
+    # The cluster selection, for the `squeue -M` the advice prints.
+    clusters: str | None = None
 
     def retry_note(self) -> str:
-        """`` (still refused after N retries over Ss)`` once a retry was made, else empty."""
-        if not self.retries:
+        """A parenthetical on the retries and searches made, or empty."""
+        notes = []
+        if self.retries:
+            # The searches' note gives the time when there is one.
+            over = "" if self.searches else f" over {round(self.waited_sec)}s"
+            notes.append(
+                f"still refused after {self.retries} "
+                f"{'retry' if self.retries == 1 else 'retries'}{over}"
+            )
+        if self.unanswered:
+            notes.append("not resubmitted")
+            if self.candidates:
+                notes.append(
+                    f"{len(self.candidates)} jobs named {self.job_name} found "
+                    f"({', '.join(self.candidates)}), so none was taken as this one"
+                )
+            elif self.searches:
+                failed = (
+                    f", {self.failed_searches} of which could not read the queue"
+                    if self.failed_searches
+                    else ""
+                )
+                notes.append(
+                    f"no job named {self.job_name} found in the queue after "
+                    f"{self.searches} "
+                    f"{'search' if self.searches == 1 else 'searches'} over "
+                    f"{round(self.waited_sec)}s{failed}"
+                )
+            elif self.unsearched:
+                notes.append(f"the queue was not searched: {self.unsearched}")
+        if not notes:
             return ""
+        return f" ({'; '.join(notes)})"
+
+    def advice(self) -> str:
+        """What to do about an unanswered submission, appended after sbatch's message."""
+        if not self.unanswered:
+            return ""
+        where = f" -M {self.clusters}" if self.clusters else ""
+        look = (
+            f"; look for it with `squeue{where} --user=$USER --name={self.job_name}` "
+            "and cancel it"
+            if self.job_name
+            else "; look for it with squeue and cancel it"
+        )
         return (
-            f" (still refused after {self.retries} "
-            f"{'retry' if self.retries == 1 else 'retries'} over "
-            f"{round(self.waited_sec)}s)"
+            "; the controller did not answer, so it may still have queued the job, "
+            f"and rb never submits it twice{look} before rerunning"
         )
 
 
@@ -791,6 +880,9 @@ class SlurmDispatchBackend(DispatchBackend):
         # Retired after the first failure, so a hung `squeue` costs its timeout once per
         # run.
         self._dedup_probe_available = True
+        # Base ids of every job this backend was given, so the search for an unanswered
+        # submission's job never takes one of them.
+        self._accepted_base_ids: set[str] = set()
         # Drain-poll state filter per cluster; a missing entry means the full
         # `_DRAIN_FILTER`. Per cluster because federated clusters can run different
         # Slurm versions, and narrowing to the oldest would hide held jobs on newer
@@ -1113,16 +1205,17 @@ class SlurmDispatchBackend(DispatchBackend):
             else []
         )
         cmd += ["--wrap", shlex.join(build_job_argv(spec))]
-        outcome = self._run_sbatch(cmd, cwd=spec.suite_dir, what="build job")
+        what = "verilate job" if spec.phase == BUILD_PHASE_VERILATE else "build job"
+        outcome = self._run_sbatch(cmd, cwd=spec.suite_dir, what=what)
         proc = outcome.proc
         if proc.returncode != 0:
             raise FatalRtlBuddyError(
-                f"sbatch failed for build job (rc={proc.returncode})"
-                f"{outcome.retry_note()}: {proc.stderr.strip()}"
+                f"sbatch failed for {what} (rc={proc.returncode})"
+                f"{outcome.retry_note()}: {proc.stderr.strip()}{outcome.advice()}"
             )
         job_id, cluster = self._accepted_on(proc.stdout)
         if not job_id:
-            raise FatalRtlBuddyError("sbatch returned no job id for build job")
+            raise FatalRtlBuddyError(f"sbatch returned no job id for {what}")
         if inflight:
             # WARNING so the console shows why this build waits, with ids to inspect.
             # Cancel only a held or abandoned predecessor; cancelling a healthy one
@@ -1175,9 +1268,12 @@ class SlurmDispatchBackend(DispatchBackend):
         Returns an :class:`_SbatchOutcome`; the caller reports a final failure. Only
         refusals matching :data:`_TRANSIENT_SUBMIT_ERRORS` are retried, so nothing was
         queued by the attempt being repeated; a submission stopped by its timeout is
-        not, whatever sbatch printed. ``run`` makes one attempt and returns a
-        :class:`subprocess.CompletedProcess`, by default running ``cmd`` directly.
-        ``abandon`` is polled through each wait as :meth:`_guarded_sbatch` polls it.
+        not, whatever sbatch printed. One sbatch reports unanswered
+        (:data:`_UNANSWERED_SUBMIT_ERRORS`) is never repeated either: the queue is
+        searched for its job instead (:meth:`_await_unanswered`). ``run`` makes one
+        attempt and returns a :class:`subprocess.CompletedProcess`, by default running
+        ``cmd`` directly. ``abandon`` is polled through each wait as
+        :meth:`_guarded_sbatch` polls it.
         """
         if run is None:
 
@@ -1187,11 +1283,26 @@ class SlurmDispatchBackend(DispatchBackend):
         started = time.monotonic()
         retries = 0
         while True:
+            # Wall-clock, to compare with the submit time squeue reports.
+            attempted_at = time.time()
             proc = run()
             waited = time.monotonic() - started
-            if proc.returncode in (0, _TIMED_OUT) or not _is_transient_refusal(
-                proc.stderr
-            ):
+            if proc.returncode == 0:
+                self._record_accepted(proc.stdout)
+                return _SbatchOutcome(proc, retries, waited)
+            if proc.returncode != _TIMED_OUT and _is_unanswered(proc.stderr):
+                return self._await_unanswered(
+                    cmd,
+                    proc,
+                    cwd=cwd,
+                    what=what,
+                    jobs=jobs,
+                    attempted_at=attempted_at,
+                    started=started,
+                    retries=retries,
+                    abandon=abandon,
+                )
+            if proc.returncode == _TIMED_OUT or not _is_transient_refusal(proc.stderr):
                 return _SbatchOutcome(proc, retries, waited)
             delay = min(
                 SUBMIT_RETRY_BACKOFF_MAX_SEC,
@@ -1211,19 +1322,192 @@ class SlurmDispatchBackend(DispatchBackend):
                 delay_sec=delay,
                 waited_sec=round(waited),
                 deadline_sec=SUBMIT_RETRY_DEADLINE_SEC,
-                error=proc.stderr.strip().splitlines()[-1]
-                if proc.stderr.strip()
-                else "",
+                error=_last_line(proc.stderr),
             )
-            self._notify_before_wait()
-            if abandon is None:
-                time.sleep(delay)
+            self._wait_to_submit(delay, what=what, abandon=abandon)
+
+    def _wait_to_submit(self, delay: float, *, what: str, abandon) -> None:
+        """Sleep ``delay`` seconds before the next attempt or search.
+
+        The hooks hear of the wait first. ``abandon`` is polled through it, and raises
+        :class:`SubmissionAbandoned` once it returns true.
+        """
+        self._notify_before_wait()
+        if abandon is None:
+            time.sleep(delay)
+            return
+        until = time.monotonic() + delay
+        while (left := until - time.monotonic()) > 0:
+            if abandon():
+                raise SubmissionAbandoned(f"submission of {what} given up")
+            time.sleep(min(_SUBMIT_POLL_S, left))
+
+    def _record_accepted(self, stdout: str) -> None:
+        job_id, _cluster = _parsable_submission(stdout)
+        if job_id:
+            self._accepted_base_ids.add(job_id)
+
+    def _await_unanswered(
+        self,
+        cmd: list[str],
+        proc: subprocess.CompletedProcess,
+        *,
+        cwd,
+        what: str,
+        jobs: int,
+        attempted_at: float,
+        started: float,
+        retries: int,
+        abandon,
+    ) -> _SbatchOutcome:
+        """Take over the job of a submission sbatch reports unanswered, or fail.
+
+        The controller may have accepted the job without answering, and may still accept
+        a request it has not yet read, so resubmitting could run the job twice: two
+        builds writing one build directory, or a duplicated sim array. The queue is
+        searched instead (:meth:`_submitted_since`), after the doubling waits a retry
+        uses, until the next wait would pass :data:`SUBMIT_ADOPT_DEADLINE_SEC`. A job
+        found is answered as sbatch would have answered it. Otherwise the outcome fails,
+        and its :meth:`_SbatchOutcome.advice` says the job may still be queued.
+        """
+        job_name = _last_long_option(cmd, "--job-name")
+        chdir = _last_long_option(cmd, "--chdir")
+        selection = self._cluster_selection()
+        unsearched = ""
+        if job_name is None:
+            unsearched = "the submission names no job"
+        elif selection is not None and _is_multi_cluster(selection):
+            unsearched = (
+                f"sbatch-args select several clusters ({selection}), and Slurm "
+                "picks one at submit, so no one queue holds the job"
+            )
+        unanswered_at = time.monotonic()
+        searches = 0
+        failed_searches = 0
+        candidates: tuple[str, ...] = ()
+        while not unsearched:
+            delay = min(
+                SUBMIT_RETRY_BACKOFF_MAX_SEC,
+                SUBMIT_RETRY_BACKOFF_SEC * 2**searches,
+            )
+            if time.monotonic() - unanswered_at + delay > SUBMIT_ADOPT_DEADLINE_SEC:
+                break
+            log_event(
+                logger,
+                logging.WARNING,
+                "dispatch.submit_unanswered",
+                backend=self.name,
+                what=what,
+                jobs=jobs,
+                job_name=job_name,
+                search=searches + 1,
+                delay_sec=delay,
+                deadline_sec=SUBMIT_ADOPT_DEADLINE_SEC,
+                error=_last_line(proc.stderr),
+            )
+            self._wait_to_submit(delay, what=what, abandon=abandon)
+            searches += 1
+            found = self._submitted_since(
+                job_name, chdir=chdir, since=attempted_at, cwd=cwd
+            )
+            if found is None:
+                failed_searches += 1
                 continue
-            until = time.monotonic() + delay
-            while (left := until - time.monotonic()) > 0:
-                if abandon():
-                    raise SubmissionAbandoned(f"submission of {what} given up")
-                time.sleep(min(_SUBMIT_POLL_S, left))
+            if not found:
+                continue
+            if len(found) > 1:
+                candidates = tuple(found)
+                break
+            job_id = found[0]
+            self._accepted_base_ids.add(job_id)
+            log_event(
+                logger,
+                logging.WARNING,
+                "dispatch.submit_adopted",
+                backend=self.name,
+                what=what,
+                jobs=jobs,
+                job_name=job_name,
+                job_id=job_id,
+                cluster=self.cluster,
+            )
+            # Answered as `sbatch --parsable` would have; the cluster is the selected
+            # one, which `_accepted_on` falls back to.
+            accepted = subprocess.CompletedProcess(cmd, 0, f"{job_id}\n", "")
+            return _SbatchOutcome(
+                accepted, retries, time.monotonic() - started, searches=searches
+            )
+        return _SbatchOutcome(
+            proc,
+            retries,
+            time.monotonic() - started,
+            unanswered=True,
+            job_name=job_name,
+            searches=searches,
+            failed_searches=failed_searches,
+            candidates=candidates,
+            unsearched=unsearched,
+            clusters=selection,
+        )
+
+    def _submitted_since(
+        self, job_name: str, *, chdir: str | None, since: float, cwd
+    ) -> list[str] | None:
+        """Base ids of this user's jobs that an unanswered submission may have made.
+
+        A job qualifies when its name is ``job_name``, it works in ``chdir``, it was
+        submitted no earlier than ``since`` (less :data:`_ADOPT_CLOCK_SKEW_SEC`), and
+        this backend was not already given it. Finished jobs count, since a short one
+        may be over before the search. ``None`` when the queue cannot be read. The
+        queue is the selected cluster's; the caller rules out a multi-cluster selection.
+        """
+        try:
+            user = getpass.getuser()
+        except Exception:  # noqa: BLE001 - no login name, no search
+            return None
+        argv = [
+            "squeue",
+            *([] if self.cluster is None else ["-M", self.cluster]),
+            "--noheader",
+            # %F is an array's base id, so every task line names the same job.
+            "--format=%F|%V|%Z",
+            f"--user={user}",
+            f"--name={job_name}",
+            "--states=all",
+        ]
+        try:
+            result = subprocess.run(
+                argv,
+                capture_output=True,
+                text=True,
+                cwd=cwd,
+                timeout=_DEDUP_TIMEOUT_SEC,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if result.returncode != 0:
+            return None
+        found = []
+        for line in result.stdout.splitlines():
+            job_id, _, rest = line.strip().partition("|")
+            submitted, _, workdir = rest.partition("|")
+            # `-M` adds a `CLUSTER: name` banner.
+            if not job_id[:1].isdigit() or job_id in self._accepted_base_ids:
+                continue
+            try:
+                # squeue prints the submit time in the head's local time.
+                submitted_at = datetime.fromisoformat(submitted.strip()).timestamp()
+            except ValueError:
+                continue
+            if submitted_at < math.floor(since) - _ADOPT_CLOCK_SKEW_SEC:
+                continue
+            if chdir is not None and os.path.normpath(
+                workdir.strip()
+            ) != os.path.normpath(chdir):
+                continue
+            if job_id not in found:
+                found.append(job_id)
+        return found
 
     def _accepted_on(self, stdout: str) -> tuple[str, str | None]:
         """``(job id, cluster)`` for a submission just made.
@@ -1267,18 +1551,18 @@ class SlurmDispatchBackend(DispatchBackend):
         delay_sec: float = 0.0,
     ) -> JobHandle:
         argv = self._sbatch_argv(spec, dependency, delay_sec)
-        outcome = self._run_sbatch(argv, cwd=spec.suite_dir, what=spec.display_name())
+        kind = "sim job" if isinstance(spec, TestJobSpec) else "elab job"
+        what = f"{kind} {spec.display_name()}"
+        outcome = self._run_sbatch(argv, cwd=spec.suite_dir, what=what)
         proc = outcome.proc
         if proc.returncode != 0:
             raise FatalRtlBuddyError(
-                f"sbatch failed for {spec.display_name()} "
-                f"(rc={proc.returncode}){outcome.retry_note()}: {proc.stderr.strip()}"
+                f"sbatch failed for {what} (rc={proc.returncode})"
+                f"{outcome.retry_note()}: {proc.stderr.strip()}{outcome.advice()}"
             )
         job_id, cluster = self._accepted_on(proc.stdout)
         if not job_id:
-            raise FatalRtlBuddyError(
-                f"sbatch returned no job id for {spec.display_name()}"
-            )
+            raise FatalRtlBuddyError(f"sbatch returned no job id for {what}")
         fields = {
             "backend": self.name,
             "job_id": job_id,
@@ -1322,7 +1606,7 @@ class SlurmDispatchBackend(DispatchBackend):
         if proc.returncode != 0:
             raise FatalRtlBuddyError(
                 f"sbatch failed for the coverage job (rc={proc.returncode})"
-                f"{outcome.retry_note()}: {proc.stderr.strip()}"
+                f"{outcome.retry_note()}: {proc.stderr.strip()}{outcome.advice()}"
             )
         job_id, cluster = self._accepted_on(proc.stdout)
         if not job_id:
@@ -1399,7 +1683,7 @@ class SlurmDispatchBackend(DispatchBackend):
                 )
             raise FatalRtlBuddyError(
                 f"sbatch failed for {spec.display_name()} (rc={returncode})"
-                f"{outcome.retry_note()}: {detail}"
+                f"{outcome.retry_note()}: {detail}{outcome.advice()}"
             )
         job_id, cluster = self._accepted_on(stdout)
         if not job_id:
@@ -1837,7 +2121,10 @@ class SlurmDispatchBackend(DispatchBackend):
         outcome = self._run_sbatch(
             cmd,
             cwd=specs[0].suite_dir,
-            what=f"array {job_name}{where}",
+            what=(
+                f"{'sim' if isinstance(specs[0], TestJobSpec) else 'elab'} array "
+                f"{job_name}{where}"
+            ),
             jobs=len(specs),
         )
         proc = outcome.proc
@@ -1845,7 +2132,7 @@ class SlurmDispatchBackend(DispatchBackend):
             raise FatalRtlBuddyError(
                 f"sbatch array submit failed{where} ({len(specs)} jobs, "
                 f"rc={proc.returncode}){outcome.retry_note()}: {proc.stderr.strip()}"
-                f"{self._array_limit_hint(proc.stderr)}"
+                f"{outcome.advice()}{self._array_limit_hint(proc.stderr)}"
             )
         base_id, cluster = self._accepted_on(proc.stdout)
         if not base_id:

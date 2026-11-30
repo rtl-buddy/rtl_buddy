@@ -2430,6 +2430,387 @@ def test_a_single_job_refused_at_max_job_count_is_resubmitted(monkeypatch):
     assert clock.sleeps == [30]
 
 
+_IO_ERROR = (
+    "sbatch: error: Batch job submission failed: "
+    "I/O error writing script/environment to file"
+)
+_SOCKET_TIMEOUT = (
+    "sbatch: error: Batch job submission failed: "
+    "Socket timed out on send/recv operation"
+)
+
+
+def _squeue_time(offset_sec: float = 0.0) -> str:
+    """A submit time as squeue prints it, ``offset_sec`` from now in local time."""
+    import datetime
+    import time
+
+    return datetime.datetime.fromtimestamp(time.time() + offset_sec).strftime(
+        "%Y-%m-%dT%H:%M:%S"
+    )
+
+
+def _scripted_queue(calls, sbatch, searches=()):
+    """subprocess.run stand-in answering each command from its own script.
+
+    ``sbatch`` holds (returncode, stdout, stderr) per submission; ``searches`` the
+    stdout of each search for an unanswered submission's job (``None`` makes that
+    search fail). The build job's dedup probe finds nothing; ``scancel`` and the array
+    limit probe succeed. Every call is recorded, and an unscripted one fails the test.
+    """
+    sbatch, searches = list(sbatch), list(searches)
+
+    def run(argv, capture_output=True, text=True, cwd=None, timeout=None):
+        argv = list(argv)
+        if argv[0] == "scontrol":
+            return _scontrol_result(None)
+        calls.append(argv)
+        if argv[0] == "sbatch":
+            rc, out, err = sbatch.pop(0)
+            return SimpleNamespace(returncode=rc, stdout=out, stderr=err)
+        if argv[0] == "squeue" and "--format=%F|%V|%Z" in argv:
+            out = searches.pop(0)
+            if out is None:
+                return SimpleNamespace(returncode=1, stdout="", stderr="timed out")
+            return SimpleNamespace(returncode=0, stdout=out, stderr="")
+        if argv[0] == "squeue":
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+        if argv[0] == "scancel":
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+        raise AssertionError(f"unexpected command {argv}")
+
+    return run
+
+
+def _submit_sim(backend, tmp_path):
+    return [backend.submit(_spec())]
+
+
+def _submit_elab(backend, tmp_path):
+    from rtl_buddy.dispatch.base import ElabJobSpec
+
+    spec = ElabJobSpec(
+        model_name="top",
+        profile_name="lint",
+        suite_dir="/proj/verif/blk",
+        model_config_path="/proj/verif/blk/models.yaml",
+        result_json=tmp_path / "elab.json",
+    )
+    return [backend.submit(spec)]
+
+
+def _submit_array(backend, tmp_path):
+    return backend.submit_array(
+        [_spec(run_id=i) for i in range(1, 4)], array_dir=tmp_path / "arr"
+    )
+
+
+def _submit_build(backend, tmp_path):
+    return [backend.submit_build(_build_spec())]
+
+
+def _submit_verilate(backend, tmp_path):
+    return [backend.submit_build(_build_spec(phase=base_module.BUILD_PHASE_VERILATE))]
+
+
+def _submit_coverage(backend, tmp_path):
+    from rtl_buddy.dispatch.base import CoverageJobSpec
+
+    spec = CoverageJobSpec(
+        suite_dir="/proj/verif/blk",
+        spec_json=tmp_path / "cov.json",
+        result_json=tmp_path / "cov-result.json",
+    )
+    return [backend.submit_coverage(spec)]
+
+
+def _submit_pnr_stage(backend, tmp_path):
+    from rtl_buddy.dispatch.base import PnrStageJobSpec
+
+    spec = PnrStageJobSpec(
+        suite_dir="/proj/pd/blk",
+        run_name="blk",
+        run_dir="/proj/pd/blk/artefacts/blk",
+        stage="cts",
+        openroad="openroad",
+        pnr_log="/proj/pd/blk/artefacts/blk/pnr.log",
+    )
+    return [backend.submit_pnr_stage(spec)]
+
+
+def _guard_through_run(monkeypatch):
+    """Send the P&R stage's guarded sbatch through the faked ``subprocess.run``."""
+
+    def guarded(self, cmd, *, spec, abandon):
+        proc = slurm_module.subprocess.run(cmd, capture_output=True, text=True)
+        return proc.returncode, proc.stdout, proc.stderr
+
+    monkeypatch.setattr(SlurmDispatchBackend, "_guarded_sbatch", guarded)
+
+
+# (submit, what the failure names, the directory the job works in)
+_SUBMIT_KINDS = {
+    "sim": (_submit_sim, "sbatch failed for sim job basic (rc=1)", "/proj/verif/blk"),
+    "elab": (
+        _submit_elab,
+        "sbatch failed for elab job top:lint (rc=1)",
+        "/proj/verif/blk",
+    ),
+    "array": (
+        _submit_array,
+        "sbatch array submit failed (3 jobs, rc=1)",
+        "/proj/verif/blk",
+    ),
+    "build": (_submit_build, "sbatch failed for build job (rc=1)", "/proj/verif/blk"),
+    "verilate": (
+        _submit_verilate,
+        "sbatch failed for verilate job (rc=1)",
+        "/proj/verif/blk",
+    ),
+    "coverage": (
+        _submit_coverage,
+        "sbatch failed for the coverage job (rc=1)",
+        "/proj/verif/blk",
+    ),
+    "pnr-stage": (
+        _submit_pnr_stage,
+        "sbatch failed for pnr:blk:cts (rc=1)",
+        "/proj/pd/blk",
+    ),
+}
+
+
+def _kind_backend(monkeypatch, kind, calls, sbatch, searches=()):
+    monkeypatch.setattr(
+        slurm_module.subprocess, "run", _scripted_queue(calls, sbatch, searches)
+    )
+    if kind == "pnr-stage":
+        _guard_through_run(monkeypatch)
+    clock = _FakeClock()
+    monkeypatch.setattr(slurm_module, "time", clock)
+    monkeypatch.delenv("SBATCH_DEPENDENCY", raising=False)
+    return SlurmDispatchBackend(DispatchConfigFile().initialise()), clock
+
+
+def _sbatch_calls(calls):
+    return [argv for argv in calls if argv[0] == "sbatch"]
+
+
+def _job_name(argv):
+    return slurm_module._last_long_option(argv, "--job-name")
+
+
+@pytest.mark.parametrize("kind", list(_SUBMIT_KINDS))
+def test_every_submit_kind_is_resubmitted_after_an_io_error_refusal(
+    monkeypatch, tmp_path, kind
+):
+    """#1062: the controller's script-write I/O error is retried for each kind of job."""
+    submit, _message, _workdir = _SUBMIT_KINDS[kind]
+    calls = []
+    backend, clock = _kind_backend(
+        monkeypatch, kind, calls, [(1, "", _IO_ERROR), (0, "700\n", "")]
+    )
+
+    handles = submit(backend, tmp_path)
+
+    sbatch = _sbatch_calls(calls)
+    assert len(sbatch) == 2 and sbatch[0] == sbatch[1]
+    assert clock.sleeps == [30]
+    assert {h.job_id.partition("_")[0] for h in handles} == {"700"}
+    assert not [argv for argv in calls if argv[0] == "scancel"]
+
+
+@pytest.mark.parametrize("kind", list(_SUBMIT_KINDS))
+def test_an_io_error_past_the_budget_names_the_job_kind_and_the_error(
+    monkeypatch, tmp_path, kind
+):
+    """#1062: the run's cause names what was being submitted and sbatch's message."""
+    submit, message, _workdir = _SUBMIT_KINDS[kind]
+    calls = []
+    backend, clock = _kind_backend(monkeypatch, kind, calls, [(1, "", _IO_ERROR)] * 9)
+
+    with pytest.raises(FatalRtlBuddyError) as excinfo:
+        submit(backend, tmp_path)
+
+    assert len(_sbatch_calls(calls)) == 9
+    text = str(excinfo.value)
+    assert text.startswith(message)
+    assert "still refused after 8 retries over 1650s" in text
+    assert "I/O error writing script/environment to file" in text
+    # A refusal queued nothing, so there is nothing to look for.
+    assert "not resubmitted" not in text
+
+
+@pytest.mark.parametrize("kind", list(_SUBMIT_KINDS))
+def test_an_unanswered_submission_found_in_the_queue_is_taken_not_resubmitted(
+    monkeypatch, tmp_path, caplog, kind
+):
+    """#1062: after a socket timeout the job may be queued, so it is looked for, never
+    submitted again; the job found is the submission's.
+    """
+    import logging
+
+    submit, _message, workdir = _SUBMIT_KINDS[kind]
+    calls = []
+    backend, clock = _kind_backend(
+        monkeypatch,
+        kind,
+        calls,
+        [(1, "", _SOCKET_TIMEOUT)],
+        # Not there yet on the first search; queued by the second, as an array is
+        # listed once per task.
+        ["", f"812|{_squeue_time()}|{workdir}\n812|{_squeue_time()}|{workdir}\n"],
+    )
+
+    with caplog.at_level(logging.WARNING):
+        handles = submit(backend, tmp_path)
+
+    sbatch = _sbatch_calls(calls)
+    assert len(sbatch) == 1
+    assert {h.job_id.partition("_")[0] for h in handles} == {"812"}
+    assert clock.sleeps == [30, 60]
+    searches = [a for a in calls if a[0] == "squeue" and "--states=all" in a]
+    assert len(searches) == 2
+    assert f"--name={_job_name(sbatch[0])}" in searches[0]
+    events = [getattr(r, "rtl_event", None) for r in caplog.records]
+    assert events.count("dispatch.submit_unanswered") == 2
+    adopted = next(
+        r for r in caplog.records if r.rtl_event == "dispatch.submit_adopted"
+    )
+    assert adopted.rtl_fields["job_id"] == "812"
+    assert not [argv for argv in calls if argv[0] == "scancel"]
+
+
+@pytest.mark.parametrize("kind", list(_SUBMIT_KINDS))
+def test_an_unanswered_submission_never_found_fails_without_a_resubmit(
+    monkeypatch, tmp_path, kind
+):
+    """#1062: with no job found by the deadline the run fails naming the kind, sbatch's
+    error and how to find the job if the controller queued it late.
+    """
+    submit, message, _workdir = _SUBMIT_KINDS[kind]
+    calls = []
+    backend, clock = _kind_backend(
+        monkeypatch,
+        kind,
+        calls,
+        [(1, "", _SOCKET_TIMEOUT)],
+        # A failed search is no evidence either way.
+        ["", None, ""],
+    )
+
+    with pytest.raises(FatalRtlBuddyError) as excinfo:
+        submit(backend, tmp_path)
+
+    sbatch = _sbatch_calls(calls)
+    assert len(sbatch) == 1
+    # 30 + 60 + 120 = 210 s; another 240 s wait would pass the 300 s deadline.
+    assert clock.sleeps == [30, 60, 120]
+    text = str(excinfo.value)
+    name = _job_name(sbatch[0])
+    assert text.startswith(message)
+    assert (
+        f"(not resubmitted; no job named {name} found in the queue after 3 searches "
+        "over 210s, 1 of which could not read the queue)"
+    ) in text
+    assert "Socket timed out on send/recv operation" in text
+    assert f"squeue --user=$USER --name={name}" in text
+
+
+def test_jobs_that_cannot_be_the_unanswered_submission_are_not_taken(monkeypatch):
+    """Only a job named like the submission, in its directory, submitted since the
+    attempt and not already this run's counts.
+    """
+    calls = []
+    backend, clock = _kind_backend(
+        monkeypatch,
+        "sim",
+        calls,
+        [(0, "500\n", ""), (1, "", _SOCKET_TIMEOUT)],
+        [
+            # This run's own earlier job, a job from long before, another directory.
+            f"500|{_squeue_time()}|/proj/verif/blk\n"
+            f"400|{_squeue_time(-3600)}|/proj/verif/blk\n"
+            f"801|{_squeue_time()}|/proj/verif/other\n"
+            f"802|N/A|/proj/verif/blk\n",
+            f"500|{_squeue_time()}|/proj/verif/blk\n"
+            f"803|{_squeue_time(-5)}|/proj/verif/blk/\n",
+        ],
+    )
+
+    assert backend.submit(_spec()).job_id == "500"
+    # The second search finds the submission, within the clock skew allowed.
+    assert backend.submit(_spec()).job_id == "803"
+    assert len(_sbatch_calls(calls)) == 2
+
+
+def test_several_jobs_that_could_be_the_unanswered_submission_take_none(monkeypatch):
+    calls = []
+    backend, clock = _kind_backend(
+        monkeypatch,
+        "build",
+        calls,
+        [(1, "", _SOCKET_TIMEOUT)],
+        [
+            f"801|{_squeue_time()}|/proj/verif/blk\n802|{_squeue_time()}|/proj/verif/blk\n"
+        ],
+    )
+
+    with pytest.raises(FatalRtlBuddyError) as excinfo:
+        backend.submit_build(_build_spec())
+
+    assert len(_sbatch_calls(calls)) == 1
+    assert clock.sleeps == [30]
+    text = str(excinfo.value)
+    assert "2 jobs named rb-build-" in text
+    assert "(801, 802), so none was taken as this one" in text
+
+
+def test_an_unanswered_submission_is_not_searched_across_several_clusters(
+    monkeypatch,
+):
+    """No one queue holds a job Slurm routes at submit, so none is taken or resubmitted."""
+    calls = []
+    monkeypatch.setattr(
+        slurm_module.subprocess,
+        "run",
+        _scripted_queue(calls, [(1, "", _SOCKET_TIMEOUT)]),
+    )
+    clock = _FakeClock()
+    monkeypatch.setattr(slurm_module, "time", clock)
+    backend = SlurmDispatchBackend(
+        DispatchConfigFile(sbatch_args=["--clusters=a,b"]).initialise()
+    )
+
+    with pytest.raises(FatalRtlBuddyError) as excinfo:
+        backend.submit(_spec())
+    assert [argv[0] for argv in calls] == ["sbatch"]
+    assert clock.sleeps == []
+    text = str(excinfo.value)
+    assert text.startswith(
+        "sbatch failed for sim job basic (rc=1) (not resubmitted; the queue was not "
+        "searched: sbatch-args select several clusters (a,b)"
+    )
+    assert "`squeue -M a,b --user=$USER --name=rb:basic`" in text
+
+
+def test_a_transient_refusal_then_an_unanswered_attempt_searches_from_that_attempt(
+    monkeypatch,
+):
+    calls = []
+    backend, clock = _kind_backend(
+        monkeypatch,
+        "sim",
+        calls,
+        [(1, "", _IO_ERROR), (1, "", _SOCKET_TIMEOUT)],
+        [f"900|{_squeue_time()}|/proj/verif/blk\n"],
+    )
+
+    assert backend.submit(_spec()).job_id == "900"
+    assert clock.sleeps == [30, 30]
+    assert len(_sbatch_calls(calls)) == 2
+
+
 def test_an_accepted_slice_is_reported_before_the_next_is_refused_and_waited_on(
     monkeypatch, tmp_path
 ):
