@@ -720,6 +720,108 @@ def test_a_failed_key_compiles_once_and_every_test_names_the_error(tmp_path_fact
         assert "Exiting due to 15 warning(s)" in row["desc"], diag
 
 
+def _mark_expected_compile_failures(project: Path) -> None:
+    """Give both tests `xfail_stage: compile`. alpha names the fake verilator's first error line; beta names the lint warning printed before it, which is not an error line."""
+    tests = project / "verif" / "blk" / "tests.yaml"
+    marker = "    xfail_strict: true\n    xfail_stage: compile\n    xfail_match: '{}'\n"
+    tests.write_text(
+        tests.read_text()
+        .replace(
+            "  - name: alpha\n",
+            "  - name: alpha\n" + marker.format("Exiting due to 15 warning"),
+        )
+        .replace(
+            "  - name: beta\n",
+            "  - name: beta\n" + marker.format("Signal is not driven"),
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    "dispatch,global_args,extra_args",
+    [
+        ("local", (), ()),
+        ("local", (), ("--share-build",)),
+        ("local-parallel", (), ()),
+        ("local-parallel", ("-E", "comp"), ()),
+    ],
+    ids=["in-process", "share-build", "local-parallel", "local-parallel-comp"],
+)
+def test_xfail_stage_compile_grades_each_test_by_its_first_compile_error(
+    tmp_path_factory, dispatch, global_args, extra_args
+):
+    """Two tests on one failing compile key, each expecting the compile failure: the one whose `xfail_match` names the first error line is XFAIL, the other FAIL. In the build job the key still compiles once."""
+    work = tmp_path_factory.mktemp("xfail_stage_compile")
+    compiles = work / "compiles.txt"
+    proc, envelope, project, diag = _run(
+        work,
+        _FIXTURE,
+        extra_args=extra_args,
+        extra_env={"RB_SHIM_FAIL": str(compiles)},
+        prepare_project=_mark_expected_compile_failures,
+        global_args=global_args,
+        dispatch=dispatch,
+    )
+
+    assert proc.returncode == 1, diag
+    assert envelope is not None, diag
+    rows = {r["name"]: r for r in envelope["payload"]["results"]}
+    assert rows["alpha"]["result"] == "XFAIL", diag
+    assert rows["alpha"]["desc"].startswith("xfail (expected fail): "), diag
+    assert "%Error: Exiting due to 15 warning(s)" in rows["alpha"]["desc"], diag
+    assert rows["beta"]["result"] == "FAIL", diag
+    assert rows["beta"]["desc"].startswith(
+        "xfail: failed for a different reason (expected /Signal is not driven/): "
+    ), diag
+    for name in ("alpha", "beta"):
+        recorded = json.loads(
+            (project / "verif" / "blk" / "artefacts" / name / "result.json").read_text()
+        )["result"]["results"]
+        assert recorded["first_error"] == "%Error: Exiting due to 15 warning(s)", diag
+        assert recorded["fail_stage"] == "compile", diag
+    if dispatch == "local-parallel":
+        assert len(compiles.read_text().splitlines()) == 1, diag
+
+
+@pytest.mark.parametrize(
+    "dispatch,global_args",
+    [("local", ()), ("local-parallel", ("-E", "comp"))],
+    ids=["in-process", "local-parallel-comp"],
+)
+def test_xfail_stage_compile_grades_a_clean_compile_as_xpass(
+    tmp_path_factory, dispatch, global_args
+):
+    """The compile the markers expect to fail succeeds: XPASS, a failure only under `xfail_strict`."""
+    work = tmp_path_factory.mktemp("xfail_stage_xpass")
+
+    def _prepare(project):
+        _mark_expected_compile_failures(project)
+        tests = project / "verif" / "blk" / "tests.yaml"
+        # alpha non-strict, beta strict.
+        tests.write_text(
+            tests.read_text().replace(
+                "    xfail_strict: true\n", "    xfail: true\n", 1
+            )
+        )
+
+    proc, envelope, _project, diag = _run(
+        work,
+        _FIXTURE,
+        prepare_project=_prepare,
+        global_args=global_args,
+        dispatch=dispatch,
+    )
+    assert proc.returncode == 1, diag
+    assert envelope is not None, diag
+    rows = {r["name"]: r for r in envelope["payload"]["results"]}
+    assert rows["alpha"]["result"] == "XPASS", diag
+    assert rows["alpha"]["desc"].startswith("XPASS (expected fail but passed): "), diag
+    assert rows["beta"]["result"] == "XPASS", diag
+    assert rows["beta"]["desc"].startswith(
+        "XPASS (expected fail but passed — strict, failing): "
+    ), diag
+
+
 @pytest.fixture(scope="module")
 def compile_only_then_full(tmp_path_factory):
     """A compile-only regression, then a full one over the same tree.

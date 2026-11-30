@@ -4,7 +4,12 @@
 #
 import pprint
 
-from .xfail import FAIL_STAGE_KEY, is_pass_with_xfail
+from .xfail import (
+    FAIL_STAGE_KEY,
+    FIRST_ERROR_KEY,
+    STAGES_PASSED_KEY,
+    is_pass_with_xfail,
+)
 
 # Marks an ``NA`` result as an intentional stop before a verdict (``-E pre|comp|sim``), as opposed to an unknown outcome.
 # Only the intentional one may leave the CLI exit code at 0. An envelope without the flag reads as unknown.
@@ -82,39 +87,41 @@ COMPILE_FAIL_DESC = "Compile failed"
 
 
 class CompileFailResults(TestResults):
-    """Compilation failed. An xfail marker never excuses it.
+    """Compilation failed. Only an ``xfail_stage: compile`` marker whose ``xfail_match`` names ``first_error`` excuses it.
 
     ``desc`` replaces the generic wording when the real error is known; keep it to one line.
+    ``first_error`` is the compiler's first error line (see :func:`~.result_io.first_compile_error`), recorded when known.
     """
 
-    def __init__(self, name, desc=None):
-        super().__init__(
-            name=name,
-            results={
-                "result": "FAIL",
-                "name": name,
-                "desc": desc or COMPILE_FAIL_DESC,
-                FAIL_STAGE_KEY: "compile",
-            },
-        )
+    def __init__(self, name, desc=None, first_error=None):
+        results = {
+            "result": "FAIL",
+            "name": name,
+            "desc": desc or COMPILE_FAIL_DESC,
+            FAIL_STAGE_KEY: "compile",
+        }
+        if first_error:
+            results[FIRST_ERROR_KEY] = first_error
+        super().__init__(name=name, results=results)
 
 
 class EarlyStopResults(TestResults):
     """The run stopped before a verdict because ``-E pre|comp|sim`` asked it to.
 
     Its ``NA`` carries :data:`EARLY_STOP_KEY`, which exempts the row from a failing exit code.
+    ``compiled`` records that the compile succeeded before the stop (``-E comp``/``-E sim``), which an ``xfail_stage: compile`` marker grades ``XPASS``.
     """
 
-    def __init__(self, name, desc):
-        super().__init__(
-            name=name,
-            results={
-                "result": "NA",
-                "name": name,
-                "desc": desc,
-                EARLY_STOP_KEY: True,
-            },
-        )
+    def __init__(self, name, desc, *, compiled=False):
+        results = {
+            "result": "NA",
+            "name": name,
+            "desc": desc,
+            EARLY_STOP_KEY: True,
+        }
+        if compiled:
+            results[STAGES_PASSED_KEY] = ["compile"]
+        super().__init__(name=name, results=results)
 
 
 class SimTimeoutResults(TestResults):

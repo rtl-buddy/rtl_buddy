@@ -2146,6 +2146,65 @@ def test_a_gated_job_of_a_sibling_that_adopted_a_failure_names_it(
     assert "(exit 1)" in gated.compile_fail_desc
 
 
+def test_the_build_envelope_carries_the_first_error_to_the_gated_job(
+    tmp_path, monkeypatch
+):
+    """The build job records the compiler's first error line, which an `xfail_stage: compile` marker matches; the gated job takes it from the envelope rather than re-reading a transcript it may see stale."""
+    from rtl_buddy.rtl_buddy import _annotate_build_failure
+
+    _write_source(tmp_path)
+    calls = []
+    userfatal = "%Warning-USERFATAL: src/top.sv:3:5: depth 9 is out of range"
+    _install_fake_builder(
+        monkeypatch,
+        calls,
+        returncode=1,
+        stdout=f"{userfatal}\n{_LINT_FAILURE}",
+    )
+    leader = _make_sim(tmp_path, monkeypatch, test_name="test_a")
+    assert leader.compile() == 1
+    assert leader.compile_first_error() == userfatal
+    sibling = _make_sim(tmp_path, monkeypatch, test_name="test_b")
+    assert sibling.adopt_group_failure(
+        leader.last_compile_failure, leader="test_a"
+    ) == ("adopted", None)
+    # The adopted transcript carries the leader's, so the sibling reads the same line.
+    assert sibling.compile_first_error() == userfatal
+    entry = _annotate_build_failure(
+        {"test": "test_b"},
+        failure=sibling.last_compile_failure,
+        worker_error=None,
+        suite_dir=str(tmp_path),
+        first_error=sibling.compile_first_error(),
+    )
+    assert entry["first_error"] == userfatal
+    # The envelope wins over a transcript the gated job's node sees stale.
+    Path(sibling.last_compile_failure["transcript"]).write_text("overwritten\n")
+
+    gated = _make_sim(tmp_path, monkeypatch, test_name="test_b")
+    gated.expect_prebuilt = True
+    gated.build_result_json = _write_build_envelope(
+        tmp_path, failed=["test_b"], built=[], builds=[entry]
+    )
+    assert gated.compile() == 1
+    assert len(calls) == 1
+    assert gated.compile_first_error() == userfatal
+
+
+def test_a_build_failure_without_a_compiler_records_no_first_error(tmp_path):
+    from rtl_buddy.rtl_buddy import _annotate_build_failure
+
+    entry = _annotate_build_failure(
+        {"test": "test_a"},
+        failure=None,
+        worker_error="RuntimeError: preproc exploded",
+        suite_dir=str(tmp_path),
+        first_error="%Error: unrelated",
+    )
+    assert entry["error_tail"] == ["RuntimeError: preproc exploded"]
+    assert "first_error" not in entry
+
+
 def test_a_group_sibling_with_other_inputs_does_not_adopt_a_failure(
     tmp_path, monkeypatch
 ):
@@ -3763,6 +3822,11 @@ def test_a_gated_job_does_not_retry_a_compile_the_build_job_already_failed(
     # The retry WARNING does not fire, since nothing is compiling.
     assert _events(caplog, "compile.prebuilt_stamp_invalid") == []
     assert _events(caplog, "compile.build_job_failed")[0]["returncode"] == 1
+    # An envelope without `first_error` (an older build job): read from the build's
+    # transcript, for `xfail_stage: compile`.
+    assert sim.compile_first_error() == (
+        "%Error: src/top.sv:3:7: Signal is not driven: 'q'"
+    )
 
 
 def test_a_gated_job_retries_a_failure_recorded_without_compiler_evidence(
@@ -4029,6 +4093,10 @@ def test_a_gated_job_does_not_recompile_a_build_the_build_job_made(
     assert "no stamp or no simv" in desc
     assert "not recompiling" in desc
     assert "\n" not in desc
+    # The build's stamp failed, not a compiler: the transcript's error lines are not
+    # this failure's, so an `xfail_stage: compile` marker has nothing to match.
+    assert "%Error" in compile_log.read_text()
+    assert sim.compile_first_error() is None
 
 
 def test_a_released_job_declines_on_a_partial_envelope(tmp_path, monkeypatch, caplog):

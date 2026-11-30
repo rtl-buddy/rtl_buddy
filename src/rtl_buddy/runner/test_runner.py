@@ -178,6 +178,17 @@ class TestRunner:
             return None
 
     @property
+    def compile_first_error(self):
+        """Return the failed compile's first error line, or ``None``; see :meth:`VlogSim.compile_first_error`.
+
+        The build job records it in its envelope. Telemetry: it never raises.
+        """
+        try:
+            return self._vlog_sim.compile_first_error()
+        except Exception:  # noqa: BLE001 - telemetry must never raise
+            return None
+
+    @property
     def last_build_stamp(self):
         """Return the sim's ``{build_dir, fingerprint_sha, simv}`` build-stamp identity, or ``None``.
 
@@ -292,7 +303,11 @@ class TestRunner:
         if compile_returncode != 0:
             # getattr: only some sim classes offer a specific desc.
             desc = getattr(self._vlog_sim, "compile_fail_desc", None)
-            return lambda: CompileFailResults(name=self.name + "/results", desc=desc)
+            # What an `xfail_stage: compile` marker's `xfail_match` is matched against.
+            first_error = self.compile_first_error
+            return lambda: CompileFailResults(
+                name=self.name + "/results", desc=desc, first_error=first_error
+            )
 
         if self.run_depth == RunDepth.COMP:
             if run_ids is None:
@@ -314,7 +329,9 @@ class TestRunner:
                     run_ids=run_ids,
                 )
             return lambda: EarlyStopResults(
-                name=self.name + "/results", desc="Stopped early at compile"
+                name=self.name + "/results",
+                desc="Stopped early at compile",
+                compiled=True,
             )
         return None
 
@@ -393,7 +410,9 @@ class TestRunner:
                 stage="sim",
             )
             return EarlyStopResults(
-                name=self.name + "/results", desc="Stopped early at sim"
+                name=self.name + "/results",
+                desc="Stopped early at sim",
+                compiled=True,
             )
 
         # post() needs the exit status: an aborted run has no verdict in its transcript and must become a FAIL, not an NA.
@@ -464,7 +483,9 @@ class TestRunner:
                     stage="sim",
                 )
                 result = EarlyStopResults(
-                    name=self.name + "/results", desc="Stopped early at sim"
+                    name=self.name + "/results",
+                    desc="Stopped early at sim",
+                    compiled=True,
                 )
             else:
                 result = vlog_sim.post(run_id=run_id, sim_returncode=execute_returncode)
