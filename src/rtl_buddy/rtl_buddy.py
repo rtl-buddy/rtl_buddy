@@ -12061,6 +12061,7 @@ class RtlBuddy:
             "activity_origins",
             "activity_unused",
             "activity_annotated_clock",
+            "activity_clock_rate",
             "openroad_threads",
             "parasitics",
             "blocks",

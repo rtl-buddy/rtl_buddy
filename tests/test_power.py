@@ -2070,8 +2070,8 @@ def _one_clean_clear(backend):
     real = backend._clear_stale_report
     calls = {"n": 0}
 
-    def _clear():
-        result = real()
+    def _clear(**kwargs):
+        result = real(**kwargs)
         calls["n"] += 1
         return None if calls["n"] == 1 else result
 

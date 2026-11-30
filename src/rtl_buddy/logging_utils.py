@@ -2895,6 +2895,52 @@ def _human_message(event: str, fields: Mapping[str, Any]) -> str:
                 "group, and the pins they drive; see "
                 f"{fields.get('report')}"
             )
+        case "power.trace_clock_rate_mismatch":
+            groups = []
+            for g in fields.get("groups") or []:
+                low = g.get("trace_density_min")
+                high = g.get("trace_density_max")
+                trace = f"{low:.3g}/s" if low == high else f"{low:.3g} to {high:.3g}/s"
+                examples = ", ".join(str(e.get("pin")) for e in g.get("examples") or [])
+                more = g.get("mismatched", 0) - len(g.get("examples") or [])
+                if more > 0:
+                    examples += f", +{more} more"
+                groups.append(
+                    f"{', '.join(g.get('clocks') or []) or 'clock'} at "
+                    f"{g.get('used_density', 0):.3g}/s where the SAIF has {trace} "
+                    f"({examples})"
+                )
+            outcome = (
+                "the run fails (activity.clock-rate-check: fail)"
+                if fields.get("action") == "fail"
+                else "the clock-network power is the SDC clock's, not the workload's"
+            )
+            return (
+                f'power run "{fields.get("power")}": on {fields.get("mismatched")} '
+                f"of the {fields.get('compared')} SAIF-annotated clock pins "
+                "report_power used the SDC clock rate, more than "
+                f"{(fields.get('tolerance') or 0) * 100:g}% from the SAIF's: "
+                + "; ".join(groups)
+                + f" — {outcome}. OpenSTA does not seed activity at an SDC "
+                "clock's source, so its clock network takes the SDC period even "
+                "where the trace annotates it, and a clock the trace stops or runs "
+                f"at another rate is costed as running at it. See {fields.get('report')}"
+            )
+        case "power.trace_clock_rate_unchecked":
+            examples = list(fields.get("examples") or [])
+            count = fields.get("count") or 0
+            listed = ", ".join(str(e) for e in examples)
+            if count > len(examples):
+                listed += f", +{count - len(examples)} more"
+            reason = (
+                fields.get("error")
+                or "rb found no single SAIF record for them under activity.scope"
+            )
+            return (
+                f'power run "{fields.get("power")}": {count} SAIF-annotated clock '
+                "pin(s) take the SDC clock rate and could not be compared with "
+                f"the SAIF ({reason}) — {listed}. Their clock rate is unchecked"
+            )
         case "power.phys_half_stale":
             return (
                 f'power run "{fields.get("power")}": the previous run\'s '

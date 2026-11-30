@@ -1006,7 +1006,9 @@ runs:
 | `activity.saif` / `.vcd` | Mutually exclusive | Activity trace path |
 | `activity.scope` | Only with a trace | OpenROAD trace scope; invalid without SAIF or VCD |
 | `activity.instance-map` | Only with `activity.saif` | File of `<trace name> <database name>` instance pairs, relative to `power.yaml`, applied to the SAIF before OpenROAD reads it. See [Map renamed instances](../concepts/power.md#map-renamed-instances) |
-| `activity.origin-census` | Default true; read only with a trace | Count the activity origins `report_power` used and check which annotated pins it did not use. `false` keeps only the annotation counts. See [Check how the trace was used](../concepts/power.md#check-how-the-trace-was-used) |
+| `activity.origin-census` | Default true; read only with a trace | Count the activity origins `report_power` used and check which annotated pins it did not use. `false` keeps only the annotation counts and skips the clock-rate check. See [Check how the trace was used](../concepts/power.md#check-how-the-trace-was-used) |
+| `activity.clock-rate-check` | Default `warn`; read only with `activity.saif` | What a SAIF-annotated clock pin costed at an SDC clock rate that differs from the SAIF's does: `warn` passes with a warning, `fail` fails the run, `off` skips the comparison. `fail` requires `activity.saif` and the census. See [Check the trace's clock rates](../concepts/power.md#check-the-traces-clock-rates) |
+| `activity.clock-rate-tolerance` | Default 0.1 | Relative transition-density difference above which a clock pin disagrees with the SAIF; 0 or more |
 | `activity.default-toggle-rate` | Default 0.1 | Synthetic toggle rate for dynamic mode without a trace |
 | `activity.default-static-prob` | Default 0.5 | Synthetic static probability |
 | `reglvl` | Optional | Regression level |

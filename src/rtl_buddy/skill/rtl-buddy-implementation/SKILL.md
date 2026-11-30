@@ -28,6 +28,10 @@ installed-version page for `synthesis`, `power`, `fpga`, or `xplr`.
 
 Use the `rtl-buddy-pnr` skill for `rb pnr` and `rb pnr-export`. A hardened P&R block reports 0 W in `rb power` and is listed in `unpowered_cells`, so a parent's total leaves out the blocks' own power.
 
+## Power from a trace
+
+A PASS does not mean the watts describe the trace. Read `activity_unused` (annotated pins OpenSTA left at 0) and `activity_clock_rate` (annotated clock pins costed at the SDC clock rate instead of the SAIF's; a stopped clock counts as running) before quoting dynamic power. `activity.clock-rate-check: fail` turns a clock-rate disagreement into a FAIL. Docs: `concepts/power#check-the-traces-clock-rates`.
+
 ## Synthesis correctness gates
 
 `rb synth` (both backends) gates three silent-corruption shapes before

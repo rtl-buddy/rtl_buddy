@@ -1,4 +1,5 @@
 import logging
+import math
 import os
 import pprint
 from dataclasses import dataclass, field as dc_field, replace
@@ -9,6 +10,7 @@ from .yaml_loader import config_from_yaml
 
 from ..errors import FatalRtlBuddyError
 from ..runner.xfail import compile_xfail_match
+from ..tools.power_activity import CLOCK_RATE_TOLERANCE
 from .lib_paths import LibPath, lib_files, load_lib_paths
 from .openroad_threads import validate_threads
 from ..logging_utils import log_event
@@ -45,6 +47,9 @@ class PowerToolConfig:
         )
 
 
+ClockRateCheck = Literal["warn", "fail", "off"]
+
+
 @serde
 class PowerActivityFile:
     saif: str | None = None
@@ -56,6 +61,12 @@ class PowerActivityFile:
     default_static_prob: float = field(rename="default-static-prob", default=0.5)
     # With a trace: walk every pin once after `report_power` for the effective-activity census and the unused-annotation check. `false` keeps only the annotation counts.
     origin_census: bool = field(rename="origin-census", default=True)
+    # With a SAIF: compare each annotated pin that takes the SDC clock's rate with the SAIF's own rate. `warn` passes with a warning, `fail` fails the run, `off` skips it.
+    clock_rate_check: ClockRateCheck = field(rename="clock-rate-check", default="warn")
+    # Relative transition-density difference above which a clock pin disagrees.
+    clock_rate_tolerance: float = field(
+        rename="clock-rate-tolerance", default=CLOCK_RATE_TOLERANCE
+    )
 
 
 @dataclass
@@ -69,6 +80,9 @@ class PowerActivity:
     instance_map: str | None = None
     # `activity.origin-census`; read only with a trace.
     origin_census: bool = True
+    # `activity.clock-rate-check` and `activity.clock-rate-tolerance`; read only with a SAIF.
+    clock_rate_check: str = "warn"
+    clock_rate_tolerance: float = CLOCK_RATE_TOLERANCE
 
     def has_trace(self) -> bool:
         return bool(self.saif) or bool(self.vcd)
@@ -181,6 +195,32 @@ class PowerConfigFile:
                 "instances of a SAIF, and no activity.saif was provided"
             )
 
+        tolerance = self.activity.clock_rate_tolerance
+        if (
+            isinstance(tolerance, bool)
+            or not isinstance(tolerance, (int, float))
+            or not math.isfinite(tolerance)
+            or tolerance < 0
+        ):
+            raise FatalRtlBuddyError(
+                f"power run '{self.name}': activity.clock-rate-tolerance must be "
+                f"a number of 0 or more, got {tolerance!r}"
+            )
+        if self.activity.clock_rate_check == "fail":
+            # A gate that cannot run must not read as one that passed.
+            if not self.activity.saif:
+                raise FatalRtlBuddyError(
+                    f"power run '{self.name}': activity.clock-rate-check: fail "
+                    "compares clock rates with a SAIF, and no activity.saif was "
+                    "provided (a VCD's are not read; convert it with `rb saif`)"
+                )
+            if not self.activity.origin_census:
+                raise FatalRtlBuddyError(
+                    f"power run '{self.name}': activity.clock-rate-check: fail "
+                    "reads the clock pins from the census that "
+                    "activity.origin-census: false turns off"
+                )
+
         def _resolve(p: str | None) -> str | None:
             return os.path.normpath(os.path.join(config_dir, p)) if p else None
 
@@ -193,6 +233,8 @@ class PowerConfigFile:
             default_static_prob=self.activity.default_static_prob,
             instance_map=_resolve(self.activity.instance_map),
             origin_census=self.activity.origin_census,
+            clock_rate_check=self.activity.clock_rate_check,
+            clock_rate_tolerance=float(tolerance),
         )
 
         return PowerConfig(

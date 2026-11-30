@@ -109,7 +109,7 @@ OpenROAD can read a pin's value from the trace and still not use it in `report_p
 - `activity_annotation`: the `report_activity_annotation` counts, such as `{"saif": 16, "unannotated": 0}`.
 - `activity_origins`: how many pins took their activity from each origin as `report_power` used it. The pins are the top-level ports and every leaf-instance pin except power and internal pins, the set `report_activity_annotation` counts. `saif` or `vcd` is the trace, `propagated` is derived from other pins, `clock` is the SDC clock's rate, `input` is the default input rate, and `unknown` is no activity at all, which counts as zero.
 - `activity_unused`: the pins the trace annotated whose activity came from elsewhere, other than the clock pins. It gives the count, the number annotated, the count per origin and the first five pin names.
-- `activity_annotated_clock`: the annotated pins that take the SDC clock's rate in place of the trace's.
+- `activity_annotated_clock`: the annotated pins that take the SDC clock's rate in place of the trace's. A SAIF run compares them with the SAIF; see [Check the trace's clock rates](#check-the-traces-clock-rates).
 
 When `activity_unused` is not zero, the run warns (`power.trace_activity_unused`):
 
@@ -119,7 +119,48 @@ power run "demo_power_saif": 4 of the 16 pins the SAIF annotated do not take tha
 
 The usual cause is a cell with a clock-to-output timing arc and no `ff` or `latch` group in its Liberty, such as a RAM macro characterised with a `memory` group. The activity search does not cross a clock-to-output arc and seeds only the outputs of `ff` and `latch` cells, so the macro's outputs and the pins they drive keep activity 0. See [Quirks & Known Issues](../known-issues.md#annotated-activity-on-a-macros-outputs-is-not-used). The verdict does not change.
 
-The fields go in `--machine` output. `activity_annotation.rpt` holds the counts and the shorter of the annotated and unannotated pin listings; when something other than the trace also annotated pins, such as `set_power_activity` in the SDC, it holds the annotated listing, which names each pin's source. `activity_census.rpt` holds the per-origin counts and, for each pin whose activity is from neither the trace nor propagation, its origin, density and duty. On a multi-corner platform the census reads the worst corner, the one the totals report. The census costs one property lookup per pin, a few seconds per million pins. Set `activity.origin-census: false` to skip it and keep only the counts.
+The fields go in `--machine` output. `activity_annotation.rpt` holds the counts and the shorter of the annotated and unannotated pin listings; when something other than the trace also annotated pins, such as `set_power_activity` in the SDC, it holds the annotated listing, which names each pin's source. `activity_census.rpt` holds the per-origin counts and, for each pin whose activity is from neither the trace nor propagation, its origin, density and duty. On a multi-corner platform the census reads the worst corner, the one the totals report. The census costs one property lookup per pin, a few seconds per million pins. Set `activity.origin-census: false` to skip it and keep only the counts; the clock-rate check below then does not run either.
+
+## Check the trace's clock rates
+
+OpenSTA does not take an SDC clock network's activity from the trace. When it builds the activities `report_power` uses, it seeds none at a clock's source (`Power::seedActivities` in OpenSTA's `power/Power.cc`), and a clock-network pin that propagation never sets gets the clock's own rate, two transitions per period (`Power::findActivity`). A clock that the trace has stopped, or running at another frequency than the SDC's, is therefore costed as running at the SDC period, while `report_activity_annotation` counts its pins as annotated. A clock network that a data input reaches, such as the output of a clock-gating cell, takes propagated activity and is not affected.
+
+A SAIF run compares each pin in `activity_annotated_clock` with the SAIF's own record for it. The SAIF's transition density is `TC` over `DURATION` times `TIMESCALE` and its duty `T1` over `DURATION`, as `read_saif` computes them. A pin disagrees when the two densities differ by more than `activity.clock-rate-tolerance` (default `0.1`, 10%) of the rate `report_power` used. The default allows for a trace that is not a whole number of periods long or whose clock starts after a short window; a stopped clock, or one at half or twice the SDC rate, is far outside it.
+
+The result is `activity_clock_rate`:
+
+| Field | Meaning |
+| --- | --- |
+| `tolerance` | The tolerance applied |
+| `compared` | Annotated clock pins compared with their SAIF record |
+| `mismatched` | Compared pins that disagree |
+| `unmatched` | Annotated clock pins with no single SAIF record rb could find; not compared, and never counted as agreeing |
+| `groups` | One entry per rate used: `clocks` (the SDC clocks of that period), `used_density` and `used_duty`, `compared`, `mismatched`, the SAIF's `trace_density_min` and `trace_density_max` over the compared pins, and up to five mismatched `examples` with the SAIF's `density` and `duty` |
+
+Densities are transitions per second. When pins disagree, the run warns (`power.trace_clock_rate_mismatch`) with one line per clock, and the pass description says so:
+
+```text
+power run "demo_power_saif": on 4 of the 4 SAIF-annotated clock pins report_power used the SDC clock rate, more than 10% from the SAIF's: clk, out at 2e+08/s where the SAIF has 0/s (clk, clkout, uclk/A, uclk/Y) — the clock-network power is the SDC clock's, not the workload's. ...
+```
+
+`activity.clock-rate-check` decides what a disagreement does:
+
+| Value | Effect |
+| --- | --- |
+| `warn` (default) | The run passes, warns and qualifies its description |
+| `fail` | The run fails with the clocks and rates in its description and logs the same message at ERROR. The watts and the physical model are not published; `activity_annotation.rpt` and `activity_census.rpt` stay. `xfail` applies as to any other design failure |
+| `off` | No comparison and no `activity_clock_rate` |
+
+The default keeps the verdict, as the other activity checks do: a testbench whose clock period differs from the SDC's is common, and such runs passed before the check existed. Set `fail` where the reported watts must describe the simulated workload. `fail` needs `activity.saif` and the census, so with a VCD or `activity.origin-census: false` it fails setup. Neither option is in the options digest, since neither changes the watts.
+
+When a clock disagrees:
+
+- If it should run at the SDC period, align the testbench clock with the SDC and capture the trace again.
+- If the stopped or slower clock is the workload being measured, the totals overstate what that clock's network and the registers it clocks burn, which `power.rpt` books under `Clock` and `Sequential`. rb has no workaround: deleting or redefining the clock in the SDC would change the timing constraints the analysis also uses.
+
+rb reads the SAIF as `read_saif` does: `NET` records, not `PORT`, of the instances below `activity.scope`, with escapes removed from names on both sides. A pin it cannot find one record for, or that two records with different values name, counts in `unmatched` and the run warns (`power.trace_clock_rate_unchecked`). The pass over the SAIF costs about 3 µs per record, 1.5 s for a 490,000-pin trace.
+
+A VCD run records no `activity_clock_rate`: OpenROAD reads the VCD itself, and rb does not read it again for the per-pin rates. Convert the waveform with [`rb saif`](#capture-saif-activity) to have the clock rates checked.
 
 ## Map renamed instances
 
@@ -234,7 +275,7 @@ The summary names the design source and activity source, then reports total, int
 
 On a multi-corner platform the reported watts are those of the worst corner, the one with the highest design total. `worst_corner` names it, `corners` holds every corner's four figures, and `power.rpt`, `power_instances.rpt` and the physical model describe that corner.
 
-A run passes when OpenROAD exits 0, emits no `[ERROR ...]` line, and produces a parseable `Total` row in `power.rpt`; on a multi-corner platform every corner's report must parse. It skips when filtered by `reglvl` or when its tool has no backend.
+A run passes when OpenROAD exits 0, emits no `[ERROR ...]` line, and produces a parseable `Total` row in `power.rpt`; on a multi-corner platform every corner's report must parse. Under [`activity.clock-rate-check: fail`](#check-the-traces-clock-rates), no SAIF-annotated clock pin may disagree with the SAIF. It skips when filtered by `reglvl` or when its tool has no backend.
 
 ## Pair the model with a synthesis run
 
@@ -285,6 +326,7 @@ Read `power.log` for tool and input errors, then `power.rpt` for missing or malf
 - **`N configured macro input(s) not on disk`:** the run stops. Fix the listed `lib-paths` or `lef-paths` on this entry or the upstream run.
 - **`Total line of report_power output is NaN/inf`:** OpenSTA converted an activity against a zero clock period. Check that every clock the SDC's I/O delays reference has a finite period; `create_generated_clock` clocks are derived before the activity is read.
 - **`N of the M pins the SAIF annotated do not take that activity`:** see [Check how the trace was used](#check-how-the-trace-was-used).
+- **`report_power used the SDC clock rate, more than 10% from the SAIF's`:** see [Check the trace's clock rates](#check-the-traces-clock-rates).
 - **`power.spef_rejected`:** the SPEF is unreadable or stale and the estimate was used. Rerun `rb pnr`, then the power run.
 - **`phys-model.json has no per-instance breakdown`:** the per-instance report was missing or unreadable. Totals are still recorded and the run passes, but `rb phys instance` has nothing for it.
 - **`phys-model.json was not written`:** publishing failed. Any model in the directory belongs to an earlier run.

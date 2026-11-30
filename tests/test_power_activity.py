@@ -245,16 +245,342 @@ def test_the_warning_names_count_origins_and_examples():
     assert "um/Q, uo/A, +5 more" in text
 
 
+# --- clock rates: the SAIF against the SDC clock --------------------------------------------
+
+
+def _saif_text(body, *, timescale="1 ns", duration="(DURATION 100)"):
+    return (
+        '(SAIFILE (SAIFVERSION "2.0") (DIRECTION "backward") (DESIGN "top")\n'
+        f"(DIVIDER /) (TIMESCALE {timescale}) {duration}\n{body})\n"
+    )
+
+
+def _rec(name, tc, t1=50):
+    return f"({name} (T0 {100 - t1}) (T1 {t1}) (TX 0) (TC {tc}))"
+
+
+# A testbench around the design, as `rb saif` writes it from a waveform: the scope is two
+# levels down, one instance name holds `.` and an escaped bus index, and a port is a bus bit.
+_CV1 = _rec("cv\\[1\\]", 40)
+_TB_SAIF = _saif_text(
+    f"""(INSTANCE tb
+ (NET {_rec("clk", 99)})
+ (INSTANCE u_dut
+  (NET {_rec("clk", 20)} {_CV1})
+  /* a comment (with parentheses) */
+  (PORT {_rec("d", 77)})
+  (INSTANCE "BUF" u_a.ck\\[3\\] (NET {_rec("A", 0, 0)} {_rec("Y", 0, 0)}))
+  (INSTANCE u_sub (NET {_rec("c", 0, 0)}) (INSTANCE ub (NET {_rec("A", 10)})))))
+(INSTANCE other (NET {_rec("clk", 55)}))
+"""
+)
+
+
+def test_the_saif_is_read_as_read_saif_scopes_and_names_it(tmp_path):
+    """Pins are named from the instance path below the scope, escapes removed; a `PORT`
+    record, a comment and the testbench's own nets are not the design's.
+    """
+    got = power_activity.read_saif_activity(
+        _write(tmp_path, "a.saif", _TB_SAIF),
+        "tb/u_dut",
+        {"clk", "cv[1]", "d", "u_a.ck[3]/A", "u_a.ck[3]/Y", "u_sub/ub/A", "u_sub/c"},
+    )
+    assert got == {
+        "clk": (2e8, 0.5),
+        "cv[1]": (4e8, 0.5),
+        "u_a.ck[3]/A": (0.0, 0.0),
+        "u_a.ck[3]/Y": (0.0, 0.0),
+        "u_sub/ub/A": (1e8, 0.5),
+        "u_sub/c": (0.0, 0.0),
+    }
+
+
+def test_a_record_straddling_the_read_size_is_read_whole(tmp_path, monkeypatch):
+    path = _write(tmp_path, "a.saif", _TB_SAIF)
+    wanted = {"clk", "cv[1]", "u_a.ck[3]/Y", "u_sub/ub/A"}
+    whole = power_activity.read_saif_activity(path, "tb/u_dut", wanted)
+    monkeypatch.setattr(power_activity, "_SAIF_CHUNK", 7)
+    monkeypatch.setattr(power_activity, "_SAIF_MARGIN", 64)
+    assert power_activity.read_saif_activity(path, "tb/u_dut", wanted) == whole
+    assert len(whole) == 4
+
+
+def test_a_gzip_saif_and_its_timescale(tmp_path):
+    """`10 ps` makes a 100-unit trace 1 ns long: 20 transitions are 2e10 a second."""
+    import gzip
+
+    path = tmp_path / "a.saif.gz"
+    path.write_bytes(
+        gzip.compress(
+            _saif_text(
+                f"(INSTANCE top (NET {_rec('clk', 20)}))\n", timescale="10 ps"
+            ).encode()
+        )
+    )
+    assert power_activity.read_saif_activity(str(path), "top", {"clk"}) == {
+        "clk": (pytest.approx(2e10), 0.5)
+    }
+
+
+@pytest.mark.parametrize("compress", [False, True], ids=["plain", "gzip"])
+def test_a_saif_that_changed_since_openroad_read_it_is_refused(tmp_path, compress):
+    """The hash is of the file's bytes, compressed or not, as `_hash_trace` takes it."""
+    import gzip
+    import hashlib
+
+    text = _saif_text(f"(INSTANCE top (NET {_rec('clk', 20)}))\n").encode()
+    data = gzip.compress(text) if compress else text
+    path = tmp_path / "a.saif"
+    path.write_bytes(data)
+    digest = hashlib.sha256(data).hexdigest()
+    assert power_activity.read_saif_activity(
+        str(path), "top", {"clk"}, sha256=digest
+    ) == {"clk": (2e8, 0.5)}
+    with pytest.raises(ValueError, match="changed after OpenROAD read it"):
+        power_activity.read_saif_activity(
+            str(path), "top", {"clk"}, sha256=hashlib.sha256(b"x").hexdigest()
+        )
+
+
+def test_two_records_for_one_pin_that_disagree_name_neither(tmp_path):
+    body = (
+        f"(INSTANCE top (NET {_rec('clk', 20)} {_rec('d', 4)})\n"
+        f" (NET {_rec('clk', 0)} {_rec('d', 4)}))\n"
+    )
+    got = power_activity.read_saif_activity(
+        _write(tmp_path, "a.saif", _saif_text(body)), "top", {"clk", "d"}
+    )
+    assert got == {"d": (4e7, 0.5)}
+
+
+@pytest.mark.parametrize(
+    "text, match",
+    [
+        pytest.param(_saif_text("", duration=""), "DURATION", id="no-duration"),
+        pytest.param(_saif_text("", timescale="1 s"), "TIMESCALE", id="bad-unit"),
+        pytest.param(_saif_text("", timescale="3 ns"), "TIMESCALE", id="bad-multiple"),
+        pytest.param(_saif_text("/* open"), "unterminated", id="open-comment"),
+    ],
+)
+def test_a_saif_read_saif_refuses_is_refused(tmp_path, text, match):
+    with pytest.raises(ValueError, match=match):
+        power_activity.read_saif_activity(
+            _write(tmp_path, "a.saif", text), "top", {"clk"}
+        )
+
+
+def test_the_census_keeps_the_clock_pins_rates_and_the_clocks(tmp_path):
+    census = (
+        _CENSUS + "clock 1e-08 clk\nclock x bad\nclock 0 zero\nclock 5e-09 gen clk\n"
+    )
+    parsed = power_activity.parse_census(_write(tmp_path, "c.rpt", census))
+    assert parsed.clock_activity == {
+        "clk": (2e8, 0.5),
+        "uf/CK": (2e8, 0.5),
+        "um/CK": (2e8, 0.5),
+    }
+    assert parsed.clocks == [("clk", 1e-08), ("gen clk", 5e-09)]
+
+
+def _clock_census(pins, clocks=(("clk", 1e-8), ("out", 1e-8), ("fast", 2.5e-9))):
+    census = power_activity.Census()
+    for pin, density in pins.items():
+        census.pins[pin] = "clock"
+        census.clock_activity[pin] = (density, 0.5)
+    census.clocks = list(clocks)
+    return census
+
+
+def _audit(tmp_path, pins, body, *, tolerance=0.1, saif=None, examples=5):
+    path = saif or _write(tmp_path, "a.saif", _saif_text(body))
+    return power_activity.clock_rate_audit(
+        _clock_census(pins),
+        set(pins),
+        power_activity.ClockCheck(saif=path, scope="top", tolerance=tolerance),
+        examples=examples,
+    )
+
+
+def test_a_stopped_clock_is_one_finding_naming_its_clocks(tmp_path):
+    """The issue's case: every pin of a 10 ns clock is annotated with TC 0. The two SDC
+    clocks of that period are named; the other clock's agreeing pin is its own group.
+    """
+    pins = {"clk": 2e8, "uclk/A": 2e8, "uclk/Y": 2e8, "uf/CK": 8e8}
+    body = (
+        f"(INSTANCE top (NET {_rec('clk', 0, 0)})\n"
+        f" (INSTANCE uclk (NET {_rec('A', 0, 0)} {_rec('Y', 0, 0)}))\n"
+        f" (INSTANCE uf (NET {_rec('CK', 80)})))\n"
+    )
+    result = _audit(tmp_path, pins, body, examples=2)
+    assert result == {
+        "tolerance": 0.1,
+        "compared": 4,
+        "mismatched": 3,
+        "unmatched": 0,
+        "groups": [
+            {
+                "clocks": ["clk", "out"],
+                "used_density": 2e8,
+                "used_duty": 0.5,
+                "compared": 3,
+                "mismatched": 3,
+                "trace_density_min": 0.0,
+                "trace_density_max": 0.0,
+                "examples": [
+                    {"pin": "clk", "density": 0.0, "duty": 0.0},
+                    {"pin": "uclk/A", "density": 0.0, "duty": 0.0},
+                ],
+            },
+            {
+                "clocks": ["fast"],
+                "used_density": 8e8,
+                "used_duty": 0.5,
+                "compared": 1,
+                "mismatched": 0,
+                "trace_density_min": 8e8,
+                "trace_density_max": 8e8,
+                "examples": [],
+            },
+        ],
+    }
+    assert power_activity.clock_rate_qualifier(result) == (
+        "; 3 SAIF-annotated clock pin(s) take the SDC clock rate instead "
+        "(clk, out: SAIF 0/s, used 2e+08/s)"
+    )
+
+
+@pytest.mark.parametrize(
+    "tc, tolerance, mismatched",
+    [
+        pytest.param(20, 0.1, 0, id="same-rate"),
+        pytest.param(18, 0.1, 0, id="at-tolerance"),
+        pytest.param(17, 0.1, 1, id="past-tolerance"),
+        pytest.param(10, 0.1, 1, id="half-rate"),
+        pytest.param(40, 0.1, 1, id="double-rate"),
+        pytest.param(10, 1.0, 0, id="wide-tolerance"),
+        pytest.param(19, 0.0, 1, id="zero-tolerance"),
+    ],
+)
+def test_a_pin_disagrees_past_the_relative_tolerance(
+    tmp_path, tc, tolerance, mismatched
+):
+    body = f"(INSTANCE top (NET {_rec('clk', tc)}))\n"
+    result = _audit(tmp_path, {"clk": 2e8}, body, tolerance=tolerance)
+    assert (result["compared"], result["mismatched"]) == (1, mismatched)
+
+
+def test_a_pin_without_a_single_record_is_unmatched_not_agreeing(tmp_path):
+    """`gone/CK` has no record; `a.b/Y` and `a\\.b/Y` are one name to the SAIF."""
+    pins = {"clk": 2e8, "gone/CK": 2e8, "a.b/Y": 2e8, "a\\.b/Y": 2e8}
+    body = (
+        f"(INSTANCE top (NET {_rec('clk', 20)}) (INSTANCE a.b (NET {_rec('Y', 20)})))\n"
+    )
+    result = _audit(tmp_path, pins, body)
+    assert (result["compared"], result["mismatched"], result["unmatched"]) == (1, 0, 3)
+    assert result["unmatched_examples"] == ["a.b/Y", "a\\.b/Y", "gone/CK"]
+
+
+def test_an_unreadable_saif_leaves_every_pin_unmatched(tmp_path):
+    result = _audit(tmp_path, {"clk": 2e8}, None, saif=str(tmp_path / "missing.saif"))
+    assert (result["compared"], result["unmatched"]) == (0, 1)
+    assert "missing.saif" in result["error"]
+
+
+def test_no_annotated_clock_pin_reads_no_saif(tmp_path):
+    result = _audit(tmp_path, {}, None, saif=str(tmp_path / "missing.saif"))
+    assert result == {
+        "tolerance": 0.1,
+        "compared": 0,
+        "mismatched": 0,
+        "unmatched": 0,
+        "groups": [],
+    }
+
+
+def test_the_clock_check_joins_the_audit_only_when_asked(tmp_path):
+    ann = _write(tmp_path, "ann.rpt", _ANNOTATED_RPT)
+    census = _write(tmp_path, "census.rpt", _CENSUS + "clock 1e-08 clk\n")
+    without = power_activity.audit_activity(ann, census, "saif")
+    assert "activity_clock_rate" not in without
+    fields = power_activity.audit_activity(
+        ann,
+        census,
+        "saif",
+        clock_check=power_activity.ClockCheck(
+            saif=_write(tmp_path, "a.saif", _SAIF), scope="top"
+        ),
+    )
+    clock_rate = fields["activity_clock_rate"]
+    assert (clock_rate["compared"], clock_rate["mismatched"]) == (3, 0)
+    assert clock_rate["groups"][0]["clocks"] == ["clk"]
+
+
+def _mismatch_fields(action):
+    return {
+        "power": "p",
+        "action": action,
+        "mismatched": 7,
+        "compared": 9,
+        "tolerance": 0.1,
+        "groups": [
+            {
+                "clocks": ["clk"],
+                "used_density": 2e8,
+                "trace_density_min": 0.0,
+                "trace_density_max": 0.0,
+                "mismatched": 7,
+                "examples": [{"pin": "clk"}, {"pin": "u/A"}],
+            }
+        ],
+        "report": "activity_census.rpt",
+    }
+
+
+@pytest.mark.parametrize(
+    "action, outcome",
+    [
+        pytest.param("warn", "not the workload's", id="warn"),
+        pytest.param("fail", "the run fails", id="fail"),
+    ],
+)
+def test_the_clock_rate_message_names_the_clock_and_both_rates(action, outcome):
+    text = _human_message("power.trace_clock_rate_mismatch", _mismatch_fields(action))
+    assert "on 7 of the 9 SAIF-annotated clock pins" in text
+    assert "more than 10%" in text
+    assert "clk at 2e+08/s where the SAIF has 0/s (clk, u/A, +5 more)" in text
+    assert outcome in text
+
+
+def test_the_unchecked_message_names_the_pins_and_the_reason():
+    text = _human_message(
+        "power.trace_clock_rate_unchecked",
+        {"power": "p", "count": 3, "compared": 0, "examples": ["a"], "error": "boom"},
+    )
+    assert "3 SAIF-annotated clock pin(s)" in text
+    assert "(boom)" in text
+    assert "a, +2 more" in text
+
+
 # --- the generated script ---------------------------------------------------------------
 
 
-def _backend(tmp_path, *, mode="dynamic", saif=True, vcd=False, origin_census=True):
+def _backend(
+    tmp_path,
+    *,
+    mode="dynamic",
+    saif=True,
+    vcd=False,
+    origin_census=True,
+    clock_rate_check="warn",
+    clock_rate_tolerance=power_activity.CLOCK_RATE_TOLERANCE,
+):
     netlist = tmp_path / "synth_netlist.v"
     netlist.write_text("module top(); endmodule\n")
     sdc = tmp_path / "constraints.sdc"
     sdc.write_text("create_clock -period 10 [get_ports clk]\n")
     trace = tmp_path / ("dump.saif" if saif else "dump.vcd")
-    trace.write_text("(SAIFILE)\n")
+    # The design below, its clock running at the SDC's 10 ns, as `_CENSUS` has it.
+    trace.write_text(_SAIF)
     cfg = PowerConfig(
         name="demo_power",
         desc="demo",
@@ -274,6 +600,8 @@ def _backend(tmp_path, *, mode="dynamic", saif=True, vcd=False, origin_census=Tr
             default_toggle_rate=0.1,
             default_static_prob=0.5,
             origin_census=origin_census,
+            clock_rate_check=clock_rate_check,
+            clock_rate_tolerance=clock_rate_tolerance,
         ),
         _reglvl=None,
         tool_overrides=None,
@@ -380,12 +708,117 @@ def test_origin_census_loads_from_power_yaml(tmp_path):
     assert off.get_activity().origin_census is False
 
 
+def _power_yaml(tmp_path, activity):
+    (tmp_path / "power.yaml").write_text(
+        dedent(f"""\
+            rtl-buddy-filetype: power_config
+            runs:
+              - name: r
+                desc: d
+                mode: dynamic
+                synth: s
+                synth-path: synth.yaml
+                constraints: c.sdc
+                platform: typ
+                activity: {{{activity}}}
+            """)
+    )
+    return str(tmp_path / "power.yaml")
+
+
+@pytest.mark.parametrize(
+    "activity, check, tolerance",
+    [
+        pytest.param("saif: dump.saif", "warn", 0.1, id="defaults"),
+        pytest.param(
+            "saif: dump.saif, clock-rate-check: fail, clock-rate-tolerance: 0.25",
+            "fail",
+            0.25,
+            id="fail",
+        ),
+        pytest.param(
+            "saif: dump.saif, clock-rate-check: 'off', clock-rate-tolerance: 0",
+            "off",
+            0.0,
+            id="off-int-tolerance",
+        ),
+        # `warn` cannot gate, so it needs neither a SAIF nor the census.
+        pytest.param("vcd: d.vcd, origin-census: false", "warn", 0.1, id="vcd-warn"),
+    ],
+)
+def test_the_clock_rate_check_loads_from_power_yaml(
+    tmp_path, activity, check, tolerance
+):
+    [run] = PowerSuiteConfig(_power_yaml(tmp_path, activity)).get_runs("r")
+    assert run.get_activity().clock_rate_check == check
+    assert run.get_activity().clock_rate_tolerance == tolerance
+
+
+@pytest.mark.parametrize(
+    "activity, match",
+    [
+        pytest.param(
+            "saif: dump.saif, clock-rate-tolerance: -0.1",
+            "clock-rate-tolerance must be a number of 0 or more",
+            id="negative-tolerance",
+        ),
+        pytest.param(
+            "saif: dump.saif, clock-rate-tolerance: .nan",
+            "clock-rate-tolerance must be a number of 0 or more",
+            id="nan-tolerance",
+        ),
+        pytest.param(
+            "vcd: d.vcd, clock-rate-check: fail",
+            "no activity.saif was provided",
+            id="fail-with-vcd",
+        ),
+        pytest.param(
+            "saif: dump.saif, clock-rate-check: fail, origin-census: false",
+            "activity.origin-census: false turns off",
+            id="fail-without-census",
+        ),
+        pytest.param(
+            "saif: dump.saif, clock-rate-check: maybe",
+            "failed to load",
+            id="unknown-check",
+        ),
+    ],
+)
+def test_a_clock_rate_check_that_cannot_run_as_asked_fails_setup(
+    tmp_path, activity, match
+):
+    from rtl_buddy.errors import FatalRtlBuddyError
+
+    with pytest.raises(FatalRtlBuddyError, match=match):
+        PowerSuiteConfig(_power_yaml(tmp_path, activity)).get_runs("r")
+
+
+def test_the_clock_check_reads_the_saif_openroad_read(tmp_path):
+    """The instance-mapped copy when there is a map; nothing for a VCD or with the check off."""
+    backend = _backend(tmp_path)
+    assert backend._clock_check() == power_activity.ClockCheck(
+        saif=backend.power_cfg.activity.saif, scope="top", tolerance=0.1
+    )
+    backend._trace_sha256 = "abc"
+    assert backend._clock_check().sha256 == "abc"
+    # The mapped copy is the run's own file; the hash is the source SAIF's.
+    backend._instance_map = object()
+    assert backend._clock_check().saif == backend._mapped_saif_path()
+    assert backend._clock_check().sha256 is None
+    assert _backend(tmp_path, saif=False, vcd=True)._clock_check() is None
+    assert _backend(tmp_path, clock_rate_check="off")._clock_check() is None
+    assert _backend(tmp_path, origin_census=False)._clock_check() is None
+
+
 # --- the run ----------------------------------------------------------------------------
 
 
-def _run(tmp_path, monkeypatch, *, annotation=None, census=None, **kwargs):
-    """Run a backend whose fake OpenROAD writes the given audit files."""
+def _run(tmp_path, monkeypatch, *, annotation=None, census=None, trace=None, **kwargs):
+    """Run a backend whose fake OpenROAD writes the given audit files; ``trace`` replaces the SAIF or VCD."""
     backend = _backend(tmp_path, **kwargs)
+    if trace is not None:
+        activity = backend.power_cfg.activity
+        Path(activity.saif or activity.vcd).write_text(trace)
     events = []
     real = power_openroad.log_event
 
@@ -479,6 +912,128 @@ def test_a_previous_runs_audit_does_not_survive_the_clear(tmp_path):
         Path(path).write_text("stale\n")
     assert backend._clear_stale_report() is None
     assert [p for p in paths if Path(p).exists()] == []
+
+
+_CLOCKED_CENSUS = _CENSUS + "clock 1e-08 clk\n"
+
+
+def _run_stopped(tmp_path, monkeypatch, **kwargs):
+    """A run whose SAIF stops the clock that the census says `report_power` ran at 2e8."""
+    backend, result, events = _run(
+        tmp_path,
+        monkeypatch,
+        annotation=_ANNOTATED_RPT,
+        census=_CLOCKED_CENSUS,
+        trace=_SAIF.replace("(TC 20)", "(TC 0)"),
+        **kwargs,
+    )
+    return backend, result, events
+
+
+def test_a_stopped_clock_warns_and_says_so_in_the_pass(tmp_path, monkeypatch):
+    import logging
+
+    _b, result, events = _run_stopped(tmp_path, monkeypatch)
+    assert isinstance(result, PowerPassResults)
+    clock_rate = result.results["activity_clock_rate"]
+    assert (clock_rate["compared"], clock_rate["mismatched"]) == (3, 3)
+    assert clock_rate["groups"][0]["clocks"] == ["clk"]
+    assert result.results["desc"] == (
+        "Power analysis passed; 3 SAIF-annotated clock pin(s) take the SDC clock "
+        "rate instead (clk: SAIF 0/s, used 2e+08/s)"
+    )
+    [(level, fields)] = _named(events, "power.trace_clock_rate_mismatch")
+    assert level == logging.WARNING
+    assert fields["action"] == "warn"
+    assert fields["groups"] == clock_rate["groups"]
+    assert not _named(events, "power.trace_clock_rate_unchecked")
+    # The macro outputs' warning is a separate finding and still fires.
+    assert _named(events, "power.trace_activity_unused")
+    from rtl_buddy.rtl_buddy import RtlBuddy
+
+    row = RtlBuddy._power_result_row(
+        None, {"power_name": "demo_power", "results": result}
+    )
+    assert row["activity_clock_rate"] == clock_rate
+
+
+def test_a_stopped_clock_fails_the_run_under_fail(tmp_path, monkeypatch):
+    """The audit reports that explain the failure stay; the watts and model do not."""
+    import logging
+
+    backend, result, events = _run_stopped(
+        tmp_path, monkeypatch, clock_rate_check="fail"
+    )
+    assert result.results["result"] == "FAIL"
+    assert result.results["desc"] == (
+        "report_power used the SDC clock rate on 3 SAIF-annotated clock pin(s) whose "
+        "SAIF rate differs by more than 10% (clk: SAIF 0/s, used 2e+08/s); "
+        "activity.clock-rate-check: fail"
+    )
+    assert "fail_stage" not in result.results
+    assert result.results["activity_clock_rate"]["mismatched"] == 3
+    assert "total_w" not in result.results
+    [(level, fields)] = _named(events, "power.trace_clock_rate_mismatch")
+    assert level == logging.ERROR
+    assert fields["action"] == "fail"
+    assert not _named(events, "power.passed")
+    assert not Path(backend._report_path()).exists()
+    assert Path(backend._activity_census_path()).exists()
+    assert Path(backend._activity_annotation_path()).exists()
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        pytest.param({"clock_rate_check": "off"}, id="off"),
+        pytest.param({"saif": False, "vcd": True}, id="vcd"),
+    ],
+)
+def test_no_clock_rate_check_without_a_saif_or_with_it_off(
+    tmp_path, monkeypatch, kwargs
+):
+    _b, result, events = _run_stopped(tmp_path, monkeypatch, **kwargs)
+    assert isinstance(result, PowerPassResults)
+    # The rest of the audit ran.
+    assert "activity_origins" in result.results
+    assert "activity_clock_rate" not in result.results
+    assert result.results["desc"] == "Power analysis passed"
+    assert not _named(events, "power.trace_clock_rate_mismatch")
+
+
+def test_a_running_clock_is_compared_and_passes_quietly(tmp_path, monkeypatch):
+    _b, result, events = _run(
+        tmp_path, monkeypatch, annotation=_ANNOTATED_RPT, census=_CLOCKED_CENSUS
+    )
+    clock_rate = result.results["activity_clock_rate"]
+    assert (clock_rate["compared"], clock_rate["mismatched"]) == (3, 0)
+    assert result.results["desc"] == "Power analysis passed"
+    assert not _named(events, "power.trace_clock_rate_mismatch")
+    assert not _named(events, "power.trace_clock_rate_unchecked")
+
+
+def test_clock_pins_the_saif_cannot_name_warn_as_unchecked(tmp_path, monkeypatch):
+    """A fail-mode run passes when nothing it could compare disagrees, and says what it
+    could not compare.
+    """
+    import logging
+
+    trace = "\n".join(ln for ln in _SAIF.splitlines() if "INSTANCE um" not in ln)
+    assert trace.count("INSTANCE") == _SAIF.count("INSTANCE") - 1
+    _b, result, events = _run(
+        tmp_path,
+        monkeypatch,
+        annotation=_ANNOTATED_RPT,
+        census=_CLOCKED_CENSUS,
+        trace=trace,
+        clock_rate_check="fail",
+    )
+    assert isinstance(result, PowerPassResults)
+    clock_rate = result.results["activity_clock_rate"]
+    assert (clock_rate["compared"], clock_rate["unmatched"]) == (2, 1)
+    [(level, fields)] = _named(events, "power.trace_clock_rate_unchecked")
+    assert level == logging.WARNING
+    assert fields["examples"] == ["um/CK"]
 
 
 # --- real OpenROAD ----------------------------------------------------------------------
@@ -591,17 +1146,20 @@ _SDC = (
 )
 
 
-def _real_run(tmp_path, *, saif=_SAIF, sdc=_SDC, corners=None):
+def _real_run(
+    tmp_path, *, saif=_SAIF, sdc=_SDC, corners=None, netlist_text=_NETLIST, **kwargs
+):
     """Run the backend on real OpenROAD over the three-cell library above.
 
     ``corners`` maps corner -> Liberty text, primary first, for a multi-corner platform.
+    ``kwargs`` go to `_backend`.
     """
     (tmp_path / "cells.lib").write_text(_LIB)
     (tmp_path / "cells.lef").write_text(_LEF)
-    backend = _backend(tmp_path)
+    backend = _backend(tmp_path, **kwargs)
     Path(backend.power_cfg.activity.saif).write_text(saif)
     netlist = tmp_path / "top.v"
-    netlist.write_text(_NETLIST)
+    netlist.write_text(netlist_text)
     sdc_path = tmp_path / "top.sdc"
     sdc_path.write_text(sdc)
     backend._resolve_inputs = lambda: {
@@ -695,3 +1253,81 @@ def test_real_openroad_audits_the_worst_corner_of_a_multi_corner_run(tmp_path):
     assert result.results["activity_origins"] == _EXPECTED_ORIGINS
     assert result.results["activity_unused"] == _EXPECTED_UNUSED
     assert result.results["activity_annotated_clock"] == _EXPECTED_CLOCK
+
+
+# The rtl-buddy/rtl_buddy#1048 reproducer: a clock buffer whose input is the clock port and
+# whose output is a divide-by-one generated clock, beside a data buffer, every pin annotated.
+_CLOCK_NETLIST = dedent("""\
+    module top (input clk, input d, output clkout, output q);
+      BUF uclk (.A(clk), .Y(clkout));
+      BUF udata (.A(d), .Y(q));
+    endmodule
+    """)
+_CLOCK_SDC = (
+    "create_clock -name clk -period 10 [get_ports clk]\n"
+    "create_generated_clock -name out -master_clock clk -source [get_ports clk] "
+    "-divide_by 1 [get_ports clkout]\n"
+    "set_load 1 [get_ports {clkout q}]\n"
+    "set_input_transition .2 [all_inputs]\n"
+    "set_propagated_clock [all_clocks]\n"
+)
+
+
+def _clock_saif(tc):
+    """The clock net and both clock-buffer pins toggle ``tc`` times in 100 ns; data is idle."""
+    clk = _rec("{}", tc, 50 if tc else 0)
+    idle = _rec("{}", 0, 0)
+    return _saif_text(
+        f"(INSTANCE top (NET {clk.format('clk')} {idle.format('d')} "
+        f"{clk.format('clkout')} {idle.format('q')})\n"
+        f" (INSTANCE uclk (NET {clk.format('A')} {clk.format('Y')}))\n"
+        f" (INSTANCE udata (NET {idle.format('A')} {idle.format('Y')})))\n"
+    )
+
+
+@pytest.mark.skipif(OPENROAD is None, reason="openroad not installed")
+@pytest.mark.parametrize(
+    "tc, check, verdict, trace_density",
+    [
+        pytest.param(0, "warn", "PASS", 0.0, id="stopped"),
+        pytest.param(0, "fail", "FAIL", 0.0, id="stopped-fail"),
+        pytest.param(20, "fail", "PASS", None, id="running"),
+        pytest.param(10, "warn", "PASS", 1e8, id="half-rate"),
+    ],
+)
+def test_real_openroad_costs_an_annotated_clock_at_the_sdc_rate(
+    tmp_path, tc, check, verdict, trace_density
+):
+    """OpenSTA reports every pin annotated and still costs the clock network at the SDC's
+    2e8 transitions a second; the audit compares the four clock pins with the SAIF.
+    """
+    backend, result = _real_run(
+        tmp_path,
+        saif=_clock_saif(tc),
+        sdc=_CLOCK_SDC,
+        netlist_text=_CLOCK_NETLIST,
+        clock_rate_check=check,
+    )
+    assert result.results["result"] == verdict, result.results
+    assert result.results["activity_annotation"] == {"saif": 8, "unannotated": 0}
+    assert result.results["activity_annotated_clock"]["count"] == 4
+    clock_rate = result.results["activity_clock_rate"]
+    [group] = clock_rate["groups"]
+    assert group["clocks"] == ["clk", "out"]
+    assert group["used_density"] == pytest.approx(2e8)
+    assert (clock_rate["compared"], clock_rate["unmatched"]) == (4, 0)
+    if trace_density is None:
+        assert clock_rate["mismatched"] == 0
+        assert result.results["desc"] == "Power analysis passed"
+    else:
+        assert clock_rate["mismatched"] == 4
+        assert group["trace_density_min"] == group["trace_density_max"] == trace_density
+        assert [e["pin"] for e in group["examples"]] == [
+            "clk",
+            "clkout",
+            "uclk/A",
+            "uclk/Y",
+        ]
+    if verdict == "PASS":
+        # 0.5 * 1 pF * 1 V^2 * 2e8 whatever the trace says.
+        assert result.results["switching_w"] == pytest.approx(1e-4, rel=1e-3)
