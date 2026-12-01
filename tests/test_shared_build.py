@@ -4632,6 +4632,155 @@ def test_share_build_keeps_a_separate_build_per_toolchain(tmp_path, monkeypatch)
     assert sim_c._get_simv_path() == sim_a._get_simv_path()
 
 
+def _respelled_install(tmp_path, monkeypatch, spelling):
+    """``(original, respelled)`` builder values naming one fake Verilator install.
+
+    ``file-link`` is a symlinked executable in another tree under the project root,
+    ``dir-link`` a symlinked ``bin`` outside it (a layered tool tree), and
+    ``bare-name`` the name ``PATH`` resolves to the same file.
+    """
+    exe = _fake_toolchain(tmp_path, "tools/tree-a/bin", "Verilator 5.048 2024-01-01")
+    if spelling == "file-link":
+        link = tmp_path / "tools" / "tree-b" / "bin" / "verilator"
+        link.parent.mkdir(parents=True)
+        link.symlink_to(exe)
+        return str(exe), str(link)
+    if spelling == "dir-link":
+        tree = tmp_path.parent / f"{tmp_path.name}-tree-b"
+        tree.mkdir()
+        (tree / "bin").symlink_to(exe.parent, target_is_directory=True)
+        return str(exe), str(tree / "bin" / "verilator")
+    monkeypatch.setenv("PATH", str(exe.parent))
+    return str(exe), "verilator"
+
+
+@pytest.mark.parametrize("cache", [False, True], ids=["workspace", "cache"])
+@pytest.mark.parametrize("spelling", ["file-link", "dir-link", "bare-name"])
+def test_two_spellings_of_one_install_share_a_build(
+    tmp_path, monkeypatch, spelling, cache
+):
+    """Pointing a project at a symlink to its simulator reuses the build (#1071)."""
+    _write_source(tmp_path)
+    calls = []
+    _install_fake_builder(monkeypatch, calls)
+    original, respelled = _respelled_install(tmp_path, monkeypatch, spelling)
+    cache_root = tmp_path / "cache" if cache else None
+
+    def _sim(test_name, exe):
+        return _make_sim(
+            tmp_path,
+            monkeypatch,
+            test_name=test_name,
+            exe=exe,
+            project_root=tmp_path,
+            shared_build_root=cache_root,
+        )
+
+    sim_a = _sim("test_a", original)
+    assert sim_a.compile() == 0
+    assert len(calls) == 1
+    sim_b = _sim("test_b", respelled)
+    assert sim_b.compile() == 0
+    assert len(calls) == 1, "a new spelling of the same install rebuilt"
+    assert sim_b._get_simv_path() == sim_a._get_simv_path()
+    plan = sim_b._compile_plan()
+    assert plan.fingerprint["cmd"][0] == "verilator"
+    assert plan.fingerprint["toolchain"]["exe"] == os.path.realpath(original)
+
+
+def test_one_bare_name_on_two_paths_keeps_two_builds(tmp_path, monkeypatch):
+    """The same bare name resolved through two `PATH`s names two installs."""
+    _write_source(tmp_path)
+    calls = []
+    _install_fake_builder(monkeypatch, calls)
+    old = _fake_toolchain(tmp_path, "tc-a", "Verilator 5.048 2024-01-01")
+    new = _fake_toolchain(tmp_path, "tc-b", "Verilator 5.049 devel rev vBBBB")
+
+    monkeypatch.setenv("PATH", str(old.parent))
+    sim_a = _make_sim(tmp_path, monkeypatch, test_name="test_a")
+    assert sim_a.compile() == 0
+    monkeypatch.setenv("PATH", str(new.parent))
+    sim_b = _make_sim(tmp_path, monkeypatch, test_name="test_b")
+    assert sim_b.compile() == 0
+
+    assert len(calls) == 2
+    assert sim_a._get_simv_path() != sim_b._get_simv_path()
+
+
+def test_two_names_for_one_multi_call_binary_keep_two_builds(tmp_path, monkeypatch):
+    """A binary that dispatches on the name it is run by is two tools by two names."""
+    _write_source(tmp_path)
+    calls = []
+    _install_fake_builder(monkeypatch, calls)
+    multi = _fake_toolchain(tmp_path, "tc", "Multi 1.0", binary="multi")
+    names = []
+    for name in ("verilator", "verilator-lint"):
+        (multi.parent / name).symlink_to(multi)
+        names.append(str(multi.parent / name))
+
+    sim_a = _make_sim(tmp_path, monkeypatch, test_name="test_a", exe=names[0])
+    assert sim_a.compile() == 0
+    sim_b = _make_sim(tmp_path, monkeypatch, test_name="test_b", exe=names[1])
+    assert sim_b.compile() == 0
+
+    assert len(calls) == 2
+    assert sim_a._get_simv_path() != sim_b._get_simv_path()
+
+
+def test_upgrading_an_install_reached_through_a_symlink_rebuilds_in_place(
+    tmp_path, monkeypatch
+):
+    """Keying on the real path keeps the stamp's size, mtime and version check."""
+    _write_source(tmp_path)
+    calls = []
+    _install_fake_builder(monkeypatch, calls)
+    exe, link = _respelled_install(tmp_path, monkeypatch, "file-link")
+
+    sim_a = _make_sim(tmp_path, monkeypatch, test_name="test_a", exe=link)
+    assert sim_a.compile() == 0
+    _touch(Path(exe), '#!/bin/sh\necho "Verilator 5.049 devel rev vBBBB"\n')
+    sim_b = _make_sim(tmp_path, monkeypatch, test_name="test_b", exe=link)
+    assert sim_b.compile() == 0
+
+    assert len(calls) == 2
+    assert sim_b._get_simv_path() == sim_a._get_simv_path()
+    assert json.loads(_stamp_of(sim_b).read_text())["toolchain"]["version"] == (
+        "Verilator 5.049 devel rev vBBBB"
+    )
+
+
+def test_a_launcher_that_finds_its_install_by_its_own_name_still_rebuilds(
+    tmp_path, monkeypatch
+):
+    """A launcher that resolves its install from the unresolved path shares a key
+    with its symlink, but the version banner, probed through the spelling that runs,
+    keeps the stamp honest.
+    """
+    _write_source(tmp_path)
+    calls = []
+    _install_fake_builder(monkeypatch, calls)
+    launcher = tmp_path / "tree-a" / "bin" / "verilator"
+    launcher.parent.mkdir(parents=True)
+    launcher.write_text('#!/bin/sh\ncat "$(dirname "$0")/../VERSION"\n')
+    launcher.chmod(0o755)
+    (tmp_path / "tree-a" / "VERSION").write_text("Verilator 5.048\n")
+    link = tmp_path / "tree-b" / "bin" / "verilator"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(launcher)
+    (tmp_path / "tree-b" / "VERSION").write_text("Verilator 5.049\n")
+
+    sim_a = _make_sim(tmp_path, monkeypatch, test_name="test_a", exe=str(launcher))
+    assert sim_a.compile() == 0
+    sim_b = _make_sim(tmp_path, monkeypatch, test_name="test_b", exe=str(link))
+    assert sim_b.compile() == 0
+
+    assert len(calls) == 2
+    assert sim_b._get_simv_path() == sim_a._get_simv_path()
+    assert sim_b._compile_plan().fingerprint["toolchain"]["version"] == (
+        "Verilator 5.049"
+    )
+
+
 def test_share_build_rebuilds_when_one_install_is_upgraded_in_place(
     tmp_path, monkeypatch, caplog
 ):
