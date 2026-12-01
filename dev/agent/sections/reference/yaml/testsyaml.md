@@ -106,6 +106,7 @@ Test fields:
 | `assertions` | Default false | Enables Verilator `--assert` and user coverage, and counts failed assertions and `$error` reports into the Assertions column. xezim checks SVA without a flag, so only the count applies there. Other builders warn and ignore it |
 | `xfail` / `xfail_strict` | Default false | Expected-failure handling |
 | `xfail_match` | Optional regex | The failure an `xfail`/`xfail_strict` marker expects; a `FAIL` that does not match stays `FAIL`. Requires a marker |
+| `xfail_stage` | Optional; only `compile` | The expected failure is the compile: a compile failure whose first error line matches `xfail_match` is `XFAIL`, and a compile that succeeds is `XPASS`. Requires a marker and `xfail_match`. See [Expect a compile failure](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/expected-failures/#expect-a-compile-failure) |
 
 <a id="selecting-the-simulator-builder"></a>
 

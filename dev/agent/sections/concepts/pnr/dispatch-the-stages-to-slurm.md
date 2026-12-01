@@ -20,6 +20,6 @@ runs:
 - Jobs are named `rb:pnr:<run>:<stage>`, and `cfg-dispatch.sbatch-args` apply to each.
 - `checkpoints/<run-id>/dispatch/` holds each job's id, Slurm log, rtl_buddy log and result.
 - A job that fails, times out or runs out of memory fails the run at that stage (`fail_stage: dispatch` unless the stage itself failed), and Slurm removes the later jobs.
-- A job sbatch refuses because the queue is full (`MaxJobCount`) is resubmitted with backoff for up to 30 min (`dispatch.submit_deferred`; see [Dispatch](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/dispatch/#troubleshoot-reservations-arrays-and-waits)).
+- A job sbatch refuses because the queue is full (`MaxJobCount`) or the controller could not write its script is resubmitted with backoff for up to 30 min (`dispatch.submit_deferred`). One the controller did not answer is looked for in the queue instead of resubmitted (`dispatch.submit_unanswered`). See [Dispatch](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/dispatch/#troubleshoot-reservations-arrays-and-waits).
 - Ctrl-C, SIGTERM or SIGHUP cancels the jobs.
 - If `rb pnr` is killed, its jobs keep running, and a later `rb pnr` of the same configuration refuses to start until they leave the queue, printing the `scancel` command. Without `squeue`, the refusal lapses once the dispatch directory has been quiet for the sum of the stage time limits (`pnr.stage_jobs_unchecked`), so check the queue first ([Known Issues](https://rtl-buddy.github.io/rtl_buddy/dev/known-issues/#an-unconfirmed-dispatched-pr-run-blocks-later-runs)).

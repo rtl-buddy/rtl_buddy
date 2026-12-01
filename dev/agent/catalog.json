@@ -572,6 +572,12 @@
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/expected-failures/name-the-expected-failure.md"
         },
         {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/expected-failures/#expect-a-compile-failure",
+          "slug": "expect-a-compile-failure",
+          "title": "Expect a compile failure",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/expected-failures/expect-a-compile-failure.md"
+        },
+        {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/expected-failures/#what-the-marker-covers",
           "slug": "what-the-marker-covers",
           "title": "What the marker covers",
@@ -1404,6 +1410,12 @@
           "slug": "check-how-the-trace-was-used",
           "title": "Check how the trace was used",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/power/check-how-the-trace-was-used.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/power/#check-the-traces-clock-rates",
+          "slug": "check-the-traces-clock-rates",
+          "title": "Check the trace's clock rates",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/power/check-the-traces-clock-rates.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/power/#map-renamed-instances",
@@ -2859,6 +2871,12 @@
           "slug": "annotated-activity-on-a-macros-outputs-is-not-used",
           "title": "Annotated activity on a macro's outputs is not used",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/known-issues/annotated-activity-on-a-macros-outputs-is-not-used.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/known-issues/#an-annotated-clock-is-costed-at-the-sdc-clocks-rate",
+          "slug": "an-annotated-clock-is-costed-at-the-sdc-clocks-rate",
+          "title": "An annotated clock is costed at the SDC clock's rate",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/known-issues/an-annotated-clock-is-costed-at-the-sdc-clocks-rate.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/known-issues/#rb-saif-leaves-out-names-readsaif-cannot-read",

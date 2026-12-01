@@ -948,6 +948,7 @@ Simulation arrays wait on the build job unless a job releases them earlier (see 
 
 - The verilate job runs `preproc` for every config. The build job runs it for one config per build it still has to make, and the other configs of that build take the result without running it. A config whose recorded inputs differ from that build's runs `preproc` and is checked like any other (`build_job.group_input_drift`).
 - A build the verilate job finds already built, or compiles whole because its line has no separate build step, is finished there: the build job records it without running `preproc` or the compiler, once it has checked that the build's stamp is still the one the verilate job recorded (a stamp whose directory listing another config of the same build refreshed still counts), that the executable is the one the stamp names, that no input the build consumed has changed, and that its `+incdir+` and `-y` directories hold the same files, and releases its simulations if the verilate job could not. A build whose stamp has gone or changed since is compiled in the build job (`build_job.settled_build_changed`), unless the verilate job already released a simulation of that build. The build job then neither runs `preproc` for any test of that build, including one the verilate job failed, nor rebuilds it, even when the verilate job died before its final record, because `preproc` clears the outputs of a simulation that may be running and a rebuild replaces the executable under it. It logs `build_job.released_build_changed` and records the reason. A simulation of that build that finds it unusable fails with that reason (see [Recover when a gated job cannot use the build](#recover-when-a-gated-job-cannot-use-the-build)).
+- A config the verilate job left no usable build for, such as one whose `preproc` failed there, runs `preproc` in the build job, because its build is unknown until then. If that `preproc` puts it in a build with a released simulation, the build job does not compile it and holds it as above: `build_job.released_build_changed` with `preproc_ran: true`. Its simulations run on that build if it validates for them, and otherwise fail with the reason. Such a config's own simulations were never released, so its `preproc` clears no running simulation's outputs.
 - When the verilate job leaves the build job nothing to compile and its record of every build is on disk, it lowers the pending build job to 1 node, 1 CPU per task and 1G (`dispatch.build_job_shrunk`), starting from what the scheduler holds for that job, so an `sbatch-args` override of its reservation is lowered too, so the end of a warm run does not queue for a compile reservation. A site that refuses the change logs `dispatch.build_job_shrink_failed`; the run is unaffected except for that wait. If a stamp changes after the shrink and none of that build's simulations was released, the build job still compiles it, with 1 CPU and 1G; `build_job.settled_build_changed` says so. A changed build with a released simulation is reported, not compiled.
 
 - If the verilate output is missing or stale, or the Verilator lacks `--no-verilate`, the build job verilates that build itself and warns `compile.build_phase_fallback`.
@@ -1150,9 +1151,10 @@ A test whose retries ran under different cpu requests gets no `cpus` row (`right
 - **`dispatch.reservations_ignored`:** `local-parallel` does not enforce `cpus`, `mem`, or `time`. Lower `--jobs` if memory runs out.
 - **`OUT_OF_MEMORY` (Slurm) or `Killed` / exit 137 (local):** raise the field named by `reservation_advice[*].edit_hint`, not `sim_timeout`. Elaboration of large generated structures can be the memory peak.
 - **sbatch refuses an array:** set `cfg-dispatch.max-array-size` or `max-array-tasks`. `dispatch.max_array_size_unknown` (INFO) means no limit could be read.
-- **`dispatch.submit_deferred`:** sbatch refused a submission because the cluster's job queue is full (`MaxJobCount`) or the controller reported `I/O error writing script/environment to file`. The head waits 30 s, doubling up to 5 min, and resubmits. It stops 30 min after the first attempt; the run then exits 2 with `sbatch array submit failed (<N> jobs, ...)`, the retry count and sbatch's message, and cancels what it already submitted. Rerun once the controller accepts submissions again. `rb pnr --dispatch slurm` resubmits a refused stage job the same way, and a cancel or `Ctrl-C` ends its wait at once. Other refusals, and sbatch timeouts, are not retried: a timed-out submission may already be queued.
+- **`dispatch.submit_deferred`:** sbatch refused a submission because the cluster's job queue is full (`MaxJobCount`) or the controller reported `I/O error writing script/environment to file`. Every submission is retried this way: verilate, build, sim and elab jobs and arrays, test retries, the coverage job and P&R stage jobs. The head waits 30 s, doubling up to 5 min, and resubmits. It stops 30 min after the first attempt; the run then exits 2 with a message naming the job (`sbatch failed for build job ...`, `sbatch failed for sim job <test> ...`, `sbatch array submit failed (<N> jobs, ...)`), the retry count and sbatch's message, and cancels what it already submitted. Rerun once the controller accepts submissions again. For `rb pnr --dispatch slurm`, a cancel or `Ctrl-C` ends the wait at once. Other refusals are not retried.
+- **`dispatch.submit_unanswered`:** sbatch reported `Socket timed out on send/recv operation`, so the controller may have queued the job without answering. Resubmitting could run the job twice, so the head never does. It searches the queue for a job with the submission's name and directory, submitted by you since the attempt, after 30 s, 90 s and 210 s. A job found is taken as the submission's (`dispatch.submit_adopted`) and the run goes on. With several clusters in `sbatch-args` there is no one queue to search. Otherwise, or when several such jobs are found, the run exits 2 with `sbatch failed for <job> (... not resubmitted ...)` and the `squeue` command that finds the job if the controller queued it after all; cancel it before rerunning. A P&R stage submission stopped by its own timeout (`sbatch did not answer within ...`) fails at once, since its job may already be queued.
 - **`dispatch.max_wait_exceeded`:** jobs were still outstanding at `max-wait`. Run the printed `squeue` command. The head cancels them.
-- **`dispatch.wait_poll_failed`:** `squeue` timed out or the cluster is unreachable. Polling continues until `max-wait`.
+- **`dispatch.wait_poll_failed`:** `squeue` timed out, the cluster is unreachable, or the head could not start `squeue` (`squeue could not be started: ...`, such as `Resource temporarily unavailable` on a submit host out of processes). The jobs are still treated as outstanding, never as finished, and polling continues until `max-wait`.
 - **`dispatch.wait_states_unfiltered`:** an old `squeue` refused the state filter, so a held job can be reported finished early.
 - **`dispatch.result_missing`:** a job produced no result. It counts as a failure unless the message says it is being retried.
 - **`dispatch.retry_abandoned`:** a retry could not be submitted; the earlier result stays scored.
@@ -1164,7 +1166,7 @@ A test whose retries ran under different cpu requests gets no `cpus` row (`right
 - **`build_job.group_input_drift`:** configs that share one build have different inputs. Give the config its own build, or fix the hook that rewrites the input per test.
 - **`build_job.group_failure_adoption_declined`:** a config shares a build whose most recent compile failed (the event's `leader` names that compile's test), but its inputs differ, the compiler was killed by a signal, or the failure may be transient (a license wait or an out-of-memory signature in the transcript), so it compiles again. A hook that rewrites a listed input per test causes the first; for an out-of-memory failure, raise `compile.mem` or lower `compile.parallel`.
 - **`compile.build_stamp_rejected`, `compile.stamp_write_failed`, `compile.prebuilt_stamp_invalid`:** see [Recover when a gated job cannot use the build](#recover-when-a-gated-job-cannot-use-the-build).
-- **`build_job.released_build_changed`:** a build with a released simulation changed before the build job checked it, because another run rebuilt or pruned the shared directory, or an input the build consumed was edited mid-run. Simulations that found the build usable ran on it; those that did not fail naming the reason. Re-run, and find what touches the directory if it recurs.
+- **`build_job.released_build_changed`:** a build with a released simulation changed before the build job checked it, because another run rebuilt or pruned the shared directory, or an input the build consumed was edited mid-run. With `preproc_ran: true`, the verilate job left the test no usable build, often because its `preproc` failed there, and its `preproc` in the build job put it in that build. Simulations that found the build usable ran on it; those that did not fail naming the reason. Re-run, and find what touches the directory, or why the verilate job's `preproc` failed, if it recurs.
 - **`postproc.log_unreadable`:** a simulation ran but its `test.log` could not be read when it was graded, so the row has no verdict. Under a split compile the row names the build job's log, which says whether that job ran the test's `preproc` meanwhile.
 - **`dispatch.binary_mismatch`:** runs of one build directory did not all use the same executable, because one run rebuilt it while others used it. Results are scored as they ran; re-run to confirm.
 - **`compile.verilation_incomplete`:** the successful verilation record lacks a generated-file inventory, or a recorded makefile, C++ source, or header is missing, including hierarchical sub-model files. The event names the record and missing files. The job regenerates under the build lock with `--no-skip-identical`, so Verilator's timestamp shortcut cannot preserve incomplete output; do not delete another running job's cache. A record without an inventory requires one regeneration before reuse.
@@ -1442,13 +1444,47 @@ A negative control fails in two ways when the check it exists for regresses: the
 - A pass is graded as without `xfail_match`: `XPASS`, a failure only under `xfail_strict`.
 - It is accepted on every flow that takes a marker. Without `xfail` or `xfail_strict`, or with an invalid regex, configuration loading fails.
 
+## Expect a compile failure
+
+A module that rejects a bad parameter with an elaboration-time guard (`if (BAD) $fatal(1, "...")` in a generate block) needs a negative control that builds it with the bad value and must fail to compile with that guard's message. `xfail_stage: compile` declares that the expected failure is the compile, not a simulation verdict:
+
+```yaml
+- name: leaf_variant_neg
+  testbench: tb
+  plusdefines: { BAD: null }
+  xfail_strict: true
+  xfail_stage: compile
+  xfail_match: "is not listed"
+```
+
+| Outcome | Result |
+| --- | --- |
+| The compile fails and its first error line matches `xfail_match` | `XFAIL` |
+| The compile fails with another first error line, or with none rb can identify | `FAIL` |
+| The compile succeeds and the simulation passes, or the run stops early after it (`-E comp`, `-E sim`) | `XPASS`, a failure under `xfail_strict` |
+| The compile succeeds and the simulation fails, or any other failure instead of a verdict (setup, sim timeout, lost job) | `FAIL` |
+
+- `xfail_match` is required, so a compile that breaks for an unrelated reason still fails the run. `xfail_stage` also requires `xfail` or `xfail_strict`; `compile` is the only stage, and only `tests.yaml` accepts it.
+- The regex is searched in the compiler's first error line alone, never in the desc. The result carries that line as `first_error`, and the desc shows it.
+- The first error line depends on the simulator family:
+
+| Family | First error line |
+| --- | --- |
+| `verilator` | The first `%Error`, `%Fatal`, `%Warning-USERFATAL` (`$fatal`) or `%Warning-USERERROR` (`$error`) line. Lint warnings made fatal are not error lines; their failure's first error line is `%Error: Exiting due to N warning(s)` |
+| `icarus` | The first `FATAL:` or `ERROR:` line (an elaboration-time `$fatal` or `$error`), or `<file>:<line>: error:`, `syntax error` or `sorry:` line. Icarus 13 prints a `$fatal` message only when it is a single string |
+| `vcs` | The first `Error-[...]` or `Fatal-[...]` report, its indented detail lines joined onto the header |
+| `xezim`, other | None, so the test always fails with `xfail: no compile error line found to match` |
+
+- Under dispatch, the build job reads the line from the full transcript and records it in its envelope, so a sim job, or the head when a sim job left no result, grades from the build job's line, including for a test that adopted a same-key sibling's failed compile.
+- The compile key does not include the marker. Tests that share a failing compile are graded each by its own marker, and a failed compile leaves no build stamp, so a later run compiles again.
+
 ## What the marker covers
 
 A marker excuses only a verdict the flow's own tool reported at its end: a simulation that ran and printed `FAIL`, a property sby disproved, a violation count, a gate the tool evaluated. A failure that happened instead of a verdict is graded `FAIL` whatever the marker says, because the run never reached the behavior the marker is about.
 
 | Flow | Graded `FAIL` under a marker |
 | --- | --- |
-| `test` | preproc, sweep and filelist setup failures; compile failures; a sim killed at `sim_timeout`; a simulator that exited without a verdict; a dispatched job the scheduler lost |
+| `test` | preproc, sweep and filelist setup failures; compile failures, unless `xfail_stage: compile` expects one; a sim killed at `sim_timeout`; a simulator that exited without a verdict; a dispatched job the scheduler lost |
 | `fpv` | sby reporting `UNKNOWN`, a solver timeout, or an error instead of `PASS`/`FAIL`; a `prove` whose base case passed and induction step failed is a verdict, not a tool failure |
 | `cdc`, `lint` | the analyzer failing before it produced a count |
 | `synth`, `pnr`, `power`, `fpga` | setup failures: a missing tool, an unresolvable platform or PDK, a filelist or script-generation error |
@@ -1466,6 +1502,7 @@ The summary table and `result.json` give the reason:
 ```
 
 - The result carries `fail_stage`: `setup`, `compile`, `sim_timeout`, `sim`, `dispatch` or `tool`.
+- A test's compile failure reads `xfail not applied (compile failure; set xfail_stage: compile to expect one)`. Add [`xfail_stage: compile`](#expect-a-compile-failure) when the compile failure is the one the test exists for.
 - The `*_suite.xfail` event carries `excused: false` with the same reason, for machine consumers.
 - A negative control that stopped compiling, or was killed before reaching the mismatch it exists to catch, therefore fails the run instead of reporting green.
 
@@ -3917,7 +3954,7 @@ runs:
 - Jobs are named `rb:pnr:<run>:<stage>`, and `cfg-dispatch.sbatch-args` apply to each.
 - `checkpoints/<run-id>/dispatch/` holds each job's id, Slurm log, rtl_buddy log and result.
 - A job that fails, times out or runs out of memory fails the run at that stage (`fail_stage: dispatch` unless the stage itself failed), and Slurm removes the later jobs.
-- A job sbatch refuses because the queue is full (`MaxJobCount`) is resubmitted with backoff for up to 30 min (`dispatch.submit_deferred`; see [Dispatch](dispatch.md#troubleshoot-reservations-arrays-and-waits)).
+- A job sbatch refuses because the queue is full (`MaxJobCount`) or the controller could not write its script is resubmitted with backoff for up to 30 min (`dispatch.submit_deferred`). One the controller did not answer is looked for in the queue instead of resubmitted (`dispatch.submit_unanswered`). See [Dispatch](dispatch.md#troubleshoot-reservations-arrays-and-waits).
 - Ctrl-C, SIGTERM or SIGHUP cancels the jobs.
 - If `rb pnr` is killed, its jobs keep running, and a later `rb pnr` of the same configuration refuses to start until they leave the queue, printing the `scancel` command. Without `squeue`, the refusal lapses once the dispatch directory has been quiet for the sum of the stage time limits (`pnr.stage_jobs_unchecked`), so check the queue first ([Known Issues](../known-issues.md#an-unconfirmed-dispatched-pr-run-blocks-later-runs)).
 
@@ -4240,7 +4277,7 @@ OpenROAD can read a pin's value from the trace and still not use it in `report_p
 - `activity_annotation`: the `report_activity_annotation` counts, such as `{"saif": 16, "unannotated": 0}`.
 - `activity_origins`: how many pins took their activity from each origin as `report_power` used it. The pins are the top-level ports and every leaf-instance pin except power and internal pins, the set `report_activity_annotation` counts. `saif` or `vcd` is the trace, `propagated` is derived from other pins, `clock` is the SDC clock's rate, `input` is the default input rate, and `unknown` is no activity at all, which counts as zero.
 - `activity_unused`: the pins the trace annotated whose activity came from elsewhere, other than the clock pins. It gives the count, the number annotated, the count per origin and the first five pin names.
-- `activity_annotated_clock`: the annotated pins that take the SDC clock's rate in place of the trace's.
+- `activity_annotated_clock`: the annotated pins that take the SDC clock's rate in place of the trace's. A SAIF run compares them with the SAIF; see [Check the trace's clock rates](#check-the-traces-clock-rates).
 
 When `activity_unused` is not zero, the run warns (`power.trace_activity_unused`):
 
@@ -4250,7 +4287,60 @@ power run "demo_power_saif": 4 of the 16 pins the SAIF annotated do not take tha
 
 The usual cause is a cell with a clock-to-output timing arc and no `ff` or `latch` group in its Liberty, such as a RAM macro characterised with a `memory` group. The activity search does not cross a clock-to-output arc and seeds only the outputs of `ff` and `latch` cells, so the macro's outputs and the pins they drive keep activity 0. See [Quirks & Known Issues](../known-issues.md#annotated-activity-on-a-macros-outputs-is-not-used). The verdict does not change.
 
-The fields go in `--machine` output. `activity_annotation.rpt` holds the counts and the shorter of the annotated and unannotated pin listings; when something other than the trace also annotated pins, such as `set_power_activity` in the SDC, it holds the annotated listing, which names each pin's source. `activity_census.rpt` holds the per-origin counts and, for each pin whose activity is from neither the trace nor propagation, its origin, density and duty. On a multi-corner platform the census reads the worst corner, the one the totals report. The census costs one property lookup per pin, a few seconds per million pins. Set `activity.origin-census: false` to skip it and keep only the counts.
+The fields go in `--machine` output. `activity_annotation.rpt` holds the counts and the shorter of the annotated and unannotated pin listings; when something other than the trace also annotated pins, such as `set_power_activity` in the SDC, it holds the annotated listing, which names each pin's source. `activity_census.rpt` holds the per-origin counts and, for each pin whose activity is from neither the trace nor propagation, its origin, density and duty. On a multi-corner platform the census reads the worst corner, the one the totals report. The census costs one property lookup per pin, a few seconds per million pins. Set `activity.origin-census: false` to skip it and keep only the counts; the clock-rate check below then does not run either.
+
+## Check the trace's clock rates
+
+OpenSTA does not take an SDC clock network's activity from the trace. When it builds the activities `report_power` uses, it seeds none at a clock's source (`Power::seedActivities` in OpenSTA's `power/Power.cc`), and a clock-network pin that propagation never sets gets the clock's own rate, two transitions per period (`Power::findActivity`). A clock that the trace has stopped, or running at another frequency than the SDC's, is therefore costed as running at the SDC period, while `report_activity_annotation` counts its pins as annotated. A clock network that a data input reaches, such as the output of a clock-gating cell, takes propagated activity and is not affected.
+
+A SAIF run compares each pin in `activity_annotated_clock` with the SAIF's own record for it. The SAIF's transition density is `TC` over `DURATION` times `TIMESCALE` and its duty `T1` over `DURATION`, as `read_saif` computes them. A pin disagrees when the two densities differ by more than `activity.clock-rate-tolerance` (default `0.1`, 10%) of the rate `report_power` used. The default allows for a trace that is not a whole number of periods long or whose clock starts after a short window; a stopped clock, or one at half or twice the SDC rate, is far outside it.
+
+A disagreement has a direction:
+
+- **above**: the SAIF's clock is faster than the SDC's. `report_power` costs the clock network at the slower SDC rate, so the watts understate the workload.
+- **below**: the SAIF's clock is slower, stopped or gated at its source. The watts overstate the workload.
+
+The result is `activity_clock_rate`:
+
+| Field | Meaning |
+| --- | --- |
+| `tolerance` | The tolerance applied |
+| `compared` | Annotated clock pins compared with their SAIF record |
+| `mismatched`, `mismatched_above`, `mismatched_below` | Compared pins that disagree, in all and in each direction |
+| `unmatched` | Annotated clock pins with no single SAIF record rb could find; not compared, and never counted as agreeing |
+| `groups` | One entry per rate used: `clocks` (the SDC clocks of that period), `used_density` and `used_duty`, the same four counts, the SAIF's `trace_density_min` and `trace_density_max` over the compared pins, and up to five mismatched `examples` per direction with the SAIF's `density` and `duty` and the `direction` |
+
+Densities are transitions per second. `activity.clock-rate-check` decides what a disagreement does:
+
+| Value | Above (watts understate) | Below (watts overstate) |
+| --- | --- | --- |
+| `fail-above` (default) | The run fails | The run passes with a warning |
+| `fail` | The run fails | The run fails |
+| `warn` | The run passes with a warning | The run passes with a warning |
+| `off` | No comparison and no `activity_clock_rate` | |
+
+Each direction with disagreeing pins logs one `power.trace_clock_rate_mismatch` event, at ERROR when it fails the run and at WARNING otherwise, with its `direction`, the `action` taken (`fail` or `warn`) and the `check` in force. A run can fail on its faster pins and warn about its slower ones. A passing run with disagreeing pins says so in its description:
+
+```text
+power run "demo_power_saif": on 4 of the 4 SAIF-annotated clock pins the SAIF switches slower than the SDC clock rate report_power used, by more than 10%: clk, out at 2e+08/s where the SAIF has 0/s (clk, clkout, uclk/A, uclk/Y) — the watts overstate the workload, and the run passes with this warning (activity.clock-rate-check: fail-above). ...
+```
+
+A failing run names the clocks and both rates in its description, such as `the SAIF's clock rate exceeds the SDC rate report_power used by more than 10% on 4 SAIF-annotated clock pin(s), so the watts understate the workload (clk, out: SAIF 4e+08/s, used 2e+08/s); activity.clock-rate-check: fail-above`. The watts and the physical model are not published; `activity_annotation.rpt` and `activity_census.rpt` stay. `xfail` applies as to any other design failure.
+
+The default fails only where the reported watts are too low for the simulated workload, which a sign-off reading of the totals would miss. A slower or stopped clock overstates them, the safe side, and a testbench run at a slower clock than the SDC is common, so it warns. Set `fail` where the watts must describe the workload in both directions, or `warn` to measure with the SDC's clock rates on purpose.
+
+Upgrading: a SAIF run whose testbench clock is faster than its SDC clock passed before the check existed and now fails. Align the testbench clock with the SDC and capture the trace again, or set `activity.clock-rate-check: warn` on the run.
+
+A VCD run, or a run with `activity.origin-census: false`, cannot be checked. Unset, the check skips it and the run behaves as before; a written `fail-above` or `fail` fails setup instead, so a gate that cannot run never reads as one that passed. Neither option is in the options digest, since neither changes the watts.
+
+When a clock disagrees:
+
+- If it should run at the SDC period, align the testbench clock with the SDC and capture the trace again.
+- If the stopped or slower clock is the workload being measured, the totals overstate what that clock's network and the registers it clocks burn, which `power.rpt` books under `Clock` and `Sequential`. rb has no workaround: deleting or redefining the clock in the SDC would change the timing constraints the analysis also uses.
+
+rb reads the SAIF as `read_saif` does: `NET` records, not `PORT`, of the instances below `activity.scope`, with escapes removed from names on both sides. A pin it cannot find one record for, or that two records with different values name, counts in `unmatched`, as does every pin when the SAIF changed after OpenROAD read it. The run warns (`power.trace_clock_rate_unchecked`) but does not fail, in any mode: an unmatched pin is a check rb could not make, not a disagreement. The pass over the SAIF costs about 3 µs per record, 1.5 s for a 490,000-pin trace.
+
+A VCD run records no `activity_clock_rate`: OpenROAD reads the VCD itself, and rb does not read it again for the per-pin rates. Convert the waveform with [`rb saif`](#capture-saif-activity) to have the clock rates checked.
 
 ## Map renamed instances
 
@@ -4365,7 +4455,7 @@ The summary names the design source and activity source, then reports total, int
 
 On a multi-corner platform the reported watts are those of the worst corner, the one with the highest design total. `worst_corner` names it, `corners` holds every corner's four figures, and `power.rpt`, `power_instances.rpt` and the physical model describe that corner.
 
-A run passes when OpenROAD exits 0, emits no `[ERROR ...]` line, and produces a parseable `Total` row in `power.rpt`; on a multi-corner platform every corner's report must parse. It skips when filtered by `reglvl` or when its tool has no backend.
+A run passes when OpenROAD exits 0, emits no `[ERROR ...]` line, and produces a parseable `Total` row in `power.rpt`; on a multi-corner platform every corner's report must parse. A SAIF run also fails when a SAIF-annotated clock pin switches faster in the SAIF than the SDC clock rate `report_power` used, or in either direction under `activity.clock-rate-check: fail`; see [Check the trace's clock rates](#check-the-traces-clock-rates). It skips when filtered by `reglvl` or when its tool has no backend.
 
 ## Pair the model with a synthesis run
 
@@ -4416,6 +4506,7 @@ Read `power.log` for tool and input errors, then `power.rpt` for missing or malf
 - **`N configured macro input(s) not on disk`:** the run stops. Fix the listed `lib-paths` or `lef-paths` on this entry or the upstream run.
 - **`Total line of report_power output is NaN/inf`:** OpenSTA converted an activity against a zero clock period. Check that every clock the SDC's I/O delays reference has a finite period; `create_generated_clock` clocks are derived before the activity is read.
 - **`N of the M pins the SAIF annotated do not take that activity`:** see [Check how the trace was used](#check-how-the-trace-was-used).
+- **`the SAIF's clock rate exceeds the SDC rate report_power used`** or **`the SAIF switches slower than the SDC clock rate`:** see [Check the trace's clock rates](#check-the-traces-clock-rates).
 - **`power.spef_rejected`:** the SPEF is unreadable or stale and the estimate was used. Rerun `rb pnr`, then the power run.
 - **`phys-model.json has no per-instance breakdown`:** the per-instance report was missing or unreadable. Totals are still recorded and the run passes, but `rb phys instance` has nothing for it.
 - **`phys-model.json was not written`:** publishing failed. Any model in the directory belongs to an earlier run.
@@ -5430,6 +5521,15 @@ Without the effort's `openroad.repair`, OpenROAD times Yosys' netlist as mapped,
 
 A Yosys run passes when the process exits 0, the log has no `ERROR:` line, and no correctness gate fires. An OpenROAD run also needs the OpenROAD stage to exit 0 with no `[ERROR ...]` line. Any failed stage reports `FAIL`; read that stage's log first.
 
+The description says why: the tool's exit code (`Yosys exited with code 17`), the signal that killed it (`Yosys was killed by SIGKILL`), the count of `ERROR` lines, or the gate's finding. The `--machine` event `synth.failed` carries the stage's `log`, the tool's `returncode`, and `signal` when one killed it:
+
+| `returncode` | Meaning |
+| --- | --- |
+| positive | The tool exited with that code. |
+| negative | A signal killed the tool; `signal` names it, such as `SIGKILL` for `-9`. |
+| `0` | OpenROAD backend, Yosys stage only: Yosys exited cleanly, then an `ERROR:` line, an unreadable log or a correctness gate failed the run. |
+| absent | OpenROAD backend, Yosys stage only: a check failed the run before Yosys started. |
+
 ## Inspect artefacts
 
 Outputs land under `<synth-dir>/artefacts/<run>/`.
@@ -5458,6 +5558,7 @@ Each entry is a console message and the action it calls for.
 - **`static-functions` finding, run fails:** add `automatic` to the listed declarations, or set `static-functions: warn|allow`.
 - **`multiple conflicting drivers` warning(s), run fails:** fix the design so each net has one driver style, or set `conflicting-drivers: allow`.
 - **Interface instance could not be bound:** use `frontend: slang`, or accept the fallback with `unresolved-interfaces: warn|allow`.
+- **Yosys or OpenROAD was killed by SIGKILL, log ends without an error:** the out-of-memory killer or the batch scheduler's memory or time limit usually stopped it. Check the scheduler's record of the job, then raise its memory or run on a larger host.
 - **Yosys stops after ABC, `output.blif` written, no netlist:** set `abc-persistent: false`; see [Run ABC in batch mode](#run-abc-in-batch-mode).
 - **multi-clock SDC, abc constraint set to minimum:** use `tool: openroad` for multi-clock timing, or split into one run per clock domain.
 - **no `create_clock` found, `create_clock -period` did not evaluate, or `create_clock` is inside a body the tokenizer does not evaluate:** ABC runs unconstrained or skips that clock. Add a literal clock or restore the `tcl` reader.
@@ -5652,7 +5753,7 @@ The exit code is coarse. Under `--machine`, read `payload.results` for per-test 
 rb -E comp test smoke
 ```
 
-A successful early stop reports `NA` with `early_stop: true` in its result row and exits 0. A stage failure still reports `FAIL` and exits 1. An `NA` without that marker is an unknown outcome and exits 1. `NA` is never evidence the DUT passed.
+A successful early stop reports `NA` with `early_stop: true` in its result row and exits 0. Under [`xfail_stage: compile`](expected-failures.md#expect-a-compile-failure), a stop after a successful compile is `XPASS` instead. A stage failure still reports `FAIL` and exits 1. An `NA` without that marker is an unknown outcome and exits 1. `NA` is never evidence the DUT passed.
 
 Under dispatch only `-E comp` is accepted; it compiles every build in parallel jobs and runs no simulation. See [Check that every build compiles](dispatch.md#check-that-every-build-compiles).
 
@@ -5668,6 +5769,7 @@ rb regression --share-build
 `--dispatch` implies it. Verilator, VCS, Icarus and xezim support it; with another builder, or an absolute `builder-simv`, the test uses its own build directory and logs why sharing was declined.
 
 - Builds live in `artefacts/.shared-builds/obj_dir_<hash>/`. Plusargs, seeds and simulation timeouts do not affect the build; compile options, plusdefines, the simulator and the resolved filelist do.
+- The simulator is identified by its executable's name and real path. Two spellings of one install, such as a bare name and the path `PATH` finds or a symlink from another tool tree, share a build. Another install gets its own build directory, and an upgrade in place rebuilds in the same one.
 - Reuse requires that no tracked input under the project root changed by content. Regenerating a file byte-for-byte reuses the build; any real edit rebuilds it.
 - Verilator reports the files it read, so headers, `-y` library files and the Verilator binary itself invalidate the build.
 - VCS, Icarus and xezim report none, so every file under each `+incdir+` directory (recursively) and `-y` directory (flat) is tracked. Editing, adding or removing any of them rebuilds.
@@ -7190,7 +7292,7 @@ rtl_buddy writes sources, `+incdir+` and `-y` directories as absolute paths. Do 
 
 ## Mount paths must match across cluster nodes
 
-On a cluster with different mount paths per node, a build stamp from one node may not validate on another. Outside `--dispatch` the result is a recompile. Under `--dispatch` the simulation job fails with `compile.build_stamp_rejected` naming the path that differed (see [Simulation jobs reuse the build stamp](#simulation-jobs-reuse-the-build-stamp)). Spell the project root the same way on every node. `shared-build-root` removes the dependence on the root's spelling, but paths outside it, such as the toolchain, must still match.
+On a cluster with different mount paths per node, a build stamp from one node may not validate on another. Outside `--dispatch` the result is a recompile. Under `--dispatch` the simulation job fails with `compile.build_stamp_rejected` naming the path that differed (see [Simulation jobs reuse the build stamp](#simulation-jobs-reuse-the-build-stamp)). Spell the project root the same way on every node. `shared-build-root` removes the dependence on the root's spelling, but paths outside it, such as the toolchain's real path, must still match.
 
 ## Shared-build stamps track dependencies differently per simulator
 
@@ -7371,6 +7473,12 @@ On a multi-corner platform `rb power` reads one SDC, by default the P&R run's `<
 OpenSTA's `report_power` gives activity 0 to the output pins of a cell whose Liberty has a clock-to-output arc (`rising_edge`) but no `ff` or `latch` group, such as a RAM macro with a `memory` group, even when the SAIF or VCD annotates them. The pins those outputs drive get activity 0 too. The activity search does not cross a clock-to-output arc, and only `ff` and `latch` cells get their outputs seeded from the annotation. `report_activity_annotation` still counts the pins as annotated. `set_disable_timing` on the arcs does not change it.
 
 `rb power` warns with the count and names (`power.trace_activity_unused`) and records them in `activity_unused`; see [Check how the trace was used](concepts/power.md#check-how-the-trace-was-used). The switching power of those nets is missing from the totals; rb has no workaround, so weigh the named nets against the totals. The same mechanism makes a hardened block's abstract Liberty hide its outputs' activity; see [Give hard macros a library](concepts/power.md#give-hard-macros-a-library).
+
+## An annotated clock is costed at the SDC clock's rate
+
+OpenSTA's `report_power` gives an SDC clock's network the clock's own rate, two transitions per period, even when the SAIF or VCD annotates its pins with another. A clock the trace has stopped is costed as running, and `report_activity_annotation` still counts its pins as annotated. OpenSTA seeds no activity at a clock's source, and a clock-network pin that propagation never sets falls back to the clock period.
+
+For a SAIF, `rb power` compares those pins with the SAIF and records `activity_clock_rate`. By default a run fails when the SAIF's clock is faster than the SDC's, since the watts then understate the workload, and warns when it is slower or stopped (`power.trace_clock_rate_mismatch`); see [Check the trace's clock rates](concepts/power.md#check-the-traces-clock-rates). A run whose testbench clock is faster than its SDC clock therefore fails where it passed before: align the clock, or set `activity.clock-rate-check: warn`. A VCD run is not checked; convert the waveform with `rb saif`. When the stopped clock is the workload, the totals overstate its network's and its registers' power, under `Clock` and `Sequential` in `power.rpt`. Do not remove the clock from the SDC to get the trace's figure: the analysis times the design with the same constraints.
 
 ## rb saif leaves out names read_saif cannot read
 
@@ -10793,7 +10901,7 @@ Unless stated otherwise:
 
 - Relative paths resolve from the YAML file that contains them. See [Execution Context](../concepts/execution-context.md).
 - `reglvl` defaults to 0. It is an integer, or a per-tool or per-builder map with a `default` fallback. A run is selected when its level is at most the CLI regression level.
-- `xfail: true` is non-strict; `xfail_strict: true` makes an unexpected pass fail. Neither excuses a failure that happened instead of a verdict, such as a setup or compile failure, a sim timeout, or a lost dispatch job. `xfail_match: "<regex>"` names the expected failure, so a run that fails for another reason stays `FAIL`. See [Expected failures](../concepts/expected-failures.md).
+- `xfail: true` is non-strict; `xfail_strict: true` makes an unexpected pass fail. Neither excuses a failure that happened instead of a verdict, such as a setup or compile failure, a sim timeout, or a lost dispatch job. `xfail_match: "<regex>"` names the expected failure, so a run that fails for another reason stays `FAIL`. A test's `xfail_stage: compile` expects its compile to fail instead. See [Expected failures](../concepts/expected-failures.md).
 - Unknown references and invalid required combinations fail during configuration loading.
 - A missing required key fails during configuration loading. The `load_failed` error names the file, the entry by its `name` (or index), and every required key it leaves out, for example `runs 'top': missing required key 'desc'`.
 - A key written twice in one mapping fails during configuration loading, naming the file, the key and both line numbers. Plain YAML keeps only the last value. A key set after a `<<:` merge overrides the merged value and is not a duplicate.
@@ -11551,6 +11659,7 @@ Test fields:
 | `assertions` | Default false | Enables Verilator `--assert` and user coverage, and counts failed assertions and `$error` reports into the Assertions column. xezim checks SVA without a flag, so only the count applies there. Other builders warn and ignore it |
 | `xfail` / `xfail_strict` | Default false | Expected-failure handling |
 | `xfail_match` | Optional regex | The failure an `xfail`/`xfail_strict` marker expects; a `FAIL` that does not match stays `FAIL`. Requires a marker |
+| `xfail_stage` | Optional; only `compile` | The expected failure is the compile: a compile failure whose first error line matches `xfail_match` is `XFAIL`, and a compile that succeeds is `XPASS`. Requires a marker and `xfail_match`. See [Expect a compile failure](../concepts/expected-failures.md#expect-a-compile-failure) |
 
 <a id="selecting-the-simulator-builder"></a>
 
@@ -11788,7 +11897,9 @@ runs:
 | `activity.saif` / `.vcd` | Mutually exclusive | Activity trace path |
 | `activity.scope` | Only with a trace | OpenROAD trace scope; invalid without SAIF or VCD |
 | `activity.instance-map` | Only with `activity.saif` | File of `<trace name> <database name>` instance pairs, relative to `power.yaml`, applied to the SAIF before OpenROAD reads it. See [Map renamed instances](../concepts/power.md#map-renamed-instances) |
-| `activity.origin-census` | Default true; read only with a trace | Count the activity origins `report_power` used and check which annotated pins it did not use. `false` keeps only the annotation counts. See [Check how the trace was used](../concepts/power.md#check-how-the-trace-was-used) |
+| `activity.origin-census` | Default true; read only with a trace | Count the activity origins `report_power` used and check which annotated pins it did not use. `false` keeps only the annotation counts and skips the clock-rate check. See [Check how the trace was used](../concepts/power.md#check-how-the-trace-was-used) |
+| `activity.clock-rate-check` | Default `fail-above`; read only with `activity.saif` | What a SAIF-annotated clock pin costed at an SDC clock rate that differs from the SAIF's does. `fail-above` fails the run when the SAIF's rate is higher and warns when it is lower; `fail` fails either way; `warn` never fails; `off` skips the comparison. Unset, a VCD run or one with `origin-census: false` is not checked; written `fail-above` or `fail` there fails setup. See [Check the trace's clock rates](../concepts/power.md#check-the-traces-clock-rates) |
+| `activity.clock-rate-tolerance` | Default 0.1 | Relative transition-density difference above which a clock pin disagrees with the SAIF; 0 or more |
 | `activity.default-toggle-rate` | Default 0.1 | Synthetic toggle rate for dynamic mode without a trace |
 | `activity.default-static-prob` | Default 0.5 | Synthetic static probability |
 | `reglvl` | Optional | Regression level |

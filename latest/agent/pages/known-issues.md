@@ -182,7 +182,7 @@ rtl_buddy writes sources, `+incdir+` and `-y` directories as absolute paths. Do 
 
 ## Mount paths must match across cluster nodes
 
-On a cluster with different mount paths per node, a build stamp from one node may not validate on another. Outside `--dispatch` the result is a recompile. Under `--dispatch` the simulation job fails with `compile.build_stamp_rejected` naming the path that differed (see [Simulation jobs reuse the build stamp](#simulation-jobs-reuse-the-build-stamp)). Spell the project root the same way on every node. `shared-build-root` removes the dependence on the root's spelling, but paths outside it, such as the toolchain, must still match.
+On a cluster with different mount paths per node, a build stamp from one node may not validate on another. Outside `--dispatch` the result is a recompile. Under `--dispatch` the simulation job fails with `compile.build_stamp_rejected` naming the path that differed (see [Simulation jobs reuse the build stamp](#simulation-jobs-reuse-the-build-stamp)). Spell the project root the same way on every node. `shared-build-root` removes the dependence on the root's spelling, but paths outside it, such as the toolchain's real path, must still match.
 
 ## Shared-build stamps track dependencies differently per simulator
 
@@ -363,6 +363,12 @@ On a multi-corner platform `rb power` reads one SDC, by default the P&R run's `<
 OpenSTA's `report_power` gives activity 0 to the output pins of a cell whose Liberty has a clock-to-output arc (`rising_edge`) but no `ff` or `latch` group, such as a RAM macro with a `memory` group, even when the SAIF or VCD annotates them. The pins those outputs drive get activity 0 too. The activity search does not cross a clock-to-output arc, and only `ff` and `latch` cells get their outputs seeded from the annotation. `report_activity_annotation` still counts the pins as annotated. `set_disable_timing` on the arcs does not change it.
 
 `rb power` warns with the count and names (`power.trace_activity_unused`) and records them in `activity_unused`; see [Check how the trace was used](concepts/power.md#check-how-the-trace-was-used). The switching power of those nets is missing from the totals; rb has no workaround, so weigh the named nets against the totals. The same mechanism makes a hardened block's abstract Liberty hide its outputs' activity; see [Give hard macros a library](concepts/power.md#give-hard-macros-a-library).
+
+## An annotated clock is costed at the SDC clock's rate
+
+OpenSTA's `report_power` gives an SDC clock's network the clock's own rate, two transitions per period, even when the SAIF or VCD annotates its pins with another. A clock the trace has stopped is costed as running, and `report_activity_annotation` still counts its pins as annotated. OpenSTA seeds no activity at a clock's source, and a clock-network pin that propagation never sets falls back to the clock period.
+
+For a SAIF, `rb power` compares those pins with the SAIF and records `activity_clock_rate`. By default a run fails when the SAIF's clock is faster than the SDC's, since the watts then understate the workload, and warns when it is slower or stopped (`power.trace_clock_rate_mismatch`); see [Check the trace's clock rates](concepts/power.md#check-the-traces-clock-rates). A run whose testbench clock is faster than its SDC clock therefore fails where it passed before: align the clock, or set `activity.clock-rate-check: warn`. A VCD run is not checked; convert the waveform with `rb saif`. When the stopped clock is the workload, the totals overstate its network's and its registers' power, under `Clock` and `Sequential` in `power.rpt`. Do not remove the clock from the SDC to get the trace's figure: the analysis times the design with the same constraints.
 
 ## rb saif leaves out names read_saif cannot read
 

@@ -173,7 +173,7 @@ The exit code is coarse. Under `--machine`, read `payload.results` for per-test 
 rb -E comp test smoke
 ```
 
-A successful early stop reports `NA` with `early_stop: true` in its result row and exits 0. A stage failure still reports `FAIL` and exits 1. An `NA` without that marker is an unknown outcome and exits 1. `NA` is never evidence the DUT passed.
+A successful early stop reports `NA` with `early_stop: true` in its result row and exits 0. Under [`xfail_stage: compile`](expected-failures.md#expect-a-compile-failure), a stop after a successful compile is `XPASS` instead. A stage failure still reports `FAIL` and exits 1. An `NA` without that marker is an unknown outcome and exits 1. `NA` is never evidence the DUT passed.
 
 Under dispatch only `-E comp` is accepted; it compiles every build in parallel jobs and runs no simulation. See [Check that every build compiles](dispatch.md#check-that-every-build-compiles).
 
@@ -189,6 +189,7 @@ rb regression --share-build
 `--dispatch` implies it. Verilator, VCS, Icarus and xezim support it; with another builder, or an absolute `builder-simv`, the test uses its own build directory and logs why sharing was declined.
 
 - Builds live in `artefacts/.shared-builds/obj_dir_<hash>/`. Plusargs, seeds and simulation timeouts do not affect the build; compile options, plusdefines, the simulator and the resolved filelist do.
+- The simulator is identified by its executable's name and real path. Two spellings of one install, such as a bare name and the path `PATH` finds or a symlink from another tool tree, share a build. Another install gets its own build directory, and an upgrade in place rebuilds in the same one.
 - Reuse requires that no tracked input under the project root changed by content. Regenerating a file byte-for-byte reuses the build; any real edit rebuilds it.
 - Verilator reports the files it read, so headers, `-y` library files and the Verilator binary itself invalidate the build.
 - VCS, Icarus and xezim report none, so every file under each `+incdir+` directory (recursively) and `-y` directory (flat) is tracked. Editing, adding or removing any of them rebuilds.
