@@ -3,11 +3,13 @@
 import json
 from pathlib import Path
 from textwrap import dedent
+from types import SimpleNamespace
 
 import pytest
 
 from cli_helpers import run_cli
 from signoff_support import calls, make_project, tool_env, write_tools
+from tcl_eval import _tcl_eval
 
 from rtl_buddy.config.signoff import SignoffSuiteConfig
 from rtl_buddy.errors import FatalRtlBuddyError
@@ -409,6 +411,39 @@ def test_netgen_counts_follow_the_comparison_json():
         "unmatched_net": 1,
         "unmatched_pin": 1,
     }
+
+
+def test_netgen_counts_pair_the_rows_netgen_aligns_by_class():
+    # Netgen pairs each class with its equivalent, which may be named
+    # differently, and pads a one-sided class with "(no matching element)".
+    stats = [
+        {
+            "devices": [
+                [["XX_inv", 2], ["nfet", 3], ["(no matching element)", 0]],
+                [["inv", 2], ["(no matching element)", 0], ["pfet", 1]],
+            ],
+        },
+    ]
+
+    assert signoff_checks.netgen_counts(stats)["device_difference"] == 4
+
+
+def test_netgen_script_passes_the_top_literally():
+    top = "chip[0]$x"
+    script = signoff_checks.netgen_script(
+        SimpleNamespace(spice=[]),
+        Path("/e.spice"),
+        "/n.v",
+        top,
+        Path("/setup.tcl"),
+        Path("/lvs.rpt"),
+    )
+    stubs = (
+        "proc readnet args { return 7 }\n"
+        "proc lvs {a b args} { global result; set result [join [concat $a $b] |] }\n"
+    )
+
+    assert _tcl_eval(stubs + script) == f"7|{top}|7|{top}"
 
 
 def test_tcl_word_refuses_braces():

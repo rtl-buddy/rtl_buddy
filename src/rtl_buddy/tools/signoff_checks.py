@@ -452,7 +452,8 @@ def netgen_script(
         lines.append(f"readnet spice {tcl_word(path)} $circuit2")
     lines += [
         f"readnet verilog {tcl_word(netlist)} $circuit2",
-        f'lvs "$circuit1 {top}" "$circuit2 {top}" {tcl_word(str(setup))} '
+        f"lvs [list $circuit1 {tcl_word(top)}] [list $circuit2 {tcl_word(top)}] "
+        f"{tcl_word(str(setup))} "
         f"{tcl_word(str(report))} -blackbox -json",
     ]
     return "\n".join(lines) + "\n"
