@@ -2641,6 +2641,11 @@ def _human_message(event: str, fields: Mapping[str, Any]) -> str:
             )
         case "signoff.check_running":
             return f"signoff {fields.get('signoff')}: running {fields.get('check')}"
+        case "signoff.check_crashed":
+            return (
+                f"signoff {fields.get('signoff')}: {fields.get('check')} raised "
+                f"{fields.get('error')}; the other checks still run"
+            )
         case "signoff.check_submitted":
             return (
                 f"signoff {fields.get('signoff')}: {fields.get('check')} submitted "

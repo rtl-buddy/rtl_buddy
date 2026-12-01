@@ -553,3 +553,49 @@ def test_lvs_without_the_pdk_magic_block_is_refused(project):
     row = _payload(result)["payload"]["results"][0]
     assert row["fail_stage"] == "setup"
     assert "configures no signoff-tools.magic rc file" in row["desc"]
+
+
+def test_an_lvs_netlist_path_tcl_cannot_quote_is_a_setup_error(project):
+    root, bin_dir = project
+    (root / "chip.gds").write_bytes(b"GDS")
+    (root / "net{1}.v").write_text("module chip(); endmodule\n")
+    (root / "signoff.yaml").write_text(
+        dedent("""\
+        rtl-buddy-filetype: signoff_config
+        runs:
+          - name: given
+            gds: chip.gds
+            netlist: "net{1}.v"
+            pdk: fakepdk
+            checks: [lvs]
+        """)
+    )
+
+    result = _signoff("given")
+
+    row = _payload(result)["payload"]["results"][0]
+    lvs = row["checks"]["lvs"]
+    assert lvs["result"] == "ERROR" and lvs["stage"] == "setup"
+    assert "cannot be quoted for Tcl" in lvs["desc"]
+    assert calls(bin_dir, "magic") == []
+
+
+def test_a_check_that_raises_is_its_error_and_the_others_still_run(
+    project, monkeypatch
+):
+    def _boom(*_args):
+        raise RuntimeError("deck exploded")
+
+    monkeypatch.setattr(signoff_checks, "_magic_drc", _boom)
+
+    result = _signoff("chip")
+
+    assert result.returncode == 1
+    row = _payload(result)["payload"]["results"][0]
+    magic = row["checks"]["magic-drc"]
+    assert magic["result"] == "ERROR" and magic["stage"] == "tool"
+    assert "RuntimeError: deck exploded" in magic["desc"]
+    assert magic["advisory"] is True
+    assert row["error_checks"] == ["magic-drc"]
+    assert row["checks"]["lvs"]["result"] == "PASS"
+    assert row["checks"]["accept"]["result"] == "PASS"

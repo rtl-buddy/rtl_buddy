@@ -125,7 +125,7 @@ A check ends in one of three results:
 
 - `PASS`: no violations.
 - `FAIL`: the tool ran and found violations, or an external command exited non-zero.
-- `ERROR`: the check could not run. Its `stage` is `setup` (a missing tool, input, runset or working directory) or `tool` (the tool exited non-zero or wrote no readable report).
+- `ERROR`: the check could not run. Its `stage` is `setup` (a missing tool, input, runset or working directory) or `tool` (the tool exited non-zero or wrote no readable report, or the check stopped on an unexpected error).
 
 The run is `PASS` when no check is `ERROR` and every non-advisory check passed. A run that failed only on violations has no `fail_stage`; one with an `ERROR` check has `fail_stage` `dispatch`, `tool` or `setup`, the first of those that any check reached. `xfail` follows [Expected Failures](expected-failures.md) and never excuses an `ERROR`.
 

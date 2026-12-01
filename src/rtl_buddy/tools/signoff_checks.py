@@ -72,6 +72,11 @@ def _error(plan: CheckPlan, stage: str, desc: str, **fields) -> dict:
     return _result(plan, ERROR, desc, stage=stage, **fields)
 
 
+def crashed(plan: CheckPlan, exc: Exception) -> dict:
+    """The `ERROR` result of a check that raised instead of returning a result."""
+    return _error(plan, STAGE_TOOL, f"the check raised {type(exc).__name__}: {exc}")
+
+
 def _verdict(plan: CheckPlan, count: int, what: str, **fields) -> dict:
     if count == 0:
         return _result(plan, PASS, f"no {what}", count=0, **fields)
@@ -507,12 +512,17 @@ def _lvs(plan, inputs, directory: Path, cpus: int) -> dict:
     feedback = directory / "extraction.feedback.txt"
     log = directory / "lvs.log"
     script = directory / "extract.tcl"
+    setup = directory / "netgen_setup.tcl"
+    report = directory / "lvs.rpt"
+    lvs_script = directory / "lvs.tcl"
     try:
         script.write_text(
             extract_script(lvs, inputs.gds, inputs.top, extdir, extracted, feedback)
         )
-        setup = directory / "netgen_setup.tcl"
         setup.write_text(netgen_setup_script(lvs))
+        lvs_script.write_text(
+            netgen_script(lvs, extracted, inputs.netlist, inputs.top, setup, report)
+        )
     except ValueError as e:
         return _error(plan, STAGE_SETUP, str(e))
     status = _run(
@@ -526,11 +536,6 @@ def _lvs(plan, inputs, directory: Path, cpus: int) -> dict:
             f"{_first_error(log)}; see {log}",
             log=str(log),
         )
-    report = directory / "lvs.rpt"
-    lvs_script = directory / "lvs.tcl"
-    lvs_script.write_text(
-        netgen_script(lvs, extracted, inputs.netlist, inputs.top, setup, report)
-    )
     status = _run(
         [netgen_exe, "-batch", "source", str(lvs_script)],
         cwd=directory,

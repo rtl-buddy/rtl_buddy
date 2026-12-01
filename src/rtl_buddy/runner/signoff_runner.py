@@ -213,9 +213,20 @@ class SignoffRunner:
                     signoff=name,
                     check=plan.name,
                 )
-                checks[plan.name] = signoff_checks.run_check(
-                    plan, inputs, self.artefact_dir, cpus
-                )
+                try:
+                    checks[plan.name] = signoff_checks.run_check(
+                        plan, inputs, self.artefact_dir, cpus
+                    )
+                except Exception as e:
+                    log_event(
+                        logger,
+                        logging.ERROR,
+                        "signoff.check_crashed",
+                        signoff=name,
+                        check=plan.name,
+                        error=f"{type(e).__name__}: {e}",
+                    )
+                    checks[plan.name] = signoff_checks.crashed(plan, e)
         else:
             try:
                 checks = self._dispatch(plans)
