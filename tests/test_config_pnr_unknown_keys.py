@@ -306,6 +306,30 @@ PDK_ALL = {
     "seal-ring": {"script": "seal.py"},
     "metal-fill": {"script": "fill.rb", "defines": {"Metal2_ignore_active": True}},
     "klayout-layer-map": "layers.map",
+    "signoff-tools": {
+        "env": {"PDK_ROOT": "/pdk"},
+        "klayout": {"drc": {"runset": "drc.drc", "defines": {"decks": "all"}}},
+        "magic": {
+            "rcfile": "magicrc",
+            "tech": "tech.tech",
+            "drc-style": "drc(full)",
+            "flatglob": ["*_CDNS_*"],
+        },
+        "lvs": {
+            "setup": "setup.tcl",
+            "spice": ["cells.spice"],
+            "extract-unique": "notopports",
+            "abstract-cells": ["sram*"],
+            "flatten-cells": ["via*"],
+            "ignore-cells": ["fill*"],
+            "short-resistor": True,
+        },
+    },
+    "sim-models": {
+        "files": ["cells.v"],
+        "defines": {"FUNCTIONAL": None},
+        "power-defines": {"USE_POWER_PINS": None},
+    },
 }
 PLATFORM_ONE_CORNER = {
     "name": "pl1",
@@ -833,7 +857,8 @@ cfg-pnr-platforms:
             "name, site, corners, tech-lef, macro-lef, cell-gds, klayout-tech, "
             "klayout-props, tie-hi, tie-lo, fill-cells, pin-layers, placement, "
             "dont-use-cells, match-cell-footprint, pdn-config, rcx-rules, "
-            "tracks-tcl, layer-rc-tcl, tapcell-tcl, platform-tcl, pad-ring, "
+            "tracks-tcl, layer-rc-tcl, tapcell-tcl, platform-tcl, signoff-tools, "
+            "sim-models, pad-ring, "
             "seal-ring, metal-fill, klayout-layer-map",
         ),
         (
