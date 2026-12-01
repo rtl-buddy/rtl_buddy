@@ -13,9 +13,10 @@ Use `rb --machine`. Field definitions: `rb --machine docs show reference/yaml#pn
 
 - A `pnr.yaml` run needs `name`, `desc`, `synth` + `synth-path` (that synthesis must have written its netlist), `constraints` (SDC) and `platform` (a `cfg-pnr-platforms` entry in `root_config.yaml`). Paths are relative to `pnr.yaml`.
 - Process files and defaults live on the `cfg-pdks` entry (`pdn-config`, `rcx-rules`, `layer-rc-tcl`, `placement.*`, `dont-use-cells`, `match-cell-footprint`); the platform picks `corner` or `corners` and overrides knobs; the run overrides `placement:`, the repair blocks and the routing, CTS and tap-cell knobs.
-- Copy an existing run in the project before writing one from scratch. Find names with `rb --machine pnr --list -c <pnr.yaml>`.
+- Copy an existing run before writing one. List names with `rb --machine pnr --list -c <pnr.yaml>`.
 - Put extra Tcl in `hooks:` (fixed flow points) or `pin-constraints`, never in an edited `pnr.tcl` or the SDC.
 - List files a hook or the SDC `source`s under `inputs:`, so `--resume` and hardened-block staleness see edits to them.
+- A chip top lists every netlist pad once in `floorplan.pad-ring` (PDK `pad-ring`); bond pins become the ports (`concepts/pnr#place-a-pad-ring`). `seal-ring`/`metal-fill: true` run the PDK's scripts on the GDS. Without the tech's layer map, set the PDK's `klayout-layer-map`.
 - Multi-corner (`corners:`): each corner is timed in its own SDC mode (OpenROAD 26Q4+). `constraints:` may map each corner to its SDC. An SDC command in a hook constrains only the primary (first) corner; put per-corner constraints in the SDCs.
 
 ## Run loop
@@ -31,10 +32,10 @@ rb --machine pnr-export <run> -c <pnr.yaml> --png [--run-tag <tag>]  # GDS/PNG o
 
 - Explore a floorplan with `mode: probe` (no timing repair, stops after global route) before closure runs.
 - For long runs set `checkpoints: true`, or `stages: true` to make the run resumable. `--resume` refuses (`fail_stage: resume`) if earlier stages' scripts, inputs or OpenROAD version changed; `--accept-change` accepts a listed change.
-- Without `threads:` OpenROAD picks the thread count; set a count or `auto` (the allocation's CPUs). `openroad_threads.effective` is null when unset.
+- Without `threads:` OpenROAD picks the thread count; set a count or `auto` (the allocation's CPUs).
 - `--dispatch slurm` sizes each stage from the run's `resources:` (`stages.<stage>` overrides). `rb pnr` waits for the chain; Ctrl-C cancels its jobs.
-- `pnr.log` is live. Before calling a route hung, check `DRT-0195` iterations and `DRT-0199` violation counts, and `checkpoints/latest/progress.jsonl` for the current step.
-- To compare iterations stage by stage, read the `stage_timing` events of `checkpoints/latest/progress.jsonl`: per corner setup and hold WNS and TNS in ps, and the `parasitics` used. Null means no constrained path. Compare only events with the same `parasitics`.
+- `pnr.log` is live. Before calling a route hung, check `DRT-0195`/`DRT-0199` lines and `checkpoints/latest/progress.jsonl`.
+- Compare iterations stage by stage on the `stage_timing` events of `checkpoints/latest/progress.jsonl` (per-corner WNS/TNS in ps; null is no constrained path); compare only events with equal `parasitics`.
 
 ## Read results
 
@@ -43,10 +44,10 @@ rb --machine pnr-export <run> -c <pnr.yaml> --png [--run-tag <tag>]  # GDS/PNG o
 - Compare experiments on `routed_cell_count`, not `cell_count` (the input netlist).
 - `routed: false` (probe, `--stop-after`) means the numbers are a stage estimate; never report them as routed.
 - Read qualifiers in `desc`: `pnr.no_wire_rc` (no pre-route wire RC; set it in `layer-rc-tcl` or a `session` hook; fixes `RSZ-0089`), electrical violators, a passed-over or failed post-route repair round, `GDS incomplete`, accepted stale abstracts.
-- Multi-corner: WNS fields are the worst over corners; `worst_setup_corner`, `worst_hold_corner` and `corners` give the breakdown. `max_fanout_violation_count` counts a pin once per corner. `<top>.<corner>.routed.sdc` is each corner's SDC for signoff STA.
+- Multi-corner: WNS fields are the worst over corners; `worst_setup_corner`, `worst_hold_corner` and `corners` give the breakdown. `<top>.<corner>.routed.sdc` is each corner's SDC.
 - To make the verdict judge timing, DRCs or electrical violators, set a `signoff:` block on the platform or run (`rb --machine docs show concepts/pnr#gate-signoff`); `signoff` in the result gives each gate's values and verdict. A gate that cannot be measured (setup unconstrained, no DRC report, an electrical count missing) fails.
 - `post_route_repair.kept_round`, `stop` and `reason` say what the repair rounds achieved.
-- Stream-out: `gds_status` and `gds_missing_cells`. In `gds-mode: preview` a missing cell layout only qualifies the `PASS`; in `strict` and `pnr-export` an undelivered export is a `FAIL`.
+- Stream-out: `gds_status`, `gds_missing_cells`, `gds_seal_ring`, `gds_metal_fill`. In `gds-mode: preview` a missing cell or failed step only qualifies the `PASS`; in `strict` and `pnr-export` an undelivered export is a `FAIL`.
 
 ## Debug a failure
 
@@ -59,14 +60,13 @@ Frequent cases:
 - `fail_stage: setup`: a missing file or bad config, named in `desc`. Nothing ran.
 - `fail_stage: incomplete`: a sourced Tcl file called `exit`; remove it.
 - `fail_stage: dispatch`: Slurm killed the stage job; read `dispatch/<NN>_<stage>.slurm.log` and raise that stage's `resources:`.
-- `PDN-0179`, or `GRT-0116` between macros: set `placement.macro-channel` (ORFS: sky130hd `[80, 80]`). `PDN-0008`: macro grid or turned macro; cut rows in `tapcell-tcl`.
+- `PDN-0179`, or `GRT-0116` between macros: set `placement.macro-channel` (ORFS: sky130hd `[80, 80]`). `PDN-0008`: cut rows as wide as the macro grid's halo in `tapcell-tcl`.
 - Global-route overflow or high `drc_count`: lower density or utilization, `placement.routability-driven`, `routing-layer-adjustment`, `global-route:` options. A failed global route's database is the checkpoint `failed_global_route` names; inspect it with `rb pnr-export --checkpoint <that value>`.
 - Macro pins in `electrical.rpt`, such as SRAM inputs with a tight `max_transition`: `placement.macro-pin-limits`; `macro_pin_unmet_count` counts the pins it could not fix.
 - Clock tree: a run sets `cts-sink-clustering`, `cts-root-buffer`, `cts-obstruction-aware` and `cts-repair-clock-nets` without a platform of its own. `CTS-0080`: `cts-sink-clustering: false`, or `cts-obstruction-aware: false` on a block with macros; that one fails setup on an OpenROAD without `-no_obstruction_aware`.
 - Post-route setup fails on paths post-CTS hold buffers padded: `post-cts-repair.setup-margin`.
 - Slow output pins with 0 max-slew violators: ports have no limit unless the SDC sets `set_max_transition`, and `repair_design` never repairs a port's slew. Set it and `buffer-ports: {outputs: true, hold-outputs-at-pins: true}` (`concepts/pnr#check-and-repair-slew-at-output-ports`).
 - `RB-DONT-USE-VIOLATION`: the netlist uses an excluded cell; fix synthesis, not P&R.
-- Change one knob per rerun and compare the same fields.
 
 ## Hierarchical designs
 

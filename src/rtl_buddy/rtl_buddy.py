@@ -12024,6 +12024,8 @@ class RtlBuddy:
             "gds_missing_cells",
             "gds_missing_cell_count",
             "gds_allowed_empty_cells",
+            "gds_seal_ring",
+            "gds_metal_fill",
             "export_provenance",
             "openroad_threads",
             "routed",
