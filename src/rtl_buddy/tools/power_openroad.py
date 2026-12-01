@@ -863,8 +863,9 @@ class OpenRoadPower(BasePower):
         """Read the audit files back into result fields, and warn when annotated pins went unused.
 
         Never changes the verdict itself: the watts are what OpenSTA computed, and the warning says
-        which part of the trace they do not reflect. Under `activity.clock-rate-check: fail` the
-        caller fails a run whose `activity_clock_rate` has mismatched pins.
+        which part of the trace they do not reflect. The caller fails a run whose
+        `activity_clock_rate` has pins mismatched in a direction `activity.clock-rate-check`
+        fails on (`power_activity.clock_rate_failing`).
         """
         origin = self._trace_origin()
         if origin is None:
@@ -900,18 +901,32 @@ class OpenRoadPower(BasePower):
                 report=self._activity_census_path(),
             )
         clock_rate = fields.get("activity_clock_rate")
-        if clock_rate and clock_rate["mismatched"]:
-            fail = self.power_cfg.get_activity().clock_rate_check == "fail"
+        check = self.power_cfg.get_activity().clock_rate_check
+        failing = power_activity.clock_rate_failing(clock_rate, check)
+        # One event per direction, since each can have its own action.
+        for way in ("above", "below"):
+            if not clock_rate or not clock_rate[f"mismatched_{way}"]:
+                continue
+            fail = way in failing
             log_event(
                 logger,
                 logging.ERROR if fail else logging.WARNING,
                 "power.trace_clock_rate_mismatch",
                 power=self.power_cfg.get_name(),
+                direction=way,
                 action="fail" if fail else "warn",
-                mismatched=clock_rate["mismatched"],
+                check=check,
+                mismatched=clock_rate[f"mismatched_{way}"],
                 compared=clock_rate["compared"],
                 tolerance=clock_rate["tolerance"],
-                groups=[g for g in clock_rate["groups"] if g["mismatched"]],
+                groups=[
+                    {
+                        **g,
+                        "examples": [e for e in g["examples"] if e["direction"] == way],
+                    }
+                    for g in clock_rate["groups"]
+                    if g[f"mismatched_{way}"]
+                ],
                 report=self._activity_census_path(),
             )
         if clock_rate and clock_rate["unmatched"]:
@@ -1644,17 +1659,14 @@ class OpenRoadPower(BasePower):
                 cells=unpowered["cells"],
             )
 
-        # Also before the pass, for the same reason; verdict-neutral unless `activity.clock-rate-check: fail`.
+        # Also before the pass, for the same reason; verdict-neutral but for the clock-rate check.
         activity_fields = self._activity_audit()
         clock_rate = activity_fields.get("activity_clock_rate")
-        if (
-            clock_rate
-            and clock_rate["mismatched"]
-            and self.power_cfg.get_activity().clock_rate_check == "fail"
-        ):
+        check = self.power_cfg.get_activity().clock_rate_check
+        if power_activity.clock_rate_failing(clock_rate, check):
             # The watts are OpenSTA's, but not of the workload the SAIF describes; no model is published.
             failed = self._fail_after_openroad(
-                power_activity.clock_rate_fail_desc(clock_rate), keep_audit=True
+                power_activity.clock_rate_fail_desc(clock_rate, check), keep_audit=True
             )
             failed.results.update(activity_fields)
             return failed

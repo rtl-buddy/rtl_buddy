@@ -56,6 +56,17 @@ EXAMPLE_PINS = 5
 #: used transition density above which an annotated clock pin disagrees.
 CLOCK_RATE_TOLERANCE = 0.1
 
+#: `activity.clock-rate-check` values -> the directions of disagreement that fail the run. A SAIF
+#: rate above the used one means the watts understate the workload, below that they overstate it.
+CLOCK_RATE_FAILS = {
+    "fail-above": frozenset({"above"}),
+    "fail": frozenset({"above", "below"}),
+    "warn": frozenset(),
+    "off": frozenset(),
+}
+#: `activity.clock-rate-check` when a run does not set it.
+CLOCK_RATE_CHECK_DEFAULT = "fail-above"
+
 # Relative slack when naming the SDC clocks of a used density: the census prints 6 digits.
 _CLOCK_MATCH = 1e-4
 # Relative slack added to the tolerance, for the same 6 digits.
@@ -412,23 +423,27 @@ def clock_rate_audit(
     holds the density and duty `report_power` used for each. The SAIF's own density (``TC`` over
     the duration, in transitions per second) and duty (``T1`` over the duration) are read back by
     :func:`read_saif_activity`, for just those pins. A pin disagrees when the two densities differ
-    by more than ``check.tolerance`` of the used one.
+    by more than ``check.tolerance`` of the used one: ``above`` when the SAIF's is higher (the
+    watts understate the workload), ``below`` when it is lower (they overstate it).
 
     A pin whose record cannot be found, or that two records with different values could name, is
     ``unmatched``: it is not compared, so it never counts as agreeing.
 
-    :returns: ``{"tolerance", "compared", "mismatched", "unmatched", "groups"}``, plus
-        ``unmatched_examples`` when some were unmatched and ``error`` when the SAIF could not be
-        read. ``groups`` has one entry per used rate (an SDC clock, or several of one period):
-        ``clocks`` names them, ``used_density`` and ``used_duty`` are the rate `report_power`
-        used, ``compared`` and ``mismatched`` count its pins, ``trace_density_min`` and
-        ``trace_density_max`` span the SAIF's densities over the compared pins, and ``examples``
-        are the first mismatched pins by name with the SAIF's ``density`` and ``duty``.
+    :returns: ``{"tolerance", "compared", "mismatched", "mismatched_above",
+        "mismatched_below", "unmatched", "groups"}``, plus ``unmatched_examples`` when some were
+        unmatched and ``error`` when the SAIF could not be read. ``groups`` has one entry per
+        used rate (an SDC clock, or several of one period): ``clocks`` names them,
+        ``used_density`` and ``used_duty`` are the rate `report_power` used, the four counts are
+        its pins', ``trace_density_min`` and ``trace_density_max`` span the SAIF's densities over
+        the compared pins, and ``examples`` are the first mismatched pins by name in each
+        direction, with the SAIF's ``density`` and ``duty`` and the ``direction``.
     """
     result: dict = {
         "tolerance": check.tolerance,
         "compared": 0,
         "mismatched": 0,
+        "mismatched_above": 0,
+        "mismatched_below": 0,
         "unmatched": 0,
         "groups": [],
     }
@@ -468,41 +483,45 @@ def clock_rate_audit(
                 "compared": 0,
                 "trace_min": math.inf,
                 "trace_max": -math.inf,
-                "mismatches": [],
+                "above": [],
+                "below": [],
             },
         )
         density, duty = trace
         group["compared"] += 1
         group["trace_min"] = min(group["trace_min"], density)
         group["trace_max"] = max(group["trace_max"], density)
-        if (
-            abs(density - used_density)
-            > (check.tolerance + _CENSUS_PRECISION) * used_density
-        ):
-            group["mismatches"].append((pin, density, duty))
+        slack = (check.tolerance + _CENSUS_PRECISION) * used_density
+        if density > used_density + slack:
+            group["above"].append((pin, density, duty))
+        elif density < used_density - slack:
+            group["below"].append((pin, density, duty))
 
     out_groups = []
     for group in groups.values():
-        mismatches = group["mismatches"]
+        above, below = group["above"], group["below"]
         out_groups.append(
             {
                 "clocks": _clocks_of(census.clocks, group["used_density"]),
                 "used_density": group["used_density"],
                 "used_duty": group["used_duty"],
                 "compared": group["compared"],
-                "mismatched": len(mismatches),
+                "mismatched": len(above) + len(below),
+                "mismatched_above": len(above),
+                "mismatched_below": len(below),
                 "trace_density_min": group["trace_min"],
                 "trace_density_max": group["trace_max"],
                 "examples": [
-                    {"pin": pin, "density": density, "duty": duty}
-                    for pin, density, duty in heapq.nsmallest(examples, mismatches)
+                    {"pin": pin, "density": density, "duty": duty, "direction": way}
+                    for way, pins in (("above", above), ("below", below))
+                    for pin, density, duty in heapq.nsmallest(examples, pins)
                 ],
             }
         )
     out_groups.sort(key=lambda g: (-g["mismatched"], -g["used_density"]))
     result["groups"] = out_groups
-    result["compared"] = sum(g["compared"] for g in out_groups)
-    result["mismatched"] = sum(g["mismatched"] for g in out_groups)
+    for count in ("compared", "mismatched", "mismatched_above", "mismatched_below"):
+        result[count] = sum(g[count] for g in out_groups)
     return _with_unmatched(result, unmatched, examples)
 
 
@@ -527,35 +546,73 @@ def _clocks_of(clocks: list[tuple[str, float]], density: float) -> list[str]:
     )
 
 
+def clock_rate_failing(clock_rate: dict | None, check: str) -> list[str]:
+    """The directions, ``above`` then ``below``, whose mismatched pins fail a run under ``check``."""
+    if not clock_rate:
+        return []
+    fails = CLOCK_RATE_FAILS.get(check, frozenset())
+    return [
+        way
+        for way in ("above", "below")
+        if way in fails and clock_rate.get(f"mismatched_{way}")
+    ]
+
+
 def clock_rate_qualifier(clock_rate: dict | None) -> str:
     """Text added to a passing run's description when annotated clock pins disagree; else ``""``."""
     if not clock_rate or not clock_rate.get("mismatched"):
         return ""
+    parts = [
+        f"{clock_rate[f'mismatched_{way}']} SAIF-annotated clock pin(s) "
+        f"{_WAY_TEXT[way]} ({_describe_groups(clock_rate, way)})"
+        for way in ("above", "below")
+        if clock_rate.get(f"mismatched_{way}")
+    ]
+    return "; " + "; ".join(parts)
+
+
+def clock_rate_fail_desc(clock_rate: dict, check: str) -> str:
+    """The description of a run `activity.clock-rate-check` failed: its failing directions only."""
+    ways = clock_rate_failing(clock_rate, check)
+    count = sum(clock_rate[f"mismatched_{way}"] for way in ways)
+    relation, effect = {
+        ("above",): ("exceeds", ", so the watts understate the workload"),
+        ("below",): ("is below", ", so the watts overstate the workload"),
+    }.get(tuple(ways), ("differs from", ""))
+    described = "; ".join(_describe_groups(clock_rate, way) for way in ways)
     return (
-        f"; {clock_rate['mismatched']} SAIF-annotated clock pin(s) take the SDC "
-        f"clock rate instead ({_describe_groups(clock_rate)})"
+        f"the SAIF's clock rate {relation} the SDC rate report_power used by more "
+        f"than {clock_rate['tolerance'] * 100:g}% on {count} SAIF-annotated clock "
+        f"pin(s){effect} ({described}); activity.clock-rate-check: {check}"
     )
 
 
-def clock_rate_fail_desc(clock_rate: dict) -> str:
-    """The description of a run `activity.clock-rate-check: fail` failed."""
-    return (
-        f"report_power used the SDC clock rate on {clock_rate['mismatched']} "
-        f"SAIF-annotated clock pin(s) whose SAIF rate differs by more than "
-        f"{clock_rate['tolerance'] * 100:g}% ({_describe_groups(clock_rate)}); "
-        "activity.clock-rate-check: fail"
-    )
+_WAY_TEXT = {
+    "above": "switch faster in the SAIF than the SDC clock rate report_power used, "
+    "so the watts understate the workload",
+    "below": "switch slower in the SAIF than the SDC clock rate report_power used, "
+    "so the watts overstate the workload",
+}
 
 
-def _describe_groups(clock_rate: dict) -> str:
-    """``clk: SAIF 0/s, used 2e+08/s; ...`` for each rate group with mismatched pins."""
+def _describe_groups(clock_rate: dict, way: str) -> str:
+    """``clk: SAIF 0/s, used 2e+08/s; ...`` for each rate group with pins mismatched ``way``.
+
+    The SAIF's highest density is an above-pin's and its lowest a below-pin's, so the range
+    shown is the direction's own.
+    """
     parts = []
     for group in clock_rate["groups"]:
-        if not group["mismatched"]:
+        if not group.get(f"mismatched_{way}"):
             continue
         name = ", ".join(group["clocks"]) or "clock"
         low, high = group["trace_density_min"], group["trace_density_max"]
-        trace = f"{low:.3g}/s" if low == high else f"{low:.3g} to {high:.3g}/s"
+        if low == high:
+            trace = f"{low:.3g}/s"
+        elif way == "above":
+            trace = f"up to {high:.3g}/s"
+        else:
+            trace = f"as little as {low:.3g}/s"
         parts.append(f"{name}: SAIF {trace}, used {group['used_density']:.3g}/s")
     return "; ".join(parts)
 

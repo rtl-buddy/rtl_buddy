@@ -10,7 +10,7 @@ from .yaml_loader import config_from_yaml
 
 from ..errors import FatalRtlBuddyError
 from ..runner.xfail import compile_xfail_match
-from ..tools.power_activity import CLOCK_RATE_TOLERANCE
+from ..tools.power_activity import CLOCK_RATE_CHECK_DEFAULT, CLOCK_RATE_TOLERANCE
 from .lib_paths import LibPath, lib_files, load_lib_paths
 from .openroad_threads import validate_threads
 from ..logging_utils import log_event
@@ -47,7 +47,7 @@ class PowerToolConfig:
         )
 
 
-ClockRateCheck = Literal["warn", "fail", "off"]
+ClockRateCheck = Literal["fail-above", "fail", "warn", "off"]
 
 
 @serde
@@ -61,8 +61,10 @@ class PowerActivityFile:
     default_static_prob: float = field(rename="default-static-prob", default=0.5)
     # With a trace: walk every pin once after `report_power` for the effective-activity census and the unused-annotation check. `false` keeps only the annotation counts.
     origin_census: bool = field(rename="origin-census", default=True)
-    # With a SAIF: compare each annotated pin that takes the SDC clock's rate with the SAIF's own rate. `warn` passes with a warning, `fail` fails the run, `off` skips it.
-    clock_rate_check: ClockRateCheck = field(rename="clock-rate-check", default="warn")
+    # With a SAIF: compare each annotated pin that takes the SDC clock's rate with the SAIF's own rate. Unset is `fail-above` (fail when the SAIF's is higher, warn when lower); `fail` fails either way, `warn` never, `off` skips it. Kept unset here so only a written failing mode can make a run that cannot check a setup error.
+    clock_rate_check: ClockRateCheck | None = field(
+        rename="clock-rate-check", default=None
+    )
     # Relative transition-density difference above which a clock pin disagrees.
     clock_rate_tolerance: float = field(
         rename="clock-rate-tolerance", default=CLOCK_RATE_TOLERANCE
@@ -80,8 +82,8 @@ class PowerActivity:
     instance_map: str | None = None
     # `activity.origin-census`; read only with a trace.
     origin_census: bool = True
-    # `activity.clock-rate-check` and `activity.clock-rate-tolerance`; read only with a SAIF.
-    clock_rate_check: str = "warn"
+    # `activity.clock-rate-check` (resolved: unset is `fail-above`) and `activity.clock-rate-tolerance`; read only with a SAIF.
+    clock_rate_check: str = CLOCK_RATE_CHECK_DEFAULT
     clock_rate_tolerance: float = CLOCK_RATE_TOLERANCE
 
     def has_trace(self) -> bool:
@@ -206,17 +208,19 @@ class PowerConfigFile:
                 f"power run '{self.name}': activity.clock-rate-tolerance must be "
                 f"a number of 0 or more, got {tolerance!r}"
             )
-        if self.activity.clock_rate_check == "fail":
-            # A gate that cannot run must not read as one that passed.
+        check = self.activity.clock_rate_check
+        if check in ("fail", "fail-above"):
+            # A written gate that cannot run must not read as one that passed. Unset, the
+            # default mode skips such a run, as before the check existed.
             if not self.activity.saif:
                 raise FatalRtlBuddyError(
-                    f"power run '{self.name}': activity.clock-rate-check: fail "
+                    f"power run '{self.name}': activity.clock-rate-check: {check} "
                     "compares clock rates with a SAIF, and no activity.saif was "
                     "provided (a VCD's are not read; convert it with `rb saif`)"
                 )
             if not self.activity.origin_census:
                 raise FatalRtlBuddyError(
-                    f"power run '{self.name}': activity.clock-rate-check: fail "
+                    f"power run '{self.name}': activity.clock-rate-check: {check} "
                     "reads the clock pins from the census that "
                     "activity.origin-census: false turns off"
                 )
@@ -233,7 +237,7 @@ class PowerConfigFile:
             default_static_prob=self.activity.default_static_prob,
             instance_map=_resolve(self.activity.instance_map),
             origin_census=self.activity.origin_census,
-            clock_rate_check=self.activity.clock_rate_check,
+            clock_rate_check=check or CLOCK_RATE_CHECK_DEFAULT,
             clock_rate_tolerance=float(tolerance),
         )
 

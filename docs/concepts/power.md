@@ -127,38 +127,50 @@ OpenSTA does not take an SDC clock network's activity from the trace. When it bu
 
 A SAIF run compares each pin in `activity_annotated_clock` with the SAIF's own record for it. The SAIF's transition density is `TC` over `DURATION` times `TIMESCALE` and its duty `T1` over `DURATION`, as `read_saif` computes them. A pin disagrees when the two densities differ by more than `activity.clock-rate-tolerance` (default `0.1`, 10%) of the rate `report_power` used. The default allows for a trace that is not a whole number of periods long or whose clock starts after a short window; a stopped clock, or one at half or twice the SDC rate, is far outside it.
 
+A disagreement has a direction:
+
+- **above**: the SAIF's clock is faster than the SDC's. `report_power` costs the clock network at the slower SDC rate, so the watts understate the workload.
+- **below**: the SAIF's clock is slower, stopped or gated at its source. The watts overstate the workload.
+
 The result is `activity_clock_rate`:
 
 | Field | Meaning |
 | --- | --- |
 | `tolerance` | The tolerance applied |
 | `compared` | Annotated clock pins compared with their SAIF record |
-| `mismatched` | Compared pins that disagree |
+| `mismatched`, `mismatched_above`, `mismatched_below` | Compared pins that disagree, in all and in each direction |
 | `unmatched` | Annotated clock pins with no single SAIF record rb could find; not compared, and never counted as agreeing |
-| `groups` | One entry per rate used: `clocks` (the SDC clocks of that period), `used_density` and `used_duty`, `compared`, `mismatched`, the SAIF's `trace_density_min` and `trace_density_max` over the compared pins, and up to five mismatched `examples` with the SAIF's `density` and `duty` |
+| `groups` | One entry per rate used: `clocks` (the SDC clocks of that period), `used_density` and `used_duty`, the same four counts, the SAIF's `trace_density_min` and `trace_density_max` over the compared pins, and up to five mismatched `examples` per direction with the SAIF's `density` and `duty` and the `direction` |
 
-Densities are transitions per second. When pins disagree, the run warns (`power.trace_clock_rate_mismatch`) with one line per clock, and the pass description says so:
+Densities are transitions per second. `activity.clock-rate-check` decides what a disagreement does:
+
+| Value | Above (watts understate) | Below (watts overstate) |
+| --- | --- | --- |
+| `fail-above` (default) | The run fails | The run passes with a warning |
+| `fail` | The run fails | The run fails |
+| `warn` | The run passes with a warning | The run passes with a warning |
+| `off` | No comparison and no `activity_clock_rate` | |
+
+Each direction with disagreeing pins logs one `power.trace_clock_rate_mismatch` event, at ERROR when it fails the run and at WARNING otherwise, with its `direction`, the `action` taken (`fail` or `warn`) and the `check` in force. A run can fail on its faster pins and warn about its slower ones. A passing run with disagreeing pins says so in its description:
 
 ```text
-power run "demo_power_saif": on 4 of the 4 SAIF-annotated clock pins report_power used the SDC clock rate, more than 10% from the SAIF's: clk, out at 2e+08/s where the SAIF has 0/s (clk, clkout, uclk/A, uclk/Y) — the clock-network power is the SDC clock's, not the workload's. ...
+power run "demo_power_saif": on 4 of the 4 SAIF-annotated clock pins the SAIF switches slower than the SDC clock rate report_power used, by more than 10%: clk, out at 2e+08/s where the SAIF has 0/s (clk, clkout, uclk/A, uclk/Y) — the watts overstate the workload, and the run passes with this warning (activity.clock-rate-check: fail-above). ...
 ```
 
-`activity.clock-rate-check` decides what a disagreement does:
+A failing run names the clocks and both rates in its description, such as `the SAIF's clock rate exceeds the SDC rate report_power used by more than 10% on 4 SAIF-annotated clock pin(s), so the watts understate the workload (clk, out: SAIF 4e+08/s, used 2e+08/s); activity.clock-rate-check: fail-above`. The watts and the physical model are not published; `activity_annotation.rpt` and `activity_census.rpt` stay. `xfail` applies as to any other design failure.
 
-| Value | Effect |
-| --- | --- |
-| `warn` (default) | The run passes, warns and qualifies its description |
-| `fail` | The run fails with the clocks and rates in its description and logs the same message at ERROR. The watts and the physical model are not published; `activity_annotation.rpt` and `activity_census.rpt` stay. `xfail` applies as to any other design failure |
-| `off` | No comparison and no `activity_clock_rate` |
+The default fails only where the reported watts are too low for the simulated workload, which a sign-off reading of the totals would miss. A slower or stopped clock overstates them, the safe side, and a testbench run at a slower clock than the SDC is common, so it warns. Set `fail` where the watts must describe the workload in both directions, or `warn` to measure with the SDC's clock rates on purpose.
 
-The default keeps the verdict, as the other activity checks do: a testbench whose clock period differs from the SDC's is common, and such runs passed before the check existed. Set `fail` where the reported watts must describe the simulated workload. `fail` needs `activity.saif` and the census, so with a VCD or `activity.origin-census: false` it fails setup. Neither option is in the options digest, since neither changes the watts.
+Upgrading: a SAIF run whose testbench clock is faster than its SDC clock passed before the check existed and now fails. Align the testbench clock with the SDC and capture the trace again, or set `activity.clock-rate-check: warn` on the run.
+
+A VCD run, or a run with `activity.origin-census: false`, cannot be checked. Unset, the check skips it and the run behaves as before; a written `fail-above` or `fail` fails setup instead, so a gate that cannot run never reads as one that passed. Neither option is in the options digest, since neither changes the watts.
 
 When a clock disagrees:
 
 - If it should run at the SDC period, align the testbench clock with the SDC and capture the trace again.
 - If the stopped or slower clock is the workload being measured, the totals overstate what that clock's network and the registers it clocks burn, which `power.rpt` books under `Clock` and `Sequential`. rb has no workaround: deleting or redefining the clock in the SDC would change the timing constraints the analysis also uses.
 
-rb reads the SAIF as `read_saif` does: `NET` records, not `PORT`, of the instances below `activity.scope`, with escapes removed from names on both sides. A pin it cannot find one record for, or that two records with different values name, counts in `unmatched` and the run warns (`power.trace_clock_rate_unchecked`). The pass over the SAIF costs about 3 µs per record, 1.5 s for a 490,000-pin trace.
+rb reads the SAIF as `read_saif` does: `NET` records, not `PORT`, of the instances below `activity.scope`, with escapes removed from names on both sides. A pin it cannot find one record for, or that two records with different values name, counts in `unmatched`, as does every pin when the SAIF changed after OpenROAD read it. The run warns (`power.trace_clock_rate_unchecked`) but does not fail, in any mode: an unmatched pin is a check rb could not make, not a disagreement. The pass over the SAIF costs about 3 µs per record, 1.5 s for a 490,000-pin trace.
 
 A VCD run records no `activity_clock_rate`: OpenROAD reads the VCD itself, and rb does not read it again for the per-pin rates. Convert the waveform with [`rb saif`](#capture-saif-activity) to have the clock rates checked.
 
@@ -275,7 +287,7 @@ The summary names the design source and activity source, then reports total, int
 
 On a multi-corner platform the reported watts are those of the worst corner, the one with the highest design total. `worst_corner` names it, `corners` holds every corner's four figures, and `power.rpt`, `power_instances.rpt` and the physical model describe that corner.
 
-A run passes when OpenROAD exits 0, emits no `[ERROR ...]` line, and produces a parseable `Total` row in `power.rpt`; on a multi-corner platform every corner's report must parse. Under [`activity.clock-rate-check: fail`](#check-the-traces-clock-rates), no SAIF-annotated clock pin may disagree with the SAIF. It skips when filtered by `reglvl` or when its tool has no backend.
+A run passes when OpenROAD exits 0, emits no `[ERROR ...]` line, and produces a parseable `Total` row in `power.rpt`; on a multi-corner platform every corner's report must parse. A SAIF run also fails when a SAIF-annotated clock pin switches faster in the SAIF than the SDC clock rate `report_power` used, or in either direction under `activity.clock-rate-check: fail`; see [Check the trace's clock rates](#check-the-traces-clock-rates). It skips when filtered by `reglvl` or when its tool has no backend.
 
 ## Pair the model with a synthesis run
 
@@ -326,7 +338,7 @@ Read `power.log` for tool and input errors, then `power.rpt` for missing or malf
 - **`N configured macro input(s) not on disk`:** the run stops. Fix the listed `lib-paths` or `lef-paths` on this entry or the upstream run.
 - **`Total line of report_power output is NaN/inf`:** OpenSTA converted an activity against a zero clock period. Check that every clock the SDC's I/O delays reference has a finite period; `create_generated_clock` clocks are derived before the activity is read.
 - **`N of the M pins the SAIF annotated do not take that activity`:** see [Check how the trace was used](#check-how-the-trace-was-used).
-- **`report_power used the SDC clock rate, more than 10% from the SAIF's`:** see [Check the trace's clock rates](#check-the-traces-clock-rates).
+- **`the SAIF's clock rate exceeds the SDC rate report_power used`** or **`the SAIF switches slower than the SDC clock rate`:** see [Check the trace's clock rates](#check-the-traces-clock-rates).
 - **`power.spef_rejected`:** the SPEF is unreadable or stale and the estimate was used. Rerun `rb pnr`, then the power run.
 - **`phys-model.json has no per-instance breakdown`:** the per-instance report was missing or unreadable. Totals are still recorded and the run passes, but `rb phys instance` has nothing for it.
 - **`phys-model.json was not written`:** publishing failed. Any model in the directory belongs to an earlier run.

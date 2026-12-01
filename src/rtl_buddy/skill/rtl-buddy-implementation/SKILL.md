@@ -30,7 +30,7 @@ Use the `rtl-buddy-pnr` skill for `rb pnr` and `rb pnr-export`. A hardened P&R b
 
 ## Power from a trace
 
-A PASS does not mean the watts describe the trace. Read `activity_unused` (annotated pins OpenSTA left at 0) and `activity_clock_rate` (annotated clock pins costed at the SDC clock rate instead of the SAIF's; a stopped clock counts as running) before quoting dynamic power. `activity.clock-rate-check: fail` turns a clock-rate disagreement into a FAIL. Docs: `concepts/power#check-the-traces-clock-rates`.
+A PASS does not mean the watts describe the trace. Read `activity_unused` (annotated pins OpenSTA left at 0) and `activity_clock_rate` (annotated clock pins costed at the SDC clock rate instead of the SAIF's; a stopped clock counts as running) before quoting dynamic power. By default a SAIF clock faster than the SDC's fails the run (the watts understate the workload) and a slower or stopped one warns; `activity.clock-rate-check: fail`, `warn` or `off` changes that. Docs: `concepts/power#check-the-traces-clock-rates`.
 
 ## Synthesis correctness gates
 
