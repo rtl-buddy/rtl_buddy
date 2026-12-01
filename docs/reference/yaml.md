@@ -1133,7 +1133,7 @@ runs:
 | `klayout.<deck>.cpus-define` | Optional | Replaces the PDK deck's `cpus-define` |
 | `magic.flatglob` | Optional | Added to the PDK's `gds flatglob` patterns |
 | `lvs.extract-unique`, `.abstract-cells`, `.flatten-cells`, `.ignore-cells`, `.short-resistor` | Optional | Replace the PDK's values |
-| `external.<name>.command` | Required per external check | Argument list, or one string run by `/bin/sh -c`. Exit 0 passes. `<name>` cannot be `lvs`, `magic-drc` or start with `klayout-` |
+| `external.<name>.command` | Required per external check | Argument list, or one string run by `/bin/sh -c`. Exit 0 passes. `<name>` cannot be `lvs`, `magic-drc` or `dispatch`, or start with `klayout-` or `result.json` |
 | `external.<name>.cwd` | Optional | Working directory, relative to `signoff.yaml` after placeholders are filled. Default the check's artefact directory |
 | `external.<name>.env` | Optional | Environment variables added to the PDK's `signoff-tools.env` |
 | `resources` | Optional | `cpus`, `mem` and `time` for every check's job under `--dispatch slurm`, over `cfg-dispatch.resources` |

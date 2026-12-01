@@ -8,7 +8,13 @@ import shutil
 from importlib.metadata import version
 from pathlib import Path
 
-from ..config.signoff import CheckPlan, SignoffConfig, SignoffInputs
+from ..config.signoff import (
+    DISPATCH_DIRNAME,
+    RESULT_FILENAME,
+    CheckPlan,
+    SignoffConfig,
+    SignoffInputs,
+)
 from ..dispatch.base import SignoffCheckJobSpec, telemetry_key
 from ..errors import FatalRtlBuddyError
 from ..logging_utils import log_console_event, log_event
@@ -19,8 +25,6 @@ from .xfail import FAIL_STAGE_KEY, is_pass_with_xfail
 logger = logging.getLogger(__name__)
 
 RESULT_FILETYPE = "signoff_result"
-#: Where the dispatched jobs' scheduler logs go, under the run's artefact directory.
-DISPATCH_DIRNAME = "dispatch"
 
 
 class SignoffResults:
@@ -132,7 +136,7 @@ def write_result(directory: Path, results: SignoffResults) -> None:
         "run": results.name,
         "result": results.results,
     }
-    path = directory / "result.json"
+    path = directory / RESULT_FILENAME
     tmp = path.with_name(atomic_tmp_name(path.name))
     try:
         directory.mkdir(parents=True, exist_ok=True)
@@ -199,7 +203,7 @@ class SignoffRunner:
                 name, f"runs none of the selected checks ({', '.join(self.only)})"
             )
         self.artefact_dir.mkdir(parents=True, exist_ok=True)
-        (self.artefact_dir / "result.json").unlink(missing_ok=True)
+        (self.artefact_dir / RESULT_FILENAME).unlink(missing_ok=True)
         log_event(
             logger,
             logging.INFO,

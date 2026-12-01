@@ -41,6 +41,10 @@ LVS = "lvs"
 #: Prefix of the check that runs a PDK's KLayout deck.
 KLAYOUT_PREFIX = "klayout-"
 
+#: What a run's artefact directory holds beside one directory per check.
+DISPATCH_DIRNAME = "dispatch"
+RESULT_FILENAME = "result.json"
+
 #: Placeholders an external check's command, cwd and env may use.
 EXTERNAL_PLACEHOLDERS = ("gds", "netlist", "top", "check_dir", "cpus")
 
@@ -540,6 +544,13 @@ def _initialise(entry: SignoffConfigFile, config_dir: str) -> SignoffConfig:
                 _fail(
                     where,
                     f"external check name {name!r} is reserved for a PDK check",
+                )
+            if name == DISPATCH_DIRNAME or name.startswith(RESULT_FILENAME):
+                _fail(
+                    where,
+                    f"external check name {name!r} is reserved for the run's "
+                    f"{name if name == DISPATCH_DIRNAME else RESULT_FILENAME} "
+                    "in its artefact directory",
                 )
             external[name] = _external(
                 name, raw, f"{where}: external.{name}", config_dir

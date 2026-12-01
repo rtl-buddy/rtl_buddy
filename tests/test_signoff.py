@@ -316,6 +316,18 @@ def _suite(tmp_path, body: str) -> Path:
             id="reserved-external-name",
         ),
         pytest.param(
+            "  - name: a\n    gds: a.gds\n    pdk: p\n    external:\n"
+            "      dispatch: {command: [true]}\n",
+            "'dispatch' is reserved for the run's dispatch",
+            id="external-name-dispatch",
+        ),
+        pytest.param(
+            "  - name: a\n    gds: a.gds\n    pdk: p\n    external:\n"
+            "      result.json: {command: [true]}\n",
+            "'result.json' is reserved for the run's result.json",
+            id="external-name-result",
+        ),
+        pytest.param(
             "  - name: a\n    gds: a.gds\n    pdk: p\n    lvs: {extract-unique: some}\n",
             "extract-unique must be one of",
             id="bad-extract-unique",
