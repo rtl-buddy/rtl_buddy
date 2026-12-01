@@ -963,6 +963,12 @@ set result [lindex $::printed end]
     assert _tcl_eval(script) == expected
 
 
+_STRADDLES = (
+    "floorplan.macros[0]: macro m at ({x}, {y}) um, 0.400 x 0.600 um, does not "
+    "fit inside the core (0.000, 0.000)-(10.000, 10.000) um (floorplan.macros)"
+)
+
+
 @pytest.mark.parametrize(
     ("location", "expected"),
     [
@@ -973,6 +979,9 @@ set result [lindex $::printed end]
             "fit inside the die (-5.000, -5.000)-(15.000, 15.000) um "
             "(floorplan.macros)",
         ),
+        ("-0.2 0", _STRADDLES.format(x="-0.2", y="0")),
+        ("9.8 9.5", _STRADDLES.format(x="9.8", y="9.5")),
+        ("1 10", "RB-FLOORPLAN-MACRO: 1000 10000 R0 m"),
     ],
 )
 def test_a_macro_outside_the_core_is_not_snapped_and_must_be_in_the_die(

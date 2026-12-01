@@ -99,10 +99,10 @@ proc rb::macros::match {block where pattern} {
 # orientation is applied before any location, so `location` is the lower-left
 # corner of the oriented macro whichever entry orients it. A located macro
 # inside the core is snapped to the site grid from the core's lower-left corner
-# (`grid` is {site_width row_height} in DBU) unless `snap` is 0; one that
-# reaches outside the core, such as a marker cell beside a pad ring, stays where
-# it is put and must lie inside the die. Each must be clear of every other
-# fixed macro, and is LOCKED. Its cell halo goes into
+# (`grid` is {site_width row_height} in DBU) unless `snap` is 0. One wholly
+# outside the core, such as a marker cell beside a pad ring, stays where it is
+# put and must lie inside the die; one that straddles the core edge is an
+# error. Each must be clear of every other fixed macro, and is LOCKED. Its cell halo goes into
 # the global MACRO_CELL_HALOS. Each fixed macro is reported on a
 # `RB-FLOORPLAN-MACRO: x y orientation name` line in DBU, which rb compares
 # with the routed DEF.
@@ -164,6 +164,12 @@ proc rb::macros::apply {block macros entries grid dbu_per_micron {snap 1}} {
         if {$x >= $cx0 && $y >= $cy0 && $x + $width <= $cx1 && $y + $height <= $cy1} {
             set x [snap $x $grid_x $cx0 $cx0 $cx1 $width]
             set y [snap $y $grid_y $cy0 $cy0 $cy1 $height]
+        } elseif {[overlaps [list $x $y [expr {$x + $width}] [expr {$y + $height}]] $core_box]} {
+            error [format "%s: macro %s at (%s, %s) um, %s x %s um, does not fit inside the core (%s, %s)-(%s, %s) um (floorplan.macros)" \
+                $where $name $x_um $y_um \
+                [um $width $dbu_per_micron] [um $height $dbu_per_micron] \
+                [um $cx0 $dbu_per_micron] [um $cy0 $dbu_per_micron] \
+                [um $cx1 $dbu_per_micron] [um $cy1 $dbu_per_micron]]
         } elseif {$x < $dx0 || $y < $dy0 || $x + $width > $dx1 || $y + $height > $dy1} {
             error [format "%s: macro %s at (%s, %s) um, %s x %s um, does not fit inside the die (%s, %s)-(%s, %s) um (floorplan.macros)" \
                 $where $name $x_um $y_um \
