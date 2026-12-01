@@ -5697,13 +5697,16 @@ class OpenRoadPnr:
         klayout = _resolve_klayout_exe()
         if not klayout:
             return "KLayout not found on PATH"
-        if not os.path.isfile(script.script):
-            return f"script {script.script} not on disk"
+        script_path = os.path.abspath(script.script)
+        if not os.path.isfile(script_path):
+            return f"script {script_path} not on disk"
+        gds_path = os.path.abspath(gds_path)
+        artefact_dir = os.path.abspath(self.artefact_dir)
         # KLayout picks the output format from the extension.
         stem, ext = os.path.splitext(gds_path)
         out = f"{stem}.{key}.tmp{ext}"
         width, height = die
-        cmd = [klayout, "-b", "-r", script.script]
+        cmd = [klayout, "-b", "-r", script_path]
         for name, value in (
             ("input", gds_path),
             ("output", out),
@@ -5712,11 +5715,13 @@ class OpenRoadPnr:
             *script.defines,
         ):
             cmd += ["-rd", f"{name}={value}"]
-        log_path = os.path.join(self.artefact_dir, f"klayout.{key}.log")
+        log_path = os.path.join(artefact_dir, f"klayout.{key}.log")
         clear_stale_artefacts([out], owner=self.pnr_cfg.get_name())
         with task_status(f"pnr {self.pnr_cfg.get_name()} [klayout {key}]"):
-            r = subprocess.run(cmd, capture_output=True, text=True, check=False)
-        Path(log_path).write_text((r.stdout or "") + (r.stderr or ""))
+            with open(log_path, "w") as log_f:
+                r = run_managed_process(
+                    cmd, stdout=log_f, stderr=subprocess.STDOUT, cwd=artefact_dir
+                )
         if r.returncode != 0 or not os.path.isfile(out) or os.path.getsize(out) == 0:
             clear_stale_artefacts([out], owner=self.pnr_cfg.get_name())
             log_event(

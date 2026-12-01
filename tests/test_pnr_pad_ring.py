@@ -1,5 +1,6 @@
 """Tests for the pad ring (`floorplan.pad-ring` and the PDK's `pad-ring`) and the seal ring and metal fill stream-out steps (rtl_buddy#1130)."""
 
+import subprocess
 from importlib.resources import files
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -36,6 +37,7 @@ from rtl_buddy.config.pnr_pad_ring import (
 )
 from rtl_buddy.config.pnr_platform import PnrPlatformConfig, PnrPlatformConfigFile
 from rtl_buddy.errors import FatalRtlBuddyError
+from rtl_buddy.process_utils import ManagedProcessResult
 from rtl_buddy.tools import pnr_openroad, pnr_placement_check
 
 _PAD_RING_TCL = files("rtl_buddy.pnr").joinpath("pad_ring.tcl").read_text()
@@ -445,23 +447,25 @@ def _steps_backend(tmp_path, monkeypatch, *, mode="strict", fail=None):
     stream = _fake_klayout(backend, "chip_top")
     seen: list[list[str]] = []
 
-    def _run(cmd, **kwargs):
+    def _stream(cmd, **kwargs):
+        seen.append(list(cmd))
+        return stream(cmd, **kwargs)
+
+    def _step(cmd, *, stdout, stderr, cwd):
         cmd = list(cmd)
         seen.append(cmd)
-        if "-b" not in cmd:
-            return stream(cmd, **kwargs)
+        assert cwd == str(artefacts) and stderr == subprocess.STDOUT
         script = cmd[cmd.index("-r") + 1]
         rd = dict(a.split("=", 1) for a in cmd if "=" in a)
-        result = MagicMock(stdout="", stderr="")
+        stdout.write(f"ran {Path(script).name}\n")
         if fail is not None and script.endswith(fail):
-            result.returncode = 1
-            return result
+            return ManagedProcessResult(returncode=1)
         data = Path(rd["input"]).read_bytes()
         Path(rd["output"]).write_bytes(data + Path(script).name.encode())
-        result.returncode = 0
-        return result
+        return ManagedProcessResult(returncode=0)
 
-    monkeypatch.setattr(pnr_openroad.subprocess, "run", _run)
+    monkeypatch.setattr(pnr_openroad.subprocess, "run", _stream)
+    monkeypatch.setattr(pnr_openroad, "run_managed_process", _step)
     platform = MagicMock()
     platform.get_pdk.return_value = pdk
     return backend, artefacts, platform, seen, pdk
@@ -488,6 +492,7 @@ def test_seal_ring_then_metal_fill_rewrite_the_streamed_gds(tmp_path, monkeypatc
     assert f"input={gds}" in seal
     assert "threads=2" in fill and "threads=2" not in seal
     assert rd_output(seal) == str(artefacts / "chip_top.seal-ring.tmp.gds")
+    assert (artefacts / "klayout.metal-fill.log").read_text() == "ran fill.rb\n"
     assert not list(artefacts.glob("*.tmp.gds"))
 
 
