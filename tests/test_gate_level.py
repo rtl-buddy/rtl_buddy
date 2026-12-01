@@ -1,5 +1,6 @@
 """Gate-level models: a model's `netlist:` block puts a synthesis or P&R run's netlist and its PDK's cell models in the filelist."""
 
+import re
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,7 @@ from signoff_support import MODELS_YAML, make_project
 
 from rtl_buddy.config import gate_level
 from rtl_buddy.config.model import ModelConfigLoader
+from rtl_buddy.config.pdk_signoff import PdkSimModelsFile, resolve_sim_models
 from rtl_buddy.errors import FatalRtlBuddyError
 
 _SIGNOFF = "rtl-buddy-filetype: signoff_config\nruns: []\n"
@@ -147,3 +149,30 @@ def test_an_elaboration_reads_the_netlist_and_pdk_models_before_the_filelist(
         str(project / "tb_glue.sv"),
     ]
     assert count == 4
+
+
+@pytest.mark.parametrize(
+    ("defines", "message"),
+    [
+        ({"A": "1+define+B"}, "cannot be empty or contain whitespace or '+'"),
+        ({"A": "x y"}, "cannot be empty or contain whitespace or '+'"),
+        ({"A+B": None}, "is not a simple identifier"),
+        ({"A": 1.5}, "must be a string, integer, boolean or null"),
+    ],
+)
+def test_sim_model_defines_follow_the_model_define_rules(tmp_path, defines, message):
+    for key in ("defines", "power_defines"):
+        cfg = PdkSimModelsFile(files=["cells.v"], **{key: defines})
+        with pytest.raises(FatalRtlBuddyError, match=re.escape(message)):
+            resolve_sim_models(cfg, "p", str(tmp_path))
+
+
+def test_sim_model_defines_render_as_model_defines(tmp_path):
+    cfg = PdkSimModelsFile(
+        files=["cells.v"], defines={"A": None, "B": True, "C": 3, "D": "x"}
+    )
+
+    models = resolve_sim_models(cfg, "p", str(tmp_path))
+
+    assert models.defines == (("A", None), ("B", "1"), ("C", "3"), ("D", "x"))
+    assert models.power_defines == ()

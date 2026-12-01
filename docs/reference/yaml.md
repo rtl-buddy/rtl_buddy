@@ -347,7 +347,7 @@ cfg-pdks:
 | `signoff-tools.lvs.ignore-cells` | Cells Netgen leaves out of both netlists, such as fill and tap cells |
 | `signoff-tools.lvs.short-resistor` | `true` runs `ext2spice short resistor`: ports shorted together in the layout keep their names, joined by a zero-ohm resistor. Default `false` |
 | `sim-models.files` | Required. Cell models, one path or a list, compiled before the netlist |
-| `sim-models.defines` | `+define+` macros for the models; a `null` value defines the name alone |
+| `sim-models.defines` | `+define+` macros for the models, held to the name and value rules of an [elaboration profile's `defines`](#elaboration-profiles); a `null` value defines the name alone |
 | `sim-models.power-defines` | Further defines for a netlist with supply pins (`netlist.power-pins: true`) |
 
 See [Sign-off](../concepts/signoff.md) and [Simulate a gate-level netlist](../concepts/tests.md#simulate-a-gate-level-netlist).

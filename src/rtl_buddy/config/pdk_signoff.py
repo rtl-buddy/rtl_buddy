@@ -10,6 +10,7 @@ from dataclasses import dataclass, field as dc_field
 from serde import field, serde
 
 from ..errors import FatalRtlBuddyError
+from .model import define_value_text, validate_define_map
 from .unknown_keys import KeySpec, find_unknown_keys
 
 #: A KLayout deck name, a check name and an external check name: one path segment, no spaces.
@@ -286,8 +287,14 @@ def resolve_sim_models(
         raise FatalRtlBuddyError(f"{where}: files names no model")
     return SimModels(
         files=files,
-        defines=tuple(validate_defines(cfg.defines, f"{where}.defines").items()),
-        power_defines=tuple(
-            validate_defines(cfg.power_defines, f"{where}.power-defines").items()
-        ),
+        defines=_sim_defines(cfg.defines, f"{where}.defines:"),
+        power_defines=_sim_defines(cfg.power_defines, f"{where}.power-defines:"),
     )
+
+
+def _sim_defines(value, prefix: str) -> tuple[tuple[str, str | None], ...]:
+    """`+define+` macros, held to a model's `defines:` rules so each stays one filelist word."""
+    if value is None:
+        return ()
+    validate_define_map(value, prefix)
+    return tuple((k, define_value_text(v)) for k, v in value.items())
