@@ -369,7 +369,10 @@ def test_check_option_must_name_a_planned_check(project):
     result = _signoff("chip", "--check", "nope")
 
     row = _payload(result)["payload"]["results"][0]
-    assert "does not run nope" in row["desc"]
+    assert (
+        "does not run nope; its checks: klayout-drc, klayout-density, magic-drc, "
+        "lvs, accept"
+    ) in row["desc"]
 
 
 def test_lyrdb_counts_items_per_category(tmp_path):
@@ -650,3 +653,43 @@ def test_a_string_command_gets_shell_quoted_values_and_cwd_follows_the_config(
     assert (accept / "seen.txt").read_text() == f"{root / 'odd dir/$HOME;x.v'}\n"
     inside = Path(row["checks"]["inside"]["log"]).parent
     assert (inside / "cwd.txt").read_text().strip() == str(suite / "chip_work")
+
+
+def test_a_check_subset_marks_the_result_partial(project):
+    root, _ = project
+
+    result = _signoff("chip", "--check", "lvs", "--check", "klayout-drc")
+
+    row = _payload(result)["payload"]["results"][0]
+    assert row["partial"] is True
+    assert row["selected_checks"] == ["klayout-drc", "lvs"]
+    saved = json.loads((root / "artefacts/chip/result.json").read_text())["result"]
+    assert saved["partial"] is True and list(saved["checks"]) == ["klayout-drc", "lvs"]
+
+    full = _payload(_signoff("chip"))["payload"]["results"][0]
+    assert "partial" not in full and "selected_checks" not in full
+
+
+def test_a_suite_wide_check_skips_runs_without_it(project):
+    root, _ = project
+    (root / "signoff.yaml").write_text(
+        _RUN
+        + "  - name: other\n    desc: other\n    pnr: demo_pnr\n    pnr-path: pnr.yaml\n"
+        + "    checks: [klayout-drc]\n"
+    )
+    (root / "artefacts/other").mkdir(parents=True)
+    (root / "artefacts/other/result.json").write_text("{}")
+
+    result = run_cli("--machine", "signoff", "-c", "signoff.yaml", "--check", "accept")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    rows = {r["name"]: r for r in _payload(result)["payload"]["results"]}
+    assert rows["chip"]["result"] == "PASS"
+    assert rows["chip"]["selected_checks"] == ["accept"]
+    assert rows["other"]["result"] == "SKIP"
+    assert "runs none of the selected checks (accept)" in rows["other"]["desc"]
+    assert (root / "artefacts/other/result.json").read_text() == "{}"
+
+    named = _signoff("other", "--check", "accept")
+    desc = _payload(named)["payload"]["results"][0]["desc"]
+    assert "does not run accept; its checks: klayout-drc" in desc

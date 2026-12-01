@@ -13648,7 +13648,9 @@ class RtlBuddy:
                 metavar="CHECK",
                 help=(
                     "run only CHECK of each selected run (klayout-<deck>, "
-                    "magic-drc, lvs or an external check's name); repeatable"
+                    "magic-drc, lvs or an external check's name); repeatable. "
+                    "Without a run name, a run with none of them is skipped. "
+                    "The result is marked partial"
                 ),
                 show_default="every check the run configures",
             ),
@@ -13718,8 +13720,12 @@ class RtlBuddy:
                 suite_path=str(Path(suite_cfg.get_path()).resolve()),
                 backend=backend,
                 only=tuple(checks or ()),
+                skip_unplanned=signoff_name is None,
             )
             res = runner.run()
+            if res.results["result"] == "SKIP":
+                results.append({"signoff_name": run.get_name(), "results": res})
+                continue
             if run.is_xfail():
                 self._apply_xfail_logged(res, run, "signoff_suite.xfail")
             signoff_runner.write_result(runner.artefact_dir, res)
@@ -13794,6 +13800,8 @@ class RtlBuddy:
         row = {"name": r["signoff_name"], "result": res["result"], "desc": res["desc"]}
         for k in (
             "fail_stage",
+            "partial",
+            "selected_checks",
             "pnr",
             "top",
             "pdk",

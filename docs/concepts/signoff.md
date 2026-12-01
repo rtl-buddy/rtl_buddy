@@ -72,7 +72,7 @@ The layout is `<pnr dir>/artefacts/<run>/<top>.gds`, the netlist `<top>.routed.p
 
 ## Choose the checks
 
-Without `checks:`, a run runs every check the PDK configures and every external check it defines, in that order. `checks:` lists the ones to run; a name the PDK and the run do not configure is a configuration error that lists the available ones. `--check <name>` on the command line narrows one invocation further.
+Without `checks:`, a run runs every check the PDK configures and every external check it defines, in that order. `checks:` lists the ones to run; a name the PDK and the run do not configure is a configuration error that lists the available ones. `--check <name>` on the command line narrows one invocation further. With a run name, a `--check` the run does not configure is an error; without one, each run in the suite runs the selected checks it configures and a run with none of them is `SKIP`.
 
 `advisory:` lists checks whose violations are reported but do not fail the run. Use it for a check the acceptance flow treats as informational. A check that cannot run (`ERROR`) still fails the run.
 
@@ -129,7 +129,7 @@ A check ends in one of three results:
 
 The run is `PASS` when no check is `ERROR` and every non-advisory check passed. A run that failed only on violations has no `fail_stage`; one with an `ERROR` check has `fail_stage` `dispatch`, `tool` or `setup`, the first of those that any check reached. `xfail` follows [Expected Failures](expected-failures.md) and never excuses an `ERROR`.
 
-`artefacts/<run>/result.json` holds the whole verdict. `rb --machine signoff` prints the same rows, with `checks`, `failed_checks`, `error_checks` and `advisory_failed_checks`, in the [machine envelope](../agents.md).
+`artefacts/<run>/result.json` holds the whole verdict. `rb --machine signoff` prints the same rows, with `checks`, `failed_checks`, `error_checks` and `advisory_failed_checks`, in the [machine envelope](../agents.md). A `--check` invocation replaces `result.json` with a verdict on the selected checks only, marked `partial: true` with `selected_checks` listing them; a full run's verdict has neither field. A run skipped by `--check` leaves `result.json` as it was.
 
 ## Run the checks on Slurm
 

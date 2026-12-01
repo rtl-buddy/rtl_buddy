@@ -892,7 +892,9 @@ Usage: rtl-buddy signoff [OPTIONS] [SIGNOFF_NAME]
 │                                    [default: 0]                                      │
 │ --check                   CHECK    run only CHECK of each selected run               │
 │                                    (klayout-<deck>, magic-drc, lvs or an external    │
-│                                    check's name); repeatable                         │
+│                                    check's name); repeatable. Without a run name, a  │
+│                                    run with none of them is skipped. The result is   │
+│                                    marked partial                                    │
 │                                    [default: (every check the run configures)]       │
 │ --dispatch                BACKEND  slurm: run each check as its own job, sized by    │
 │                                    the run's resources: block                        │

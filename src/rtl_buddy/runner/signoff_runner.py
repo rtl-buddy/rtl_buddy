@@ -160,13 +160,16 @@ class SignoffRunner:
         suite_path: str,
         backend=None,
         only: tuple[str, ...] = (),
+        skip_unplanned: bool = False,
     ):
+        """`only` narrows the run to those checks. A check in `only` the run does not plan is a setup error, or, with `skip_unplanned`, left out; a run left with no check is skipped."""
         self.cfg = cfg
         self.root_cfg = root_cfg
         self.suite_dir = suite_dir
         self.suite_path = suite_path
         self.backend = backend
         self.only = only
+        self.skip_unplanned = skip_unplanned
         self.artefact_dir = artefact_dir(suite_dir, cfg.get_name())
 
     def plan(self) -> tuple[SignoffInputs, list[CheckPlan]]:
@@ -175,9 +178,9 @@ class SignoffRunner:
             inputs.pdk.get_signoff_tools(), inputs.pdk.get_name()
         )
         if self.only:
-            planned = {p.name for p in plans}
+            planned = [p.name for p in plans]
             unknown = [c for c in self.only if c not in planned]
-            if unknown:
+            if unknown and not self.skip_unplanned:
                 raise FatalRtlBuddyError(
                     f"signoff run '{self.cfg.get_name()}' does not run "
                     f"{', '.join(unknown)}; its checks: {', '.join(planned)}"
@@ -191,6 +194,10 @@ class SignoffRunner:
             inputs, plans = self.plan()
         except FatalRtlBuddyError as e:
             return setup_failure(name, str(e))
+        if not plans:
+            return skip_results(
+                name, f"runs none of the selected checks ({', '.join(self.only)})"
+            )
         self.artefact_dir.mkdir(parents=True, exist_ok=True)
         (self.artefact_dir / "result.json").unlink(missing_ok=True)
         log_event(
@@ -241,7 +248,11 @@ class SignoffRunner:
                     }
                     for p in plans
                 }
-        return fold(name, inputs, checks)
+        results = fold(name, inputs, checks)
+        if self.only:
+            results.results["partial"] = True
+            results.results["selected_checks"] = [p.name for p in plans]
+        return results
 
     def _dispatch(self, plans: list[CheckPlan]) -> dict[str, dict]:
         """Run each check as one job, wait for all of them, and read their results."""
