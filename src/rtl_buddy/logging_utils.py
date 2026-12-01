@@ -2895,6 +2895,62 @@ def _human_message(event: str, fields: Mapping[str, Any]) -> str:
                 "group, and the pins they drive; see "
                 f"{fields.get('report')}"
             )
+        case "power.trace_clock_rate_mismatch":
+            above = fields.get("direction") == "above"
+            groups = []
+            for g in fields.get("groups") or []:
+                low = g.get("trace_density_min")
+                high = g.get("trace_density_max")
+                if low == high:
+                    trace = f"{low:.3g}/s"
+                elif above:
+                    trace = f"up to {high:.3g}/s"
+                else:
+                    trace = f"as little as {low:.3g}/s"
+                shown = g.get("examples") or []
+                examples = ", ".join(str(e.get("pin")) for e in shown)
+                count = g.get("mismatched_above" if above else "mismatched_below", 0)
+                if count > len(shown):
+                    examples += f", +{count - len(shown)} more"
+                groups.append(
+                    f"{', '.join(g.get('clocks') or []) or 'clock'} at "
+                    f"{g.get('used_density', 0):.3g}/s where the SAIF has {trace} "
+                    f"({examples})"
+                )
+            outcome = (
+                "the run fails"
+                if fields.get("action") == "fail"
+                else "the run passes with this warning"
+            )
+            return (
+                f'power run "{fields.get("power")}": on {fields.get("mismatched")} '
+                f"of the {fields.get('compared')} SAIF-annotated clock pins the SAIF "
+                f"switches {'faster' if above else 'slower'} than the SDC clock rate "
+                "report_power used, by more than "
+                f"{(fields.get('tolerance') or 0) * 100:g}%: "
+                + "; ".join(groups)
+                + f" — the watts {'understate' if above else 'overstate'} the "
+                f"workload, and {outcome} (activity.clock-rate-check: "
+                f"{fields.get('check')}). OpenSTA does not seed activity at an SDC "
+                "clock's source, so its clock network takes the SDC period even "
+                "where the trace annotates it. See "
+                f"{fields.get('report')}"
+            )
+        case "power.trace_clock_rate_unchecked":
+            examples = list(fields.get("examples") or [])
+            count = fields.get("count") or 0
+            listed = ", ".join(str(e) for e in examples)
+            if count > len(examples):
+                listed += f", +{count - len(examples)} more"
+            reason = (
+                fields.get("error")
+                or "rb found no single SAIF record for them under activity.scope"
+            )
+            return (
+                f'power run "{fields.get("power")}": {count} SAIF-annotated clock '
+                "pin(s) take the SDC clock rate and could not be compared with "
+                f"the SAIF ({reason}) — {listed}. Their clock rate is unchecked"
+            )
         case "power.phys_half_stale":
             return (
                 f'power run "{fields.get("power")}": the previous run\'s '

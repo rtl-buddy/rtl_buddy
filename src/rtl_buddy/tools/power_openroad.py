@@ -837,11 +837,35 @@ class OpenRoadPower(BasePower):
             )
         return lines
 
+    def _clock_check(self) -> power_activity.ClockCheck | None:
+        """What the clock-rate comparison reads, or None when it does not run.
+
+        Only a SAIF run: OpenSTA reads a VCD itself, and rb has no cheap way to the per-pin rates
+        it derived from it.
+        """
+        activity = self.power_cfg.get_activity()
+        if (
+            self.power_cfg.get_activity_source() != "saif"
+            or activity.clock_rate_check == "off"
+            or not self._census_enabled()
+        ):
+            return None
+        return power_activity.ClockCheck(
+            saif=self._mapped_saif_path() if self._instance_map else activity.saif,
+            scope=activity.scope,
+            tolerance=activity.clock_rate_tolerance,
+            # The trace OpenROAD read, unless it has been rewritten since (`dump.saif` is, by
+            # the next run of its test). The mapped copy is this run's own.
+            sha256=None if self._instance_map else self._trace_sha256,
+        )
+
     def _activity_audit(self) -> dict:
         """Read the audit files back into result fields, and warn when annotated pins went unused.
 
-        Never changes the verdict: the watts are what OpenSTA computed, and the warning says which
-        part of the trace they do not reflect.
+        Never changes the verdict itself: the watts are what OpenSTA computed, and the warning says
+        which part of the trace they do not reflect. The caller fails a run whose
+        `activity_clock_rate` has pins mismatched in a direction `activity.clock-rate-check`
+        fails on (`power_activity.clock_rate_failing`).
         """
         origin = self._trace_origin()
         if origin is None:
@@ -850,6 +874,7 @@ class OpenRoadPower(BasePower):
             self._activity_annotation_path(),
             self._activity_census_path() if self._census_enabled() else None,
             origin,
+            clock_check=self._clock_check(),
         )
         if "activity_annotation" in fields:
             log_event(
@@ -874,6 +899,46 @@ class OpenRoadPower(BasePower):
                 by_origin=unused["by_origin"],
                 examples=unused["examples"],
                 report=self._activity_census_path(),
+            )
+        clock_rate = fields.get("activity_clock_rate")
+        check = self.power_cfg.get_activity().clock_rate_check
+        failing = power_activity.clock_rate_failing(clock_rate, check)
+        # One event per direction, since each can have its own action.
+        for way in ("above", "below"):
+            if not clock_rate or not clock_rate[f"mismatched_{way}"]:
+                continue
+            fail = way in failing
+            log_event(
+                logger,
+                logging.ERROR if fail else logging.WARNING,
+                "power.trace_clock_rate_mismatch",
+                power=self.power_cfg.get_name(),
+                direction=way,
+                action="fail" if fail else "warn",
+                check=check,
+                mismatched=clock_rate[f"mismatched_{way}"],
+                compared=clock_rate["compared"],
+                tolerance=clock_rate["tolerance"],
+                groups=[
+                    {
+                        **g,
+                        "examples": [e for e in g["examples"] if e["direction"] == way],
+                    }
+                    for g in clock_rate["groups"]
+                    if g[f"mismatched_{way}"]
+                ],
+                report=self._activity_census_path(),
+            )
+        if clock_rate and clock_rate["unmatched"]:
+            log_event(
+                logger,
+                logging.WARNING,
+                "power.trace_clock_rate_unchecked",
+                power=self.power_cfg.get_name(),
+                count=clock_rate["unmatched"],
+                compared=clock_rate["compared"],
+                examples=clock_rate.get("unmatched_examples", []),
+                error=clock_rate.get("error"),
             )
         return fields
 
@@ -1224,14 +1289,15 @@ class OpenRoadPower(BasePower):
         except ValueError:
             return None
 
-    def _clear_stale_report(self) -> str | None:
+    def _clear_stale_report(self, *, keep_audit: bool = False) -> str | None:
         """Remove the previous run's `power.rpt`, per-instance reports, netlist snapshot and mapped SAIF.
 
         An OpenROAD that exits 0 without reaching the `catch` block must not leave the last run's
         watts to be published as this one's. Call before `_snapshot_netlist`, never after. This
         flow's half of the phys model is nulled out in `phys_dir` (which may differ from the
         directory cleared here); the model and manifest stay because a synthesis may have merged
-        its half into them.
+        its half into them. ``keep_audit`` keeps this run's activity-audit reports, which explain a
+        run the audit failed.
 
         :returns: ``None``, or the reason the withdrawal failed; every caller turns that into a
             failed run. See :func:`~rtl_buddy.phys.publish.withdrawal_failure_desc`.
@@ -1245,8 +1311,14 @@ class OpenRoadPower(BasePower):
                 self._staging_path(self._instances_report_path()),
                 self._staging_path(self._instances_cells_path()),
                 # The activity audit's reports and their staging names, which a run without a trace must not inherit either.
-                self._activity_annotation_path(),
-                self._activity_census_path(),
+                *(
+                    []
+                    if keep_audit
+                    else [
+                        self._activity_annotation_path(),
+                        self._activity_census_path(),
+                    ]
+                ),
                 self._staging_path(self._activity_annotation_path()),
                 self._staging_path(self._activity_census_path()),
                 self._netlist_snapshot_path(),
@@ -1375,14 +1447,16 @@ class OpenRoadPower(BasePower):
         marker_at = log_text.find(self._DETAIL_MARKER)
         return log_text if marker_at < 0 else log_text[:marker_at]
 
-    def _fail_after_openroad(self, desc: str) -> PowerFailResults:
+    def _fail_after_openroad(
+        self, desc: str, *, keep_audit: bool = False
+    ) -> PowerFailResults:
         """Fail a run that has already invoked OpenROAD, leaving no report published.
 
         `power.rpt` can be on disk even when OpenROAD exits non-zero or logs an `[ERROR ...]`, so
         every post-OpenROAD failure return goes through here to clear it. A withdrawal that could
-        not be made is added to the failure description.
+        not be made is added to the failure description. ``keep_audit``: see `_clear_stale_report`.
         """
-        stale_error = self._clear_stale_report()
+        stale_error = self._clear_stale_report(keep_audit=keep_audit)
         if stale_error is not None:
             desc = f"{desc}; {withdrawal_failure_desc(stale_error)}"
         return self._with_threads(
@@ -1585,8 +1659,17 @@ class OpenRoadPower(BasePower):
                 cells=unpowered["cells"],
             )
 
-        # Also before the pass, for the same reason; also verdict-neutral.
+        # Also before the pass, for the same reason; verdict-neutral but for the clock-rate check.
         activity_fields = self._activity_audit()
+        clock_rate = activity_fields.get("activity_clock_rate")
+        check = self.power_cfg.get_activity().clock_rate_check
+        if power_activity.clock_rate_failing(clock_rate, check):
+            # The watts are OpenSTA's, but not of the workload the SAIF describes; no model is published.
+            failed = self._fail_after_openroad(
+                power_activity.clock_rate_fail_desc(clock_rate, check), keep_audit=True
+            )
+            failed.results.update(activity_fields)
+            return failed
 
         activity_source = self.power_cfg.get_activity_source()
         log_event(
@@ -1626,6 +1709,7 @@ class OpenRoadPower(BasePower):
         )
         passed.results.update(self._blocks_fields())
         passed.results.update(activity_fields)
+        passed.results["desc"] += power_activity.clock_rate_qualifier(clock_rate)
         return self._with_threads(passed)
 
     def _parse_corner_reports(self, log_text: str) -> tuple[dict, str | None]:
