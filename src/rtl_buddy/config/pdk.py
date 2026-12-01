@@ -6,6 +6,16 @@ from typing import Any
 from serde import serde, field
 
 from ..errors import FatalRtlBuddyError
+from .pdk_signoff import (
+    SIGNOFF_SPEC,
+    SIM_MODELS_SPEC,
+    PdkSignoff,
+    PdkSignoffFile,
+    PdkSimModelsFile,
+    SimModels,
+    resolve_pdk_signoff,
+    resolve_sim_models,
+)
 from .pnr_repair import UNSET, RepairDesignFile, read_placement_repair_design
 from .unknown_keys import KeySpec
 
@@ -402,12 +412,21 @@ class PdkConfigFile:
     layer_rc_tcl: str = field(rename="layer-rc-tcl", default="")
     tapcell_tcl: str = field(rename="tapcell-tcl", default="")
     platform_tcl: str = field(rename="platform-tcl", default="")
+    # Decks and setup files `rb signoff` runs; see `pdk_signoff`.
+    signoff: PdkSignoffFile | None = None
+    # Cell models a gate-level test compiles a netlist with.
+    sim_models: PdkSimModelsFile | None = field(rename="sim-models", default=None)
 
 
 #: The keys of one `cfg-pdks` entry, for the unknown-key check.
 PDK_SPEC = KeySpec(
     PdkConfigFile,
-    {"pin-layers": KeySpec(PdkPinLayersFile), "placement": PLACEMENT_SPEC},
+    {
+        "pin-layers": KeySpec(PdkPinLayersFile),
+        "placement": PLACEMENT_SPEC,
+        "signoff": SIGNOFF_SPEC,
+        "sim-models": SIM_MODELS_SPEC,
+    },
 )
 
 
@@ -452,6 +471,8 @@ class PdkConfig:
             "tracks-tcl": _resolve(cfg.tracks_tcl),
             "tapcell-tcl": _resolve(cfg.tapcell_tcl),
         }
+        self._signoff = resolve_pdk_signoff(cfg.signoff, cfg.name, cfg_dir)
+        self._sim_models = resolve_sim_models(cfg.sim_models, cfg.name, cfg_dir)
 
     def get_name(self) -> str:
         return self._name
@@ -612,3 +633,11 @@ class PdkConfig:
     def get_tcl_hooks(self) -> dict[str, str]:
         """The configured Tcl hooks as `{yaml-key: resolved path}`, unset ones omitted, in flow order."""
         return {k: v for k, v in self._tcl_hooks.items() if v}
+
+    def get_signoff(self) -> PdkSignoff | None:
+        """The resolved `signoff:` block, or `None` when unset."""
+        return self._signoff
+
+    def get_sim_models(self) -> SimModels | None:
+        """The resolved `sim-models:` block, or `None` when unset."""
+        return self._sim_models

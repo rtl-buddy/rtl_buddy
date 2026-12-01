@@ -15,6 +15,7 @@ from .base import (
     ElabJobSpec,
     PnrStageJobSpec,
     RunnableJobSpec,
+    SignoffCheckJobSpec,
     TestJobSpec,
 )
 
@@ -200,7 +201,22 @@ def pnr_stage_job_argv(spec: PnrStageJobSpec) -> list[str]:
     ]
 
 
+def signoff_check_job_argv(spec: SignoffCheckJobSpec) -> list[str]:
+    """The ``rb _signoff-check-job`` invocation for one check of a sign-off run."""
+    return [
+        *_rb_argv(spec),
+        "_signoff-check-job",
+        spec.run_name,
+        "-c",
+        str(spec.signoff_config_path),
+        "--check",
+        spec.check,
+    ]
+
+
 def job_argv(spec: RunnableJobSpec) -> list[str]:
     if isinstance(spec, ElabJobSpec):
         return elab_job_argv(spec)
+    if isinstance(spec, SignoffCheckJobSpec):
+        return signoff_check_job_argv(spec)
     return test_job_argv(spec)
