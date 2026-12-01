@@ -1488,8 +1488,8 @@ def _human_message(event: str, fields: Mapping[str, Any]) -> str:
             return (
                 "build job: no usable verilate job record at "
                 f"{fields.get('path')}, so every config runs preproc and "
-                "compiles here, except those of a build whose simulations it "
-                "had already released"
+                "compiles here, except that nothing is compiled into a build "
+                "whose simulations it had already released"
             )
         case "build_job.settled_build_changed":
             return (
@@ -1500,6 +1500,15 @@ def _human_message(event: str, fields: Mapping[str, Any]) -> str:
                 "reservation, which is 1 CPU if the verilate job lowered it"
             )
         case "build_job.released_build_changed":
+            if fields.get("preproc_ran"):
+                return (
+                    f"build job: the verilate job left no usable build of "
+                    f"{fields.get('test')}, so it ran its preproc here, which put it "
+                    f"in {fields.get('stamp_dir')}; the verilate job already released "
+                    "simulations of that build, so the build job does not compile "
+                    "into it under them. This test's simulations run on that build "
+                    "if it validates for them, and otherwise fail naming this event"
+                )
             return (
                 f"build job: the build the verilate job recorded for "
                 f"{fields.get('test')} is gone or changed ({fields.get('reason')}; "

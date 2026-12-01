@@ -4058,6 +4058,9 @@ class RtlBuddy:
             for index, (entry, ok) in entries.items():
                 if inputs_shas.get(index) is not None:
                     entry["inputs_sha"] = inputs_shas[index]
+                if index in held:
+                    # What its gated jobs report if the build does not validate there.
+                    entry["released_build_changed"] = held[index]
                 _note_setup_failure(index, entry, ok)
             with recorded_lock:
                 for index, (entry, ok) in entries.items():
@@ -4345,9 +4348,12 @@ class RtlBuddy:
         # rebuild replaces the executable under it. Release marks are honoured from a
         # partial envelope too, because each reached disk before its release. Those
         # configs are recorded with the reason, which their gated jobs report.
+        # A config that goes the full way learns its key only from its own PRE here, so
+        # `_admit` holds it the same way when that key turns out to be a released one.
         settled = {}  # plan index -> the verilate job's record
-        held = {}  # settled plan index -> why its released key is not rebuilt here
+        held = {}  # plan index -> why its released key is not built here
         followers = {}  # plan index -> (leader plan index, recorded inputs sha)
+        released_keys = set()  # suite-relative group dirs with a released simulation
         verilate_envelope = None
         if phase == BUILD_PHASE_BUILD and verilate_result_path is not None:
             verilate_envelope = load_build_result_json(verilate_result_path)
@@ -4371,11 +4377,11 @@ class RtlBuddy:
             records = {
                 entry.get("test"): entry for entry in verilate_envelope["builds"]
             }
-            released_keys = {
-                entry.get("group")
+            released_keys.update(
+                entry["group"]
                 for entry in records.values()
-                if entry.get("released")
-            } - {None}
+                if entry.get("released") and entry.get("group") is not None
+            )
             leaders = {}  # verilate group -> leader plan index
             for index, cfg in enumerate(configs):
                 record = records.get(cfg.get_name())
@@ -4451,12 +4457,7 @@ class RtlBuddy:
             # one must not wait for the keys left to compile.
             settled_rows = []
             for index, record in settled.items():
-                copied_entries[index] = _as_reuse(
-                    record,
-                    **(
-                        {"released_build_changed": held[index]} if index in held else {}
-                    ),
-                )
+                copied_entries[index] = _as_reuse(record)
                 settled_rows.append(
                     (index, configs[index].get_name(), True, None, None, None)
                 )
@@ -4508,8 +4509,40 @@ class RtlBuddy:
             if row is not None:
                 unprepared += 1
                 return row, None, None
+            key = os.path.relpath(group_dir, suite_dir) if released_keys else None
+            if key in released_keys:
+                # Decided here, on the main thread, before any worker sees the config,
+                # so no worker compiles into a key with a released simulation.
+                return _hold_prepared(index, cfg.get_name(), member[2], group_dir, key)
             prepared_groups[index] = group_dir
             return None, group_dir, member
+
+        def _hold_prepared(index, name, runner, group_dir, key):
+            """Record a config whose PRE here put it in a key with a released simulation.
+
+            The config the verilate job recorded under such a key is held without PRE
+            (see ``held``); this one had no usable record, so its key was unknown until
+            now. It is held the same way: not compiled, recorded with the reason, and
+            its jobs keep their gate. Its own simulations cannot have been released,
+            since the verilate job releases only what it recorded built and stamped.
+            """
+            reason = (
+                "the verilate job left no usable build of it, and its preproc here "
+                "put it in this build"
+            )
+            log_event(
+                logger,
+                logging.WARNING,
+                "build_job.released_build_changed",
+                test=name,
+                stamp_dir=key,
+                reason=reason,
+                preproc_ran=True,
+            )
+            held[index] = reason
+            row = (index, name, True, None, runner, group_dir)
+            _record_group([row])
+            return row, None, None
 
         def _run_pass(indices, *, follow):
             """PRE every config in ``indices`` here and compile its group."""

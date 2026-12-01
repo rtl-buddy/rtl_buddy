@@ -4556,6 +4556,129 @@ def test_the_build_half_holds_a_failed_sibling_of_a_released_key(
     assert by_test["extra"]["released_build_changed"] == "the verilate job failed it"
 
 
+@pytest.mark.parametrize("parallel", ["1", "2"])
+@pytest.mark.parametrize("unrecorded", ["preproc-failed", "absent"])
+@pytest.mark.parametrize("key", ["released", "unreleased"])
+def test_the_build_half_holds_an_unrecorded_config_whose_preproc_finds_a_released_key(
+    minimal_project: Path,
+    stamped_runner: type[_StampedStubRunner],
+    monkeypatch: pytest.MonkeyPatch,
+    parallel: str,
+    unrecorded: str,
+    key: str,
+):
+    """#1052: the verilate job released ``basic`` on one key and left ``extra`` no
+    build (its PRE failed there, or the record is missing). ``extra`` learns its key
+    only from its PRE here. A key with a released simulation is then held as for a
+    recorded config: not compiled, its shared directory untouched, its jobs gated,
+    the reason recorded. Any other key compiles and releases as before."""
+    from rtl_buddy.logging_utils import _human_message
+    from rtl_buddy.runner.result_io import write_build_result_json
+    from rtl_buddy.tools.vlog_sim import SHARED_BUILD_STAMP_NAME
+
+    stamp_dir, sha = _stamp(minimal_project, "key")
+    stamp = minimal_project / stamp_dir / SHARED_BUILD_STAMP_NAME
+    before = {
+        path.name: (path.read_bytes(), path.stat().st_mtime_ns)
+        for path in (minimal_project / stamp_dir).iterdir()
+    }
+    builds = [
+        {
+            "test": "basic",
+            "builder": "stub-builder",
+            "group": stamp_dir,
+            "stamp_dir": stamp_dir,
+            "fingerprint_sha": sha,
+            "released": True,
+        }
+    ]
+    if unrecorded == "preproc-failed":
+        builds.append(
+            {
+                "test": "extra",
+                "builder": "stub-builder",
+                "group": None,
+                "setup_failure": {"kind": "preproc", "desc": "preproc failed"},
+            }
+        )
+    write_build_result_json(
+        minimal_project / "verilate-result-1.json",
+        built=["basic"],
+        failed=["extra"] if unrecorded == "preproc-failed" else [],
+        builds=builds,
+    )
+    target = stamp_dir if key == "released" else "obj_dir_other"
+    stamped_runner.group_of = lambda _name: str(minimal_project.resolve() / target)
+    compiled: list[str] = []
+    stamps: dict[str, dict] = {}
+
+    def _compile(name):
+        compiled.append(name)
+        stamps[name] = {
+            "build_dir": str(minimal_project / target),
+            "fingerprint_sha": "other-sha",
+            "simv": None,
+        }
+        return EarlyStopResults(name=f"{name}/results", desc="built")
+
+    stamped_runner.compile_hook = _compile
+    # Honest about a config that never compiled: no stamp of its own.
+    stamped_runner.build_stamp_of = stamps.get
+    pre: list[str] = []
+    stamped_runner.prepare_hook = lambda name: pre.append(name)
+    calls = _fake_release(monkeypatch)
+    gates = _gates(
+        minimal_project / "gates-1.json",
+        [(0, "basic", "1000_1"), (1, "extra", "1000_2")],
+    )
+
+    runner, rb = _runner()
+    result = runner.invoke(
+        rb.app, _build_half("--parallel", parallel, "--gates", str(gates))
+    )
+    assert result.exit_code == 0, result.output
+
+    assert pre == ["extra"]
+    assert _build_payload(result.output)["built"] == ["basic", "extra"]
+    envelope = load_build_result_json(minimal_project / "build-result-1.json")
+    extra = next(e for e in envelope["builds"] if e["test"] == "extra")
+    assert extra["group"] == target
+    records = _records(job_log_path(minimal_project / "build-result-1.json"))
+    held = [r for r in records if r.get("event") == "build_job.released_build_changed"]
+    if key == "unreleased":
+        assert compiled == ["extra"]
+        assert [call["job_ids"] for call in calls] == [["1000_2"]]
+        assert "released_build_changed" not in extra
+        assert held == []
+        return
+    assert compiled == []
+    assert calls == []
+    after = {
+        path.name: (path.read_bytes(), path.stat().st_mtime_ns)
+        for path in (minimal_project / stamp_dir).iterdir()
+    }
+    assert stamp.name in after and after == before
+    reason = (
+        "the verilate job left no usable build of it, and its preproc here put it "
+        "in this build"
+    )
+    # The field its gated jobs name when the build does not validate for them.
+    assert extra["released_build_changed"] == reason
+    assert "fingerprint_sha" not in extra
+    (event,) = held
+    assert (event["test"], event["level"]) == ("extra", "WARNING")
+    assert (event["stamp_dir"], event["reason"], event["preproc_ran"]) == (
+        stamp_dir,
+        reason,
+        True,
+    )
+    events = [r.get("event") for r in records]
+    assert "build_job.settled_build_changed" not in events
+    human = _human_message("build_job.released_build_changed", event)
+    assert "extra" in human and stamp_dir in human
+    assert "ran its preproc here" in human and "does not compile" in human
+
+
 def test_a_partial_verilate_record_still_holds_its_released_keys(
     minimal_project: Path, stamped_runner: type[_StampedStubRunner]
 ):
