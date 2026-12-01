@@ -348,7 +348,10 @@ class VlogFilelist:
         return rel == os.pardir or rel.startswith(os.pardir + os.sep)
 
     def _netlist_entries(self):
-        """A gate-level model's defines, PDK cell models and netlist, as filelist entries."""
+        """A gate-level model's defines, PDK cell models and netlist, as filelist entries.
+
+        Simulation and elaboration filelists both start the model's sources with them.
+        """
         block = getattr(self.model_cfg, "netlist", None)
         if block is None:
             return []
@@ -451,6 +454,7 @@ class VlogFilelist:
                 for path in profile.include_dirs
             )
             entries.extend(self._extract(profile.prepend_sources, True, anchor))
+        entries.extend(self._netlist_entries())
         entries.extend(self._extract(model.get_filelist(), True, anchor))
         if profile is not None:
             entries.extend(self._extract(profile.append_sources, True, anchor))

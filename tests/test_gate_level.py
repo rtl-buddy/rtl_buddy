@@ -118,3 +118,32 @@ def test_netlist_block_errors_name_the_problem(project, block, message):
         ModelConfigLoader(str(project / "models.yaml"))
 
     assert message in f"{error.value} {error.value.__cause__}"
+
+
+def test_an_elaboration_reads_the_netlist_and_pdk_models_before_the_filelist(
+    project,
+):
+    from rtl_buddy.config.elab import ElabConfig
+    from rtl_buddy.tools.vlog_filelist import VlogFilelist
+
+    _with_model(project, "pnr: demo_pnr\nconfig: pnr.yaml")
+    model = ModelConfigLoader(str(project / "models.yaml")).get_model("demo_gl")
+    out = project / "elab.f"
+
+    count = VlogFilelist("elab/filelist", model, str(out)).write_elab_output(
+        ElabConfig(model), str(out)
+    )
+
+    entries = [
+        line.strip()
+        for line in out.read_text().splitlines()
+        if line.strip() and not line.startswith("//")
+    ]
+    assert entries == [
+        "+define+FUNCTIONAL",
+        str(project / "pdk/cells.v"),
+        str(project / "pdk/primitives.v"),
+        str(project / "artefacts/demo_pnr/demo_top.routed.v"),
+        str(project / "tb_glue.sv"),
+    ]
+    assert count == 4
