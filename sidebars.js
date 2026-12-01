@@ -5,6 +5,7 @@ const sidebars = {
     'install',
     'quickstart',
     'tour',
+    'wafer-space',
     {
       type: 'category',
       label: 'Concepts',
