@@ -349,6 +349,22 @@ def test_a_check_the_pdk_does_not_configure_is_refused(project):
     assert "klayout-drc, klayout-density, magic-drc, lvs, accept" in row["desc"]
 
 
+def test_resources_for_a_check_the_run_does_not_have_are_refused(project):
+    root, _ = project
+    (root / "signoff.yaml").write_text(
+        _RUN.replace("klayout-drc: {cpus: 8", "klayout-dcr: {cpus: 8")
+    )
+
+    result = _signoff("chip")
+
+    row = _payload(result)["payload"]["results"][0]
+    assert row["fail_stage"] == "setup"
+    assert (
+        "resources.checks.klayout-dcr sizes a check the run does not have"
+        in (row["desc"])
+    )
+
+
 def test_check_option_must_name_a_planned_check(project):
     result = _signoff("chip", "--check", "nope")
 

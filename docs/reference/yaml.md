@@ -1137,7 +1137,7 @@ runs:
 | `external.<name>.cwd` | Optional | Working directory, relative to `signoff.yaml` after placeholders are filled. Default the check's artefact directory |
 | `external.<name>.env` | Optional | Environment variables added to the PDK's `signoff-tools.env` |
 | `resources` | Optional | `cpus`, `mem` and `time` for every check's job under `--dispatch slurm`, over `cfg-dispatch.resources` |
-| `resources.checks.<check>` | Optional | `cpus`, `mem` and `time` for one check's job, over `resources` |
+| `resources.checks.<check>` | Optional | `cpus`, `mem` and `time` for one check's job, over `resources`. `<check>` must be a check the PDK or the run configures |
 | `reglvl` | Optional | Regression level for `--reg-level` |
 | `xfail` / `xfail_strict` / `xfail_match` | Optional | Expected-failure handling, as in `pnr.yaml`. Never excuses a check that could not run |
 

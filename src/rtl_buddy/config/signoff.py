@@ -323,6 +323,14 @@ class SignoffConfig:
                     f"configure (signoff-tools.klayout has: "
                     f"{', '.join(tools.klayout) or 'none'})",
                 )
+        for name in self.resources_checks:
+            if name not in available:
+                _fail(
+                    where,
+                    f"resources.checks.{name} sizes a check the run does not have; "
+                    f"PDK '{pdk_name}' and the run configure: "
+                    f"{', '.join(available) or 'none'}",
+                )
         names = list(self.checks) if self.checks is not None else available
         if not names:
             _fail(

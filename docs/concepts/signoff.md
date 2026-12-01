@@ -139,7 +139,7 @@ Full-chip DRC can take hours and many CPUs. `--dispatch slurm` submits one job p
 rb signoff chip --dispatch slurm
 ```
 
-Each job's reservation comes from built-in defaults, then `cfg-dispatch.resources`, then the run's `resources:`, then `resources.checks.<check>`, field by field. A run without `resources:` warns that its checks get the dispatch defaults.
+Each job's reservation comes from built-in defaults, then `cfg-dispatch.resources`, then the run's `resources:`, then `resources.checks.<check>`, field by field. A `resources.checks` key that names no check the PDK or the run configures is a configuration error. A run without `resources:` warns that its checks get the dispatch defaults.
 
 ```yaml
     resources:
