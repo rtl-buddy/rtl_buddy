@@ -1,8 +1,8 @@
 # OpenROAD P&R flow — templated by rb pnr.
 #
 # Placeholders are substituted by Python before openroad runs. Stage order:
-#   read -> floorplan -> pad ring -> tie cells -> macros -> PDN ->
-#   pins or pad terminals -> port buffers ->
+#   read -> floorplan -> pad ring -> tie cells -> macros -> pad terminals ->
+#   PDN -> pins -> port buffers ->
 #   global place -> tie fanout -> resize -> legalize -> CTS -> detail place -> route ->
 #   fill -> reports.
 

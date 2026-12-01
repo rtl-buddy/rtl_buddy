@@ -157,14 +157,14 @@ cfg-pnr-platforms:
 | Block | Fields and behavior |
 |---|---|
 | `cfg-synth-tools` | `name`, `tool`, and `opts`. Yosys options are `synth-args`, `abc-args`, `abc-script`, `frontend`, `plugin-path`, `single-unit`, `best-effort-hierarchy`, `static-functions`, `conflicting-drivers`, `unresolved-interfaces`, `clock-gating-min-flops`, `clock-gating-max-flops`, and `abc-persistent`. OpenROAD also accepts `strategy` |
-| `cfg-pdks` | `name`, `site`, `corners`; optional `tech-lef`, `macro-lef`, `cell-gds`, `klayout-tech`, `klayout-props`, `tie-hi`, `tie-lo`, `fill-cells`, `pin-layers.horizontal` / `pin-layers.vertical` (both required by `rb pnr`: `place_pins` has no default layers), `placement.*`, `dont-use-cells`, `match-cell-footprint`, `pdn-config`, `rcx-rules`, `tracks-tcl`, `layer-rc-tcl`, `tapcell-tcl`, and `platform-tcl`. `corners` maps a corner name to its standard-cell Liberty: one path, or a list for cells split across files. `macro-lef` and `cell-gds` each take one path or a list, read in order. Each path resolves on its own from `root_config.yaml` |
+| `cfg-pdks` | `name`, `site`, `corners`; optional `tech-lef`, `macro-lef`, `cell-gds`, `klayout-tech`, `klayout-props`, `tie-hi`, `tie-lo`, `fill-cells`, `pin-layers.horizontal` / `pin-layers.vertical` (both required by `rb pnr` unless the run has a pad ring: `place_pins` has no default layers), `placement.*`, `dont-use-cells`, `match-cell-footprint`, `pdn-config`, `rcx-rules`, `tracks-tcl`, `layer-rc-tcl`, `tapcell-tcl`, `platform-tcl`, `klayout-layer-map`, `pad-ring.*`, `seal-ring.*` and `metal-fill.*`. `corners` maps a corner name to its standard-cell Liberty: one path, or a list for cells split across files. `macro-lef` and `cell-gds` each take one path or a list, read in order. Each path resolves on its own from `root_config.yaml` |
 | `cfg-synth-platforms` | `name`, `pdk`; optional `corner` (the first declared corner by default), `dont-use-cells`, `abc-driving-cell` (the Liberty cell ABC assumes drives every primary input), `abc-output-load` (femtofarads on every primary output) and `clock-gating-cell` (`'<cell> <enable>:<clock>:<gated clock>'`, the ICG `clockgate` uses instead of choosing one from the Liberty). The two `abc-*` keys are written to `abc.constr` and passed as `abc -constr` on mapped runs; see [Synthesis](../concepts/synthesis.md#give-abc-a-driving-cell-and-output-load) and [clock gating](../concepts/synthesis.md#gate-enable-flops-with-clock-gating-cells) |
 | `cfg-pnr-platforms` | `name`, `pdk`; optional `corner` or `corners` (a list, first is primary, excludes `corner`), `routing-layers.signal` / `.clock`, `placement.*`, `dont-use-cells`, and the P&R keys below. See [Place-and-Route](../concepts/pnr.md#configure-the-physical-platform) |
 | `cfg-synth-efforts` | Named `yosys.synth-args`, `yosys.abc-args`, `yosys.abc-script`, `yosys.clock-gating-min-flops`, `yosys.clock-gating-max-flops`, `openroad.run`, `openroad.pre-sta-tcl`, and `openroad.repair` settings. `openroad.repair` (default `false`) runs `repair_design` (`-pre_placement` when no instance is placed) and `repair_timing -setup` before the synthesis STA reports. The built-in default is `standard`. Precedence is per-run override, then effort, then tool config |
 | `cfg-pnr-tools` | `name`, `tool` |
 | `cfg-power-tools` | `name`, `tool` |
 
-An unknown key in a `cfg-pdks` or `cfg-pnr-platforms` entry, including its `pin-layers`, `routing-layers` and `placement` blocks, is a config error that names the key, the entry and the valid keys. It stops every command that loads `root_config.yaml`. A `corners` mapping takes any corner name.
+An unknown key in a `cfg-pdks` or `cfg-pnr-platforms` entry, including its `pin-layers`, `routing-layers`, `placement`, `pad-ring`, `seal-ring` and `metal-fill` blocks, is a config error that names the key, the entry and the valid keys. It stops every command that loads `root_config.yaml`. A `corners` mapping takes any corner name.
 
 `placement.*` stands for every `placement.` key in the table below.
 
@@ -196,6 +196,15 @@ P&R keys, all optional. A key set at more than one level takes its value from th
 | `platform-tcl` | PDK | Sourced before the Liberty reads of `rb pnr` and `rb power` |
 | `tracks-tcl` | PDK | `make_tracks` script, replacing the bare `make_tracks` |
 | `tapcell-tcl` | PDK, platform, run | Tap and endcap insertion, after macro placement. Unset runs `cut_rows`, which cuts the rows 2 µm around each placed macro, as ORFS does |
+| `klayout-layer-map` | PDK | LEF/DEF layer map file for stream-out, passed to KLayout's DEF reader. Unset uses the map the `klayout-tech` file names; without one, KLayout numbers the layers itself. See [Stream out GDS and PNG](../concepts/pnr.md#stream-out-gds-and-png) |
+| `pad-ring.io-site`, `pad-ring.corner-site`, `pad-ring.corner` | PDK | Required in a `pad-ring` block: the pads' site, the corner site and the corner cell. Names without whitespace, braces, quotes, `$` or `;`. See [Place a pad ring](../concepts/pnr.md#place-a-pad-ring) |
+| `pad-ring.fake-sites` | PDK | Map of site name to `[width, height]` in µm, created with `make_fake_io_site` after the technology LEF, for sites the pad LEFs name and it lacks |
+| `pad-ring.fill-cells` | PDK | Pad fill cells, in the order `place_io_fill` tries them. Default none |
+| `pad-ring.bond-terminals` | PDK | `'<master>/<pin>'` entries, one per pad master: the pin that becomes the terminal of its net's top-level port. Default none |
+| `pad-ring.edge-spacing` | PDK | µm from the die edge to the pads' outer edge, at least 0. Default `0` |
+| `pad-ring.spacing-step` | PDK | Positive µm the gaps between pads are rounded down to. Default the IO site width |
+| `seal-ring.script`, `metal-fill.script` | PDK | KLayout script that a run with `seal-ring: true` or `metal-fill: true` runs on the streamed GDS as `klayout -b -r <script>`, with `-rd` variables `input`, `output`, `die_width` and `die_height`. Required in its block |
+| `seal-ring.defines`, `metal-fill.defines` | PDK | Map of script variable to a string, number or boolean (`true` / `false`), passed as more `-rd` variables. It cannot set the four rb sets |
 | `routing-layers.signal`, `routing-layers.clock` | platform, run | Layer ranges for `set_routing_layers -signal` / `-clock`. Each is passed only when set; with neither, the router keeps the technology's routing layers, as without `set_routing_layers` |
 | `cts-buffer` | platform, run | One cell or a list, passed as `-buf_list`; CTS picks the root buffer from it unless `cts-root-buffer` is set. Unset passes no `-buf_list`, and CTS picks its buffers from the libraries |
 | `cts-root-buffer` | platform, run | One cell, passed as `-root_buf`; `cts-buffer` is then the branch list alone. Not checked against `cts-dont-use-cells` or `dont-use-cells` before the run; a `dont-use-cells` match that CTS places fails the routed-design check. Unset passes no `-root_buf`, and CTS picks the root from the buffer list |
@@ -897,6 +906,7 @@ runs:
 | `gds-paths` | — | Macro layouts for stream-out |
 | `gds-mode` | `preview` | `strict` fails the run when a requested export is incomplete. `--gds-mode` overrides. See [Stream out GDS and PNG](../concepts/pnr.md#stream-out-gds-and-png) |
 | `gds-allow-empty` | — | Cell names or case-sensitive globs that have no layout on purpose |
+| `seal-ring`, `metal-fill` | `false` | `true` runs the PDK's `seal-ring` or `metal-fill` script on the streamed GDS, seal ring first. A PDK without the entry fails setup. See [Stream out GDS and PNG](../concepts/pnr.md#stream-out-gds-and-png) |
 | `pin-constraints` | — | Tcl sourced just before pin placement |
 | `hooks` | — | Map of hook point to a Tcl path or list. Points, in flow order: `session`, `after-floorplan`, `macro-placement`, `after-pdn`, `after-pins`, `after-global-placement`, `after-repair-design`, `before-cts`, `before-repair-clock-nets`, `after-cts`, `after-timing-repair`, `after-cts-repair`, `after-global-route`, `after-global-route-repair`, `before-detailed-route`, `after-extraction`, `before-reports`, `after-reports`, and `stage-end` at the end of every stage. See [Run Tcl hooks](../concepts/pnr.md#run-tcl-hooks) |
 | `inputs` | — | Files the SDC or hooks `source`, relative to `pnr.yaml`. Fingerprinted for `--resume` and hardened-block staleness. See [Run Tcl hooks](../concepts/pnr.md#run-tcl-hooks) |
@@ -933,6 +943,7 @@ runs:
 | `floorplan.pins`, `floorplan.pins-file` | — | Pin constraints, inline or from a YAML or JSON file; see below |
 | `floorplan.pin-snap` | `true` | `false` keeps exact pin centres instead of moving them to the die edge and a track |
 | `floorplan.pins-complete` | `false` | `true` fails the run when a signal port has no entry, more than one exact pin, or no exact pin and several side or group rules |
+| `floorplan.pad-ring` | — | `south`, `east`, `north`, `west`: each a list of pad instance names along that die edge, in order of increasing x (south, north) or y (east, west), named as the netlist names them without backslashes. Every pad of the netlist must be listed exactly once. Needs `die-area`, `core-area` and the PDK's `pad-ring`; excludes `floorplan.pins`, `pins-file`, `pins-complete`, `pin-constraints`, `buffer-ports` and `harden`. See [Place a pad ring](../concepts/pnr.md#place-a-pad-ring) |
 | `reglvl` | 0 | Regression level: an integer, or a map of tool name to level with an optional `default` |
 | `xfail`, `xfail_strict`, `xfail_match` | — | [Expected failures](../concepts/expected-failures.md) |
 | `tool_overrides` | — | Accepted, unused |
@@ -947,7 +958,7 @@ Blockages need OpenROAD 26Q1.
 
 Each `floorplan.macros` entry has `instance` (the netlist's instance name, such as `g_bank[0].u_ram`, or a glob where `*` crosses `/`; brackets are literal and `*` and `?` the only wildcards, see [Place macros](../concepts/pnr.md#place-macros)) and at least one of:
 
-- `location: [x, y]`: lower-left corner after orientation, die µm. Must match one macro.
+- `location: [x, y]`: lower-left corner after orientation, die µm. Must match one macro. Inside the core it is snapped to the grid unless `macro-snap: false`; a macro reaching outside the core must be inside the die and is not snapped.
 - `orientation`: `R0`, `R90`, `R180`, `R270`, `MX`, `MY`, `MXR90` or `MYR90`. It needs a `location`, unless a `macro-placement` hook places the macros.
 - `halo: [x, y]`: standard-cell keep-out in µm, replacing `placement.macro-cell-halo`.
 

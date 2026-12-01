@@ -4,9 +4,10 @@
 # `rb::pad_ring::place` runs after the floorplan, before the tie cells and
 # macro placement: it checks the lists against the netlist's pads, places the
 # pads with OpenROAD's pad placer, then the corners and the pad fill, and
-# removes the IO rows. `rb::pad_ring::terminals` runs where `place_pins` would,
-# after the power grid's global connections: it connects the ring by abutment
-# and makes each pad's bond pin the terminal of its net.
+# removes the IO rows. `rb::pad_ring::terminals` runs after the power grid's
+# global connections and before `pdngen`, or where `place_pins` would without a
+# grid: it connects the ring by abutment and makes each pad's bond pin the
+# terminal of its net.
 #
 # `offsets` and `check_lists` are plain list handling and arithmetic, so
 # tests/test_pnr_pad_ring.py runs them under a bare Tcl interpreter.
@@ -33,7 +34,7 @@ proc rb::pad_ring::offsets {where length widths step site} {
         set total [expr {$total + $width}]
     }
     if {$total > $length + 1e-9} {
-        error [format "%s: the pads are %s um wide in all, more than the %s um the side holds (floorplan.pad-ring)" \
+        error [format "%s: the pads are %g um wide in all, more than the %g um the side holds (floorplan.pad-ring)" \
             $where [round_nm $total] [round_nm $length]]
     }
     set free [expr {$length - $total}]
@@ -41,7 +42,7 @@ proc rb::pad_ring::offsets {where length widths step site} {
     set margin [round_nm [expr {($free - $gap * ($count - 1)) / 2.0}]]
     set sites [expr {$margin / $site}]
     if {abs($sites - round($sites)) > 1e-6} {
-        error [format "%s: the %s um left at each end of the side is not a whole number of %s um IO sites; change the die size or the pads (floorplan.pad-ring)" \
+        error [format "%s: the %g um left at each end of the side is not a whole number of %g um IO sites; change the die size or the pads (floorplan.pad-ring)" \
             $where $margin $site]
     }
     set positions {}
@@ -192,7 +193,8 @@ proc rb::pad_ring::place {sides config} {
 # Connect the ring by abutment and place each listed pad's bond terminal:
 # for a pad whose master is in `terminals` (master -> pin), that pin's shape
 # becomes a pin of the top-level port on its net. A net without a port, such
-# as a supply net the global connections made, gets one of its own name.
+# as a supply net the global connections made, gets a supply port of its own
+# name.
 proc rb::pad_ring::terminals {sides terminals} {
     set block [ord::get_db_block]
     connect_by_abutment
@@ -215,6 +217,16 @@ proc rb::pad_ring::terminals {sides terminals} {
             }
             pad::place_terminals [list $iterm] 0
             incr placed
+        }
+    }
+    # The pad placer makes a supply net's terminal an input port; setting the
+    # IO type makes it a supply port in the timing network too, so the
+    # netlists treat it as one.
+    foreach bterm [$block getBTerms] {
+        set type [[$bterm getNet] getSigType]
+        if {$type in {POWER GROUND} && ([$bterm getSigType] ne $type || [$bterm getIoType] ne "INOUT")} {
+            $bterm setSigType $type
+            $bterm setIoType INOUT
         }
     }
     puts ">>>   $placed bond terminal(s) placed"

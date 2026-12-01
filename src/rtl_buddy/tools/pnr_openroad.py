@@ -2027,7 +2027,7 @@ def _pad_ring_block(fp: PnrFloorplan, pdk) -> str:
 def _pad_ring_terminals_block(fp: PnrFloorplan, pdk) -> str:
     """Return the Tcl that makes each pad's bond pin its net's port terminal, in place of `place_pins`.
 
-    The power grid's global connections are applied first, so a pad's supply pins are on their nets before the ring is connected by abutment and the supply pads get terminals.
+    It runs after the power grid's rules are read and before `pdngen`, or where `place_pins` would without a grid. The global connections are applied first, so a pad's supply pins are on their nets before the ring is connected by abutment and the supply pads get terminals.
     """
     terminals = " ".join(
         f"{master} {pin}" for master, pin in pdk.get_pad_ring().bond_terminals
@@ -4009,9 +4009,16 @@ class OpenRoadPnr:
             grid = f"set PDN_CONFIG {{{pdn_config}}}\n" + _pdn_grid_tcl(pdn)
         else:
             grid = f"source {pdn_config}\n"
+        # Bond terminals go in before `pdngen`, which otherwise makes supply ports of its own that the terminals then duplicate in the netlists.
+        terminals_before_grid = fp.pad_ring is not None and bool(pdn_config)
         pdn_block = (
             f'\nputs ">>> Power distribution network"\n{grid}'
-            f"{self._block_power_tcl('tie_supplies')}pdngen\n"
+            + (
+                _pad_ring_terminals_block(fp, pdk) + "\n"
+                if terminals_before_grid
+                else ""
+            )
+            + f"{self._block_power_tcl('tie_supplies')}pdngen\n"
             f"{self._block_power_tcl('join_straps')}"
             if pdn_config
             else ""
@@ -4116,9 +4123,11 @@ class OpenRoadPnr:
             "pin_constraints_tcl": pin_constraints_tcl,
             "floorplan_pins_block": _floorplan_pins_block(fp),
             "place_pins_block": (
-                _pad_ring_terminals_block(fp, pdk)
-                if fp.pad_ring is not None
-                else _place_pins_block(fp)
+                _place_pins_block(fp)
+                if fp.pad_ring is None
+                else ""
+                if terminals_before_grid
+                else _pad_ring_terminals_block(fp, pdk)
             ),
             "pad_ring_block": _pad_ring_block(fp, pdk),
             "pad_ring_sites": _pad_ring_sites_block(pdk),
@@ -5668,7 +5677,9 @@ class OpenRoadPnr:
             return "KLayout not found on PATH"
         if not os.path.isfile(script.script):
             return f"script {script.script} not on disk"
-        out = f"{gds_path}.{key}.tmp"
+        # KLayout picks the output format from the extension.
+        stem, ext = os.path.splitext(gds_path)
+        out = f"{stem}.{key}.tmp{ext}"
         width, height = die
         cmd = [klayout, "-b", "-r", script.script]
         for name, value in (

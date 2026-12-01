@@ -910,6 +910,7 @@ proc ord::microns_to_dbu {um} { return [expr {round($um * 1000)}] }
 # A 400 x 600 DBU macro `m`; turned by 90 degrees its box is 600 x 400.
 array set ::m {orient R0 x 0 y 0 status PLACED}
 proc fake_core {cmd} { return [dict get {xMin 0 yMin 0 xMax 10000 yMax 10000} $cmd] }
+proc fake_die {cmd} { return [dict get {xMin -5000 yMin -5000 xMax 15000 yMax 15000} $cmd] }
 proc fake_master {cmd} { return [dict get {isBlock 1 getName M} $cmd] }
 proc fake_bbox {cmd} {
     set rotated [expr {$::m(orient) in {R90 R270 MXR90 MYR90}}]
@@ -934,6 +935,7 @@ proc fake_block {cmd args} {
         findInst { return [expr {[lindex $args 0] eq "m" ? "m" : "NULL"}] }
         getInsts { return {m} }
         getCoreArea { return fake_core }
+        getDieArea { return fake_die }
     }
 }
 """
@@ -956,6 +958,35 @@ set entries [list [list {{floorplan.macros[0]}} m {{1.2345 2.0005}} {{}} {{}}] \
                   [list {{floorplan.macros-file[0]}} m* {{}} R90 {{}}]]
 rb::macros::apply fake_block {{m}} $entries {{100 1000}} 1000 {snap}
 set result [lindex $::printed end]
+"""
+    )
+    assert _tcl_eval(script) == expected
+
+
+@pytest.mark.parametrize(
+    ("location", "expected"),
+    [
+        ("-1.2345 -2.0005", "RB-FLOORPLAN-MACRO: -1235 -2001 R0 m"),
+        (
+            "-6 0",
+            "floorplan.macros[0]: macro m at (-6, 0) um, 0.400 x 0.600 um, does not "
+            "fit inside the die (-5.000, -5.000)-(15.000, 15.000) um "
+            "(floorplan.macros)",
+        ),
+    ],
+)
+def test_a_macro_outside_the_core_is_not_snapped_and_must_be_in_the_die(
+    location, expected
+):
+    script = (
+        _helper("macros.tcl")
+        + _FAKE_MACROS
+        + f"""
+set entries [list [list {{floorplan.macros[0]}} m {{{location}}} {{}} {{}}]]
+if {{[catch {{rb::macros::apply fake_block {{m}} $entries {{100 1000}} 1000}} result]}} {{
+}} else {{
+    set result [lindex $::printed end]
+}}
 """
     )
     assert _tcl_eval(script) == expected
