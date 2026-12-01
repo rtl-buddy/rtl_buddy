@@ -1213,7 +1213,10 @@ def test_apply_test_xfail_does_not_excuse_a_compile_failure():
         apply_xfail(res, strict=strict)
         assert res.results["result"] == "FAIL"
         assert res.is_pass() is False
-        assert res.results["desc"].startswith("xfail not applied (compile failure): ")
+        assert res.results["desc"].startswith(
+            "xfail not applied (compile failure; set xfail_stage: compile to "
+            "expect one): "
+        )
 
 
 def test_apply_test_xfail_nonstrict_xpass_still_passes():

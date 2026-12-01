@@ -22,7 +22,7 @@ import pprint
 import os
 
 from ..errors import FatalRtlBuddyError
-from ..runner.xfail import compile_xfail_match
+from ..runner.xfail import compile_xfail_match, compile_xfail_stage
 from ..logging_utils import log_event
 from ..seeding import (
     SeedResolution,
@@ -162,6 +162,8 @@ class TestConfig:
     xfail_strict: bool = False
     # Regex a FAIL's first error line or desc must match to count as expected; a FAIL for another reason stays FAIL.
     xfail_match: str | None = None
+    # The stage whose failure is expected instead of a sim verdict (only "compile"); its first error line must match `xfail_match`.
+    xfail_stage: str | None = None
     default_timeout: int = 60
     sim_rand_seed: int | None = None
     sim_rand_seed_plusarg: str | None = None
@@ -212,6 +214,10 @@ class TestConfig:
     def get_xfail_match(self) -> str | None:
         """The `xfail_match` regex a FAIL must match to count as expected, or None."""
         return self.xfail_match
+
+    def get_xfail_stage(self) -> str | None:
+        """The `xfail_stage` whose failure is the expected one, e.g. "compile", or None for a sim verdict."""
+        return self.xfail_stage
 
     def get_model(self):
         return self.model
@@ -405,6 +411,7 @@ class TestConfig:
             "xfail": self.xfail,
             "xfail_strict": self.xfail_strict,
             "xfail_match": self.xfail_match,
+            "xfail_stage": self.xfail_stage,
             "default_timeout": self.default_timeout,
             "sim_rand_seed": self.sim_rand_seed,
             "sim_rand_seed_plusarg": self.sim_rand_seed_plusarg,
@@ -441,6 +448,7 @@ class TestConfig:
             xfail=d["xfail"],
             xfail_strict=d["xfail_strict"],
             xfail_match=d.get("xfail_match"),
+            xfail_stage=d.get("xfail_stage"),
             default_timeout=d["default_timeout"],
             sim_rand_seed=d.get("sim_rand_seed"),
             sim_rand_seed_plusarg=d.get("sim_rand_seed_plusarg"),
@@ -498,6 +506,9 @@ class TestConfigFile:
     xfail_strict: bool = False
     # Regex the failure must match to count as expected; needs `xfail`/`xfail_strict`. See docs/concepts/expected-failures.md.
     xfail_match: str | None = None
+    # Expect the failure at this stage ("compile") instead of a sim verdict; needs a marker and `xfail_match`.
+    # Any, not str: validated in initialise() so a wrong value names the key.
+    xfail_stage: Any = None
     resources: DispatchResourcesFile | None = None
     sim_rand_seed: int | None = field(rename="sim-rand-seed", default=None)
     sim_rand_seed_plusarg: str | None = field(
@@ -523,6 +534,12 @@ class TestConfigFile:
         compile_xfail_match(
             self.xfail_match,
             xfail=self.xfail or self.xfail_strict,
+            where=f"test {self.name!r}",
+        )
+        compile_xfail_stage(
+            self.xfail_stage,
+            xfail=self.xfail or self.xfail_strict,
+            match=self.xfail_match,
             where=f"test {self.name!r}",
         )
         if self.sim_rand_seed is not None:
@@ -570,6 +587,7 @@ class TestConfigFile:
             xfail=self.xfail,
             xfail_strict=self.xfail_strict,
             xfail_match=self.xfail_match,
+            xfail_stage=self.xfail_stage,
             resources=self.resources,
             sim_rand_seed=self.sim_rand_seed,
             sim_rand_seed_plusarg=self.sim_rand_seed_plusarg,

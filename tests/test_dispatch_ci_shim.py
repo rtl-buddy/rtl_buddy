@@ -705,6 +705,56 @@ def _reserve_a_wide_build_job(project: Path) -> None:
     root.write_text(root.read_text() + "  compile:\n    cpus: 4\n    mem: 4G\n")
 
 
+def test_shim_split_compile_grades_an_expected_compile_failure(tmp_path_factory):
+    """A compile the verilate job fails, under `xfail_stage: compile`: the build job declines to re-verilate and records the verilate transcript's first error line, and each sim job grades its test XFAIL from it."""
+    work = tmp_path_factory.mktemp("dispatch_split_xfail_stage")
+
+    def _expect_the_failure(project):
+        tests = project / "verif" / "blk" / "tests.yaml"
+        tests.write_text(
+            tests.read_text().replace(
+                "    testbench: tb_blk\n",
+                "    testbench: tb_blk\n"
+                "    xfail_strict: true\n"
+                "    xfail_stage: compile\n"
+                "    xfail_match: 'Exiting due to 15 warning'\n",
+            )
+        )
+
+    compiles = work / "compiles.txt"
+    proc, envelope, project, diag = _run_regression(
+        work,
+        extra_env={
+            "RB_SHIM_FAIL": str(compiles),
+            "RB_SHIM_ARGV": str(work / "sbatch_argv.txt"),
+        },
+        prepare_project=_expect_the_failure,
+    )
+
+    assert proc.returncode == 0, diag
+    assert envelope is not None, diag
+    rows = {r["name"]: r for r in envelope["payload"]["results"]}
+    assert {name: row["result"] for name, row in rows.items()} == {
+        "alpha": "XFAIL",
+        "beta": "XFAIL",
+    }, diag
+    # The front end failed once, in the verilate job; nothing re-ran it.
+    assert len(compiles.read_text().splitlines()) == 1, diag
+    argv = (work / "sbatch_argv.txt").read_text()
+    assert "--phase verilate" in argv, argv
+    (build_envelope,) = list(
+        project.glob("verif/*/artefacts/.dispatch/build-result-*.json")
+    )
+    records = {
+        entry["test"]: entry
+        for entry in json.loads(build_envelope.read_text())["builds"]
+    }
+    for name in ("alpha", "beta"):
+        assert records[name]["first_error"] == (
+            "%Error: Exiting due to 15 warning(s)"
+        ), records
+
+
 @pytest.fixture(scope="module")
 def warm_split_shim_run(tmp_path_factory):
     """A split regression run twice: cold, then warm with `scontrol` and deferred jobs.

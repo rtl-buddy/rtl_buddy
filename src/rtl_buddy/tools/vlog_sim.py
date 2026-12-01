@@ -71,7 +71,11 @@ from ..logging_utils import (
     log_event,
     task_status,
 )
-from ..runner.result_io import build_compile_fail_desc, load_build_result_json
+from ..runner.result_io import (
+    build_compile_fail_desc,
+    first_compile_error,
+    load_build_result_json,
+)
 from ..runner.test_results import TestResults
 from ..runner.xfail import FAIL_STAGE_KEY
 from ..process_utils import run_managed_process
@@ -1888,7 +1892,9 @@ class VlogSim:
         self.verilate_result_json = verilate_result_json
         # {returncode, transcript} of the last failed compile, read by a dispatched
         # build job for its envelope. None until a compile fails; reset by each
-        # compile().
+        # compile(). `first_error` is the build job's first error line where it was
+        # the build job's failure; `stamp_rejected` marks a failure no compiler
+        # reported. See compile_first_error().
         self.last_compile_failure = None
         # One-line desc replacing the generic "Compile failed" on the gated-build-failed
         # path.
@@ -3963,6 +3969,9 @@ class VlogSim:
         self.last_compile_failure = {
             "returncode": 1,
             "transcript": transcript,
+            # The build, not a compiler, is at fault: compile_first_error() reads no
+            # line from this transcript.
+            "stamp_rejected": True,
         }
         return 1
 
@@ -5008,6 +5017,24 @@ class VlogSim:
             "simv": stored.get("simv"),
         }
 
+    def compile_first_error(self):
+        """The first error line of the compile in :attr:`last_compile_failure`, or None.
+
+        It is what an ``xfail_stage: compile`` marker's ``xfail_match`` must match. The
+        record's own ``first_error`` (the build job's, read from its envelope) wins;
+        otherwise it is read from the record's transcript with the builder's simulator
+        family (see :func:`first_compile_error`). None for a failure no compiler
+        reported, such as a build stamp a gated job could not validate.
+        """
+        failure = self.last_compile_failure
+        if not isinstance(failure, dict) or failure.get("stamp_rejected"):
+            return None
+        if failure.get("first_error"):
+            return failure["first_error"]
+        return first_compile_error(
+            failure.get("transcript"), self._get_simulator_family()
+        )
+
     def refresh_build_stamp(self):
         """Re-read the stamp ``last_build_stamp`` was taken from.
 
@@ -5707,6 +5734,12 @@ class VlogSim:
                     "returncode": returncode,
                     "transcript": build_transcript,
                 }
+                if build_failure.get("first_error"):
+                    # The build job read it from the transcript it wrote, which this
+                    # node may see stale.
+                    self.last_compile_failure["first_error"] = build_failure[
+                        "first_error"
+                    ]
                 # A non-zero status is the contract with _compile_outcome, so use the
                 # build's. _gated_build_verdict guarantees a returncode; the guard keeps
                 # a malformed record (0, or a non-int) from becoming a success.

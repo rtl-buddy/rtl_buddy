@@ -11,6 +11,7 @@ and the dispatching head process loads it into normal aggregation. The format do
 import json
 import logging
 import os
+import re
 from importlib.metadata import version
 from pathlib import Path
 
@@ -49,6 +50,50 @@ def compile_error_tail(path, limit=COMPILE_ERROR_TAIL_LINES):
         return []
     lines = [line.rstrip() for line in text.splitlines()]
     return [line for line in lines if line.strip()][-limit:]
+
+
+# A compile transcript line that opens an error report, per simulator family. A family without an entry (xezim, a custom one) has no
+# first compile error line rb can identify.
+_COMPILE_ERROR_LINE_RES = {
+    # `%Error: f.sv:3:1: ...`, `%Error-PINMISSING: ...`, and the warnings an elaboration-time `$fatal` or `$error` raises,
+    # `%Warning-USERFATAL: f.sv:3:5: <message>` (`USERERROR`), which Verilator then turns into `%Error: Exiting due to 1 warning(s)`.
+    "verilator": re.compile(r"^%(?:Error|Fatal)\b|^%Warning-USER(?:FATAL|ERROR)\b"),
+    # Elaboration-time `$fatal`/`$error` (`FATAL: f.sv:3: <message>`), and `f.sv:3: error: ...`, `f.sv:3: syntax error`, `f.sv:3: sorry: ...`.
+    "icarus": re.compile(
+        r"^(?:FATAL|ERROR):\s|^[^\s:][^:]*:\d+:\s*(?:error\b|syntax error\b|sorry:)"
+    ),
+    # `Error-[SE] Syntax error` (or `Fatal-[...]`); the report's detail follows on indented lines.
+    "vcs": re.compile(r"^(?:Error|Fatal)-\["),
+}
+
+
+def first_compile_error(path, family):
+    """Return the first error line of a compile transcript, stripped, or None.
+
+    ``family`` is the builder's simulator family; see ``_COMPILE_ERROR_LINE_RES`` for the lines each one reports an error with.
+    A VCS report's indented detail lines are joined onto its header line, since the header only names the error class.
+    None for a family without an entry, a transcript with no such line, or one that cannot be read; never raises.
+    """
+    pattern = _COMPILE_ERROR_LINE_RES.get(family)
+    if pattern is None or not path:
+        return None
+    try:
+        with open(path, errors="replace") as stream:
+            found = None
+            for line in stream:
+                if found is not None:
+                    # Only a VCS header gets here: take its indented detail.
+                    if not line.strip() or not line[:1].isspace():
+                        break
+                    found.append(line.strip())
+                    continue
+                if pattern.match(line):
+                    if family != "vcs":
+                        return line.strip()
+                    found = [line.strip()]
+            return " ".join(found) if found else None
+    except (OSError, ValueError):
+        return None
 
 
 def _first_error_line(error_tail):

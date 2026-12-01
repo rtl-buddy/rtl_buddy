@@ -513,12 +513,16 @@ def _preproc_compile_key(cfg):
     )
 
 
-def _annotate_build_failure(entry, *, failure, worker_error, suite_dir):
+def _annotate_build_failure(
+    entry, *, failure, worker_error, suite_dir, first_error=None
+):
     """Add the failure keys to one ``builds`` record, in place.
 
-    Adds ``returncode``, ``fingerprint_sha``, ``transcript`` and ``error_tail`` for a
-    failed build, only for the fields that failure has: a config that never reached a
-    builder has no returncode.
+    Adds ``returncode``, ``fingerprint_sha``, ``transcript``, ``error_tail`` and
+    ``first_error`` for a failed build, only for the fields that failure has: a config
+    that never reached a builder has no returncode. ``first_error`` is the compiler's
+    first error line, which the transcript's tail may no longer hold; an
+    ``xfail_stage: compile`` marker is matched against it.
 
     ``transcript`` is suite-relative so the artifact does not pin the compute node's
     mount. ``error_tail`` is read from the absolute path on the node that wrote it.
@@ -551,6 +555,8 @@ def _annotate_build_failure(entry, *, failure, worker_error, suite_dir):
         ]
         if lines:
             entry["error_tail"] = lines[-COMPILE_ERROR_TAIL_LINES:]
+    if first_error and returncode is not None:
+        entry["first_error"] = first_error
     return entry
 
 
@@ -1869,17 +1875,22 @@ class RtlBuddy:
         A FAIL that happened instead of a verdict (setup or compile failure, sim killed
         at the timeout, lost dispatch job), or that the config's ``xfail_match`` regex
         does not name, keeps its FAIL; the event reports ``excused=false`` with the
-        reason.
+        reason. A test's ``xfail_stage: compile`` turns that around for its compile:
+        see :func:`~.runner.xfail.apply_xfail`.
         """
         observed = res.results.get("result")
         strict = cfg.get_xfail_strict()
         get_match = getattr(cfg, "get_xfail_match", None)
         match = get_match() if get_match is not None else None
+        get_stage = getattr(cfg, "get_xfail_stage", None)
+        stage = get_stage() if get_stage is not None else None
         # Read before apply_xfail, which rewrites the desc either way.
         refusal = None
         if observed == "FAIL":
-            refusal = xfail_refusal(res.results) or xfail_mismatch(res.results, match)
-        apply_xfail(res, strict=strict, match=match)
+            refusal = xfail_refusal(res.results, stage) or xfail_mismatch(
+                res.results, match, stage
+            )
+        apply_xfail(res, strict=strict, match=match, stage=stage)
         log_event(
             logger,
             logging.INFO,
@@ -4008,6 +4019,7 @@ class RtlBuddy:
                         failure=getattr(runner, "last_compile_failure", None),
                         worker_error=worker_error,
                         suite_dir=suite_dir,
+                        first_error=getattr(runner, "compile_first_error", None),
                     )
                 except Exception as exc:  # noqa: BLE001 - never fatal here
                     log_event(
@@ -7663,10 +7675,13 @@ class RtlBuddy:
                     desc=self._build_compile_fail_desc(
                         build_handle, build_failures.get(name)
                     ),
+                    first_error=(build_failures.get(name) or {}).get("first_error"),
                 )
             elif name in built:
                 results = EarlyStopResults(
-                    name=name + "/results", desc="Stopped early at compile"
+                    name=name + "/results",
+                    desc="Stopped early at compile",
+                    compiled=True,
                 )
             else:
                 log_event(
@@ -8004,12 +8019,16 @@ class RtlBuddy:
                         run_id=handle.spec.run_id,
                         build_job=build_handle.job_id,
                     )
+                    build_failure = build_failures.get(handle.spec.test_name) or {}
                     results = CompileFailResults(
                         name=handle.spec.test_name + "/results",
-                        desc=self._build_compile_fail_desc(
-                            build_handle, build_failures.get(handle.spec.test_name)
-                        ),
+                        desc=self._build_compile_fail_desc(build_handle, build_failure),
+                        first_error=build_failure.get("first_error"),
                     )
+                    # Graded as the sim job would have graded it, had it reported.
+                    cfg = (state.get("test_cfgs") or {}).get(handle.spec.test_name)
+                    if cfg is not None and cfg.is_xfail():
+                        self._apply_xfail_logged(results, cfg, "suite.xfail")
                 else:
                     sched_state = tele.get("state") if tele else None
                     state_note = (

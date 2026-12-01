@@ -799,6 +799,63 @@ def test_build_compile_failure_surfaces_as_compile_fail(
     assert "produced no result" not in rows["basic"]["desc"]
 
 
+@pytest.mark.parametrize(
+    "xfail_match,expected,exit_code",
+    [("is not listed", "XFAIL", 0), ("another guard", "FAIL", 1)],
+    ids=["match", "mismatch"],
+)
+def test_a_lost_sim_job_of_an_expected_compile_failure_is_graded_by_its_marker(
+    minimal_project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    xfail_match,
+    expected,
+    exit_code,
+):
+    """The head grades the compile failure it maps a lost sim job to as the sim job would have: by `xfail_stage: compile` against the build envelope's first error line."""
+    _mark_stub_builder_verilator(minimal_project)
+    tests_yaml = minimal_project / "tests.yaml"
+    tests_yaml.write_text(
+        tests_yaml.read_text().replace(
+            "    testbench: tb_basic\n",
+            "    testbench: tb_basic\n"
+            "    xfail_strict: true\n"
+            "    xfail_stage: compile\n"
+            f"    xfail_match: {xfail_match!r}\n",
+            1,
+        )
+    )
+    first_error = "%Warning-USERFATAL: src/example.sv:3:5: VARIANT Z is not listed"
+
+    class _CompileFailBuild(_FakeBackend):
+        def __init__(self):
+            super().__init__(write_results=False)  # sim envelope never appears
+
+        def submit_build(self, spec, *, dependency=None):
+            write_build_result_json(
+                spec.result_json,
+                built=[],
+                failed=["basic"],
+                builds=[{"test": "basic", "returncode": 1, "first_error": first_error}],
+            )
+            return super().submit_build(spec, dependency=dependency)
+
+    backend = _CompileFailBuild()
+    monkeypatch.setattr(
+        rtl_buddy_module, "create_dispatch_backend", _backend_factory(backend)
+    )
+    result, _ = _invoke(
+        ["--machine", "regression", "-c", "regression.yaml", "--dispatch", "slurm"]
+    )
+    assert result.exit_code == exit_code, result.output
+    payload_line = [
+        line for line in result.output.splitlines() if line.startswith("{")
+    ][-1]
+    rows = {r["name"]: r for r in json.loads(payload_line)["payload"]["results"]}
+    assert rows["basic"]["result"] == expected
+    assert "compile failed in build job" in rows["basic"]["desc"]
+    assert first_error in rows["basic"]["desc"]
+
+
 def test_build_compile_failure_puts_the_real_error_in_the_summary(
     minimal_project: Path,
     monkeypatch: pytest.MonkeyPatch,

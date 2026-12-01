@@ -23,6 +23,7 @@ Report `rb --version` at the top of every run summary. Use `rb --machine` and re
 - `payload.results[*].result` and `desc` are authoritative. `NA` needs investigation; it proves no pass.
 - `Setup failed in preproc:` or `sweep:` names the hook's exception and its line (`KeyError: 'x' at pre.py:12`). The traceback is the `hook.traceback` event in the log that ran the hook; no `-D` rerun is needed.
 - Negative controls need `xfail_strict: true` and `xfail_match: '<regex>'`. Matching checks the first `ERR:`/`FAT:` line, then `desc`; another failure, including a watchdog, stays `FAIL`.
+- A compile failure is never excused unless the test sets `xfail_stage: compile`; then `xfail_match` must match the compiler's first error line (`first_error`), e.g. an elaboration `$fatal` guard's message.
 - Exit 0: no real failure, including `XFAIL` or intentional early-stop `NA` (`early_stop: true`, from `-E pre|comp|sim`). Exit 1: real `FAIL`, unknown `NA`, or strict `XPASS`. Exit 2: fatal configuration or environment error.
 
 ## Reproduce seeds
