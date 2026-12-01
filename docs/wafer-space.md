@@ -65,7 +65,7 @@ export WS_PRECHECK=/path/to/gf180mcu-precheck
 
 | Step | What it does | Read more |
 | --- | --- | --- |
-| `rb synth` | Maps the chip, pads and SRAM included, to the set's standard cells. The run flattens the design, so the core's constant outputs reach the pads as constants that P&R ties off. | [Synthesis](concepts/synthesis.md) |
+| `rb synth` | Maps the chip, pads and SRAM included, to the set's standard cells. The run flattens the design, so the core's constant outputs reach the pads as constants that P&R ties off; see [Known Issues](known-issues.md#openroad-drops-constant-assigns-inside-submodules). | [Synthesis](concepts/synthesis.md) |
 | `rb pnr --gds` | Places the pad ring, the ID cells and SRAMs at fixed locations, builds the power grid, places, routes and repairs the core, then streams out the GDS and adds the seal ring and metal fill. | [Place a pad ring](concepts/pnr.md#place-a-pad-ring), [Stream out GDS and PNG](concepts/pnr.md#stream-out-gds-and-png) |
 | `rb signoff` | Runs the PDK's KLayout DRC, antenna and density decks, Magic DRC, LVS of the whole chip, and wafer.space's precheck with and without `--cob`. `--dispatch slurm` runs each check as its own job. | [Sign-off](concepts/signoff.md) |
 | `rb test` | Runs wafer.space's counter test, ported to cocotb, on the RTL and on the routed netlist with the PDK's cell models. | [Simulate a gate-level netlist](concepts/tests.md#simulate-a-gate-level-netlist) |
@@ -82,7 +82,7 @@ The GDS to submit is `pnr/demo_wafer_space_chip/artefacts/<run>/chip_top.gds`.
 
 ## Fix an antenna violation
 
-`rb pnr` repairs antennas after routing but passes with a violation left over; the precheck then fails on it. Look for `VIOLATED` in the run's `drt_antennas.rpt`. Reducing the routing capacity of the layers usually spreads the wires enough, for example with the run key `routing-layer-adjustment: 0.1`; see [Tune global routing](concepts/pnr.md#tune-global-routing).
+`rb pnr` repairs antennas after routing but passes with a violation left over; the precheck then fails on it. Look for `VIOLATED` in the run's `drt_antennas.rpt`. Reducing the routing capacity of the layers usually spreads the wires enough, for example with the run key `routing-layer-adjustment: 0.1`; see [Tune global routing](concepts/pnr.md#tune-global-routing) and [Known Issues](known-issues.md#an-antenna-violation-left-after-repair-does-not-fail-rb-pnr).
 
 ## Make it your own design
 
