@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import time
@@ -580,10 +581,15 @@ def _external(plan, inputs, directory: Path, cpus: int) -> dict:
         "cpus": str(cpus),
     }
     if isinstance(ext.command, str):
-        argv = ["/bin/sh", "-c", ext.command.format(**values)]
+        quoted = {k: shlex.quote(v) for k, v in values.items()}
+        argv = ["/bin/sh", "-c", ext.command.format(**quoted)]
     else:
         argv = [a.format(**values) for a in ext.command]
-    cwd = Path(ext.cwd.format(**values)) if ext.cwd else directory
+    cwd = (
+        Path(os.path.normpath(os.path.join(ext.config_dir, ext.cwd.format(**values))))
+        if ext.cwd
+        else directory
+    )
     log = directory / f"{plan.name}.log"
     fields = {"log": str(log)}
     if not cwd.is_dir():

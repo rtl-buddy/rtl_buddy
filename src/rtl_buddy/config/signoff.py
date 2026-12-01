@@ -130,8 +130,10 @@ SIGNOFF_RUN_SPEC = KeySpec(
 class ExternalCheck:
     name: str
     command: tuple[str, ...] | str
+    #: As written; a relative path, after its placeholders are filled, is under `config_dir`.
     cwd: str | None = None
     env: dict[str, str] = dc_field(default_factory=dict)
+    config_dir: str = ""
 
 
 @dataclass(frozen=True)
@@ -467,10 +469,13 @@ def _external(name: str, raw, where: str, config_dir: str) -> ExternalCheck:
                 + ", ".join("{" + p + "}" for p in EXTERNAL_PLACEHOLDERS)
                 + " (write {{ and }} for literal braces)",
             )
-    cwd = entry.cwd
-    if cwd and "{" not in cwd:
-        cwd = os.path.normpath(os.path.join(config_dir, cwd))
-    return ExternalCheck(name=name, command=parsed, cwd=cwd or None, env=env)
+    return ExternalCheck(
+        name=name,
+        command=parsed,
+        cwd=entry.cwd or None,
+        env=env,
+        config_dir=config_dir,
+    )
 
 
 def _initialise(entry: SignoffConfigFile, config_dir: str) -> SignoffConfig:

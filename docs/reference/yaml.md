@@ -1134,14 +1134,14 @@ runs:
 | `magic.flatglob` | Optional | Added to the PDK's `gds flatglob` patterns |
 | `lvs.extract-unique`, `.abstract-cells`, `.flatten-cells`, `.ignore-cells`, `.short-resistor` | Optional | Replace the PDK's values |
 | `external.<name>.command` | Required per external check | Argument list, or one string run by `/bin/sh -c`. Exit 0 passes. `<name>` cannot be `lvs`, `magic-drc` or start with `klayout-` |
-| `external.<name>.cwd` | Optional | Working directory, relative to `signoff.yaml`. Default the check's artefact directory |
+| `external.<name>.cwd` | Optional | Working directory, relative to `signoff.yaml` after placeholders are filled. Default the check's artefact directory |
 | `external.<name>.env` | Optional | Environment variables added to the PDK's `signoff-tools.env` |
 | `resources` | Optional | `cpus`, `mem` and `time` for every check's job under `--dispatch slurm`, over `cfg-dispatch.resources` |
 | `resources.checks.<check>` | Optional | `cpus`, `mem` and `time` for one check's job, over `resources` |
 | `reglvl` | Optional | Regression level for `--reg-level` |
 | `xfail` / `xfail_strict` / `xfail_match` | Optional | Expected-failure handling, as in `pnr.yaml`. Never excuses a check that could not run |
 
-`command`, `cwd` and `env` values may use the placeholders `{gds}`, `{netlist}`, `{top}`, `{check_dir}` and `{cpus}`; an unknown placeholder is a configuration error. An unknown key anywhere in a run is a configuration error that names it. See [Sign-off](../concepts/signoff.md).
+`command`, `cwd` and `env` values may use the placeholders `{gds}`, `{netlist}`, `{top}`, `{check_dir}` and `{cpus}`; an unknown placeholder is a configuration error. In a string `command` each value is shell-quoted, so write the placeholder unquoted. An unknown key anywhere in a run is a configuration error that names it. See [Sign-off](../concepts/signoff.md).
 
 ## fpga.yaml
 

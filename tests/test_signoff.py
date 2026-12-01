@@ -599,3 +599,38 @@ def test_a_check_that_raises_is_its_error_and_the_others_still_run(
     assert row["error_checks"] == ["magic-drc"]
     assert row["checks"]["lvs"]["result"] == "PASS"
     assert row["checks"]["accept"]["result"] == "PASS"
+
+
+def test_a_string_command_gets_shell_quoted_values_and_cwd_follows_the_config(
+    project,
+):
+    root, _ = project
+    suite = root / "so"
+    (suite / "chip_work").mkdir(parents=True)
+    (suite / "signoff.yaml").write_text(
+        dedent("""\
+        rtl-buddy-filetype: signoff_config
+        runs:
+          - name: given
+            gds: ../chip.gds
+            netlist: "../odd dir/$HOME;x.v"
+            top: chip
+            pdk: fakepdk
+            checks: [accept, inside]
+            external:
+              accept:
+                command: "printf '%s\\\\n' {netlist} > seen.txt"
+              inside:
+                command: ["sh", "-c", "pwd > {check_dir}/cwd.txt"]
+                cwd: "{top}_work"
+        """)
+    )
+
+    result = run_cli("--machine", "signoff", "-c", "so/signoff.yaml", "given")
+
+    row = _payload(result)["payload"]["results"][0]
+    assert row["result"] == "PASS", row
+    accept = Path(row["checks"]["accept"]["log"]).parent
+    assert (accept / "seen.txt").read_text() == f"{root / 'odd dir/$HOME;x.v'}\n"
+    inside = Path(row["checks"]["inside"]["log"]).parent
+    assert (inside / "cwd.txt").read_text().strip() == str(suite / "chip_work")
