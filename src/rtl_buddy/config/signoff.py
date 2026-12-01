@@ -1,6 +1,6 @@
 """`signoff.yaml`: the sign-off runs of `rb signoff`.
 
-A run reads a layout and its powered netlist, either from a finished `rb pnr` run (`pnr` and `pnr-path`) or given directly (`gds`, `netlist`, `top`, `pdk`), and runs checks on them. The PDK entry's `signoff:` block configures the KLayout decks, Magic and Netgen; the run picks the checks, adjusts their options and adds external acceptance commands.
+A run reads a layout and its powered netlist, either from a finished `rb pnr` run (`pnr` and `pnr-path`) or given directly (`gds`, `netlist`, `top`, `pdk`), and runs checks on them. The PDK entry's `signoff-tools:` block configures the KLayout decks, Magic and Netgen; the run picks the checks, adjusts their options and adds external acceptance commands.
 """
 
 import logging
@@ -294,17 +294,17 @@ class SignoffConfig:
             _fail(where, str(e))
         return SignoffInputs(gds=self.gds, netlist=self.netlist or "", top=top, pdk=pdk)
 
-    def plan_checks(self, signoff: PdkSignoff | None, pdk_name: str) -> list[CheckPlan]:
+    def plan_checks(self, tools: PdkSignoff | None, pdk_name: str) -> list[CheckPlan]:
         """The checks this run runs, in order, each with its resolved setup.
 
-        Unset `checks:` runs every check the PDK's `signoff:` block configures and every external check the run defines. A listed check the PDK cannot run is a configuration error.
+        Unset `checks:` runs every check the PDK's `signoff-tools:` block configures and every external check the run defines. A listed check the PDK cannot run is a configuration error.
         """
         where = f"signoff run '{self.name}'"
-        signoff = signoff or PdkSignoff()
-        available = [f"{KLAYOUT_PREFIX}{d}" for d in signoff.klayout]
-        if signoff.magic is not None:
+        tools = tools or PdkSignoff()
+        available = [f"{KLAYOUT_PREFIX}{d}" for d in tools.klayout]
+        if tools.magic is not None:
             available.append(MAGIC_DRC)
-        if signoff.lvs is not None:
+        if tools.lvs is not None:
             available.append(LVS)
         for name in self.external:
             if name in available:
@@ -314,18 +314,18 @@ class SignoffConfig:
                 )
             available.append(name)
         for deck in self.klayout:
-            if deck not in signoff.klayout:
+            if deck not in tools.klayout:
                 _fail(
                     where,
                     f"klayout.{deck} adjusts a deck PDK '{pdk_name}' does not "
-                    f"configure (signoff.klayout has: "
-                    f"{', '.join(signoff.klayout) or 'none'})",
+                    f"configure (signoff-tools.klayout has: "
+                    f"{', '.join(tools.klayout) or 'none'})",
                 )
         names = list(self.checks) if self.checks is not None else available
         if not names:
             _fail(
                 where,
-                f"no checks to run: PDK '{pdk_name}' configures no signoff checks "
+                f"no checks to run: PDK '{pdk_name}' configures no signoff-tools checks "
                 "and the run defines no external check",
             )
         for name in [*names, *self.advisory]:
@@ -340,9 +340,9 @@ class SignoffConfig:
             advisory = name in self.advisory
             if (
                 name.startswith(KLAYOUT_PREFIX)
-                and name[len(KLAYOUT_PREFIX) :] in signoff.klayout
+                and name[len(KLAYOUT_PREFIX) :] in tools.klayout
             ):
-                deck = signoff.klayout[name[len(KLAYOUT_PREFIX) :]]
+                deck = tools.klayout[name[len(KLAYOUT_PREFIX) :]]
                 own = self.klayout.get(deck.name)
                 if own is not None:
                     deck = KlayoutDeck(
@@ -357,12 +357,10 @@ class SignoffConfig:
                         cpus_define=own.cpus_define or deck.cpus_define,
                     )
                 plans.append(
-                    CheckPlan(
-                        name, "klayout", advisory, deck=deck, env=dict(signoff.env)
-                    )
+                    CheckPlan(name, "klayout", advisory, deck=deck, env=dict(tools.env))
                 )
             elif name == MAGIC_DRC:
-                magic = signoff.magic
+                magic = tools.magic
                 assert magic is not None
                 if self.magic_flatglob:
                     magic = MagicSetup(
@@ -373,24 +371,24 @@ class SignoffConfig:
                     )
                 plans.append(
                     CheckPlan(
-                        name, MAGIC_DRC, advisory, magic=magic, env=dict(signoff.env)
+                        name, MAGIC_DRC, advisory, magic=magic, env=dict(tools.env)
                     )
                 )
             elif name == LVS:
-                if signoff.magic is None:
+                if tools.magic is None:
                     _fail(
                         where,
                         f"lvs extracts the layout with Magic, and PDK '{pdk_name}' "
-                        "configures no signoff.magic rc file",
+                        "configures no signoff-tools.magic rc file",
                     )
                 plans.append(
                     CheckPlan(
                         name,
                         LVS,
                         advisory,
-                        magic=signoff.magic,
-                        lvs=self._lvs(signoff.lvs),
-                        env=dict(signoff.env),
+                        magic=tools.magic,
+                        lvs=self._lvs(tools.lvs),
+                        env=dict(tools.env),
                     )
                 )
             else:
@@ -400,7 +398,7 @@ class SignoffConfig:
                         "external",
                         advisory,
                         external=self.external[name],
-                        env=dict(signoff.env),
+                        env=dict(tools.env),
                     )
                 )
         return plans

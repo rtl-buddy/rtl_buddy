@@ -171,7 +171,9 @@ class SignoffRunner:
 
     def plan(self) -> tuple[SignoffInputs, list[CheckPlan]]:
         inputs = self.cfg.resolve_inputs(self.root_cfg)
-        plans = self.cfg.plan_checks(inputs.pdk.get_signoff(), inputs.pdk.get_name())
+        plans = self.cfg.plan_checks(
+            inputs.pdk.get_signoff_tools(), inputs.pdk.get_name()
+        )
         if self.only:
             planned = {p.name for p in plans}
             unknown = [c for c in self.only if c not in planned]

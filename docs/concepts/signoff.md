@@ -20,7 +20,7 @@ A check whose tool is missing ends in `ERROR` and names `rb tool-check --explain
 
 ## Configure the PDK
 
-The `signoff:` block of a `cfg-pdks` entry names the decks and setup files. Each block is optional, and each one present makes checks available:
+The `signoff-tools:` block of a `cfg-pdks` entry names the decks and setup files. Each block is optional, and each one present makes checks available:
 
 | Block | Check names | What runs |
 |---|---|---|
@@ -32,7 +32,7 @@ The `signoff:` block of a `cfg-pdks` entry names the decks and setup files. Each
 cfg-pdks:
   - name: mypdk
     # ...
-    signoff:
+    signoff-tools:
       env: {PDK_ROOT: /opt/pdks}
       klayout:
         drc:

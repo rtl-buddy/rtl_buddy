@@ -489,8 +489,14 @@ def test_suite_loads_named_runs(tmp_path):
         pytest.param(
             'runset: "pdk/drc.drc"\n          defines: {variant: "D", decks: "all,-density"}',
             'defines: {variant: "D"}',
-            "klayout.drc: runset is required",
+            "signoff-tools.klayout.drc: runset is required",
             id="deck-without-runset",
+        ),
+        pytest.param(
+            "signoff-tools:",
+            "signoff:",
+            "unknown key 'signoff'",
+            id="timing-gate-block-name",
         ),
         pytest.param(
             "cpus-define: workers",
@@ -507,7 +513,7 @@ def test_suite_loads_named_runs(tmp_path):
         pytest.param(
             'rcfile: "pdk/magicrc"',
             'tech: "gf"',
-            "magic: rcfile is required",
+            "signoff-tools.magic: rcfile is required",
             id="magic-without-rcfile",
         ),
         pytest.param(
@@ -538,9 +544,12 @@ def test_lvs_without_the_pdk_magic_block_is_refused(project):
     start = text.index("      magic:")
     end = text.index("      lvs:")
     (root / "root_config.yaml").write_text(text[:start] + text[end:])
+    (root / "signoff.yaml").write_text(
+        _RUN.replace("advisory: [magic-drc]", "checks: [lvs]")
+    )
 
-    result = _signoff("chip", "--check", "lvs")
+    result = _signoff("chip")
 
     row = _payload(result)["payload"]["results"][0]
     assert row["fail_stage"] == "setup"
-    assert "magic" in row["desc"]
+    assert "configures no signoff-tools.magic rc file" in row["desc"]

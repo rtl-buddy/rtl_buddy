@@ -1,6 +1,6 @@
-"""The `signoff:` and `sim-models:` blocks of a `cfg-pdks` entry.
+"""The `signoff-tools:` and `sim-models:` blocks of a `cfg-pdks` entry.
 
-`signoff:` names the decks and setup files `rb signoff` runs on a layout: KLayout runsets by name, Magic's rc file for DRC and extraction, and Netgen's LVS setup. `sim-models:` names the cell models and defines a gate-level test compiles a netlist with.
+`signoff-tools:` names the decks and setup files `rb signoff` runs on a layout: KLayout runsets by name, Magic's rc file for DRC and extraction, and Netgen's LVS setup. `sim-models:` names the cell models and defines a gate-level test compiles a netlist with.
 """
 
 import os
@@ -107,7 +107,7 @@ class LvsSetup:
 
 @dataclass(frozen=True)
 class PdkSignoff:
-    """A PDK's resolved `signoff:` block; paths are absolute."""
+    """A PDK's resolved `signoff-tools:` block; paths are absolute."""
 
     env: dict[str, str] = dc_field(default_factory=dict)
     klayout: dict[str, KlayoutDeck] = dc_field(default_factory=dict)
@@ -203,10 +203,10 @@ def read_klayout_deck(raw, where: str):
 def resolve_pdk_signoff(
     cfg: PdkSignoffFile | None, pdk: str, cfg_dir: str
 ) -> PdkSignoff | None:
-    """Validate a PDK's `signoff:` block and resolve its paths against `cfg_dir`."""
+    """Validate a PDK's `signoff-tools:` block and resolve its paths against `cfg_dir`."""
     if cfg is None:
         return None
-    where = f"PDK '{pdk}': signoff"
+    where = f"PDK '{pdk}': signoff-tools"
 
     def _resolve(p: str) -> str:
         return os.path.normpath(os.path.join(cfg_dir, p))

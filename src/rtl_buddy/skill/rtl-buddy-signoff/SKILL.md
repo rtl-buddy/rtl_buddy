@@ -11,7 +11,7 @@ Use `rb --machine`. Behaviour and result fields: `rb --machine docs show concept
 
 ## Set up
 
-- The PDK entry's `signoff:` block in `root_config.yaml` holds the decks and setup files: `klayout.<deck>` (check `klayout-<deck>`), `magic` (`magic-drc`), `lvs` (`lvs`, also needs `magic`). Do not confuse it with the `signoff:` timing gates of a `cfg-pnr-platforms` entry or `pnr.yaml` run.
+- The PDK entry's `signoff-tools:` block in `root_config.yaml` holds the decks and setup files: `klayout.<deck>` (check `klayout-<deck>`), `magic` (`magic-drc`), `lvs` (`lvs`, also needs `magic`).
 - A `signoff.yaml` run names `pnr` + `pnr-path`; the P&R run must have been run with `--gds`. For a layout from elsewhere, give `gds` + `pdk` (and `netlist`, `top`).
 - Pass the job's CPU count to a deck through `cpus-define`, not a fixed define, so local and Slurm runs both use what they have.
 - Put foundry or shuttle acceptance scripts under `external:`. Their exit status is the verdict, so check that the script exits non-zero on a rejected layout before trusting a `PASS`.

@@ -65,7 +65,7 @@ ROOT_CONFIG = dedent("""\
           typ: "pdk/typ.lib"
         tech-lef: "pdk/tech.lef"
         macro-lef: "pdk/cells.lef"
-        signoff:
+        signoff-tools:
           env: {FAKE_PDK_ROOT: "/pdk/root"}
           klayout:
             drc:

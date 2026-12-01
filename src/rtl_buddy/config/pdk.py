@@ -413,7 +413,7 @@ class PdkConfigFile:
     tapcell_tcl: str = field(rename="tapcell-tcl", default="")
     platform_tcl: str = field(rename="platform-tcl", default="")
     # Decks and setup files `rb signoff` runs; see `pdk_signoff`.
-    signoff: PdkSignoffFile | None = None
+    signoff_tools: PdkSignoffFile | None = field(rename="signoff-tools", default=None)
     # Cell models a gate-level test compiles a netlist with.
     sim_models: PdkSimModelsFile | None = field(rename="sim-models", default=None)
 
@@ -424,7 +424,7 @@ PDK_SPEC = KeySpec(
     {
         "pin-layers": KeySpec(PdkPinLayersFile),
         "placement": PLACEMENT_SPEC,
-        "signoff": SIGNOFF_SPEC,
+        "signoff-tools": SIGNOFF_SPEC,
         "sim-models": SIM_MODELS_SPEC,
     },
 )
@@ -471,7 +471,7 @@ class PdkConfig:
             "tracks-tcl": _resolve(cfg.tracks_tcl),
             "tapcell-tcl": _resolve(cfg.tapcell_tcl),
         }
-        self._signoff = resolve_pdk_signoff(cfg.signoff, cfg.name, cfg_dir)
+        self._signoff_tools = resolve_pdk_signoff(cfg.signoff_tools, cfg.name, cfg_dir)
         self._sim_models = resolve_sim_models(cfg.sim_models, cfg.name, cfg_dir)
 
     def get_name(self) -> str:
@@ -634,9 +634,9 @@ class PdkConfig:
         """The configured Tcl hooks as `{yaml-key: resolved path}`, unset ones omitted, in flow order."""
         return {k: v for k, v in self._tcl_hooks.items() if v}
 
-    def get_signoff(self) -> PdkSignoff | None:
-        """The resolved `signoff:` block, or `None` when unset."""
-        return self._signoff
+    def get_signoff_tools(self) -> PdkSignoff | None:
+        """The resolved `signoff-tools:` block, or `None` when unset."""
+        return self._signoff_tools
 
     def get_sim_models(self) -> SimModels | None:
         """The resolved `sim-models:` block, or `None` when unset."""
