@@ -187,6 +187,16 @@ def test_the_new_points_add_only_their_blocks_to_every_script(
         assert "rb::hook::run after-extraction" in scripts["all"]["07_finish.tcl"]
         extract = scripts["all"]["06_post_route_repair.r3.extract.tcl"]
         assert "rb::hook::run after-extraction" in extract
+        # The round keeps its routing, router patches included, through OpenRCX.
+        keep, spef, restore = (
+            extract.index(marker)
+            for marker in (
+                "\nrb::rcx_wires::keep\n",
+                "\nwrite_spef ",
+                "\nrb::rcx_wires::restore\n",
+            )
+        )
+        assert keep < spef < restore
 
 
 def test_without_the_stage_end_hooks_a_detailed_route_ends_on_leaving_the_router(

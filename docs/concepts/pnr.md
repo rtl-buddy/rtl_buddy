@@ -1283,7 +1283,7 @@ For maintainers and hook authors. The generated `pnr.tcl` runs:
 4. Global placement (with `lifetime: global-placement` and rotated-macro blockages present, and `hold-outputs-at-pins` buffers fixed), freeing those buffers, `repair_tie_fanout`, `repair_design`, legalization, `improve_placement`, `optimize_mirroring`, `placement.macro-pin-limits`, the place stage's `stage-end` hooks, `check_placement`. An illegal placement, including one a hook left, fails the stage, so no checkpoint is written and CTS does not start.
 5. `repair_clock_inverters`, the `cts-root-taps` pins taken off their nets, CTS, `repair_clock_nets`, the pins put back, post-CTS setup repair, hold repair, legalization.
 6. Global route, global-route repair, antenna repair, detailed route, antenna repair with detailed routes, the optional post-route repair stage, whose rounds each repair antennas after their detailed route.
-7. Fill, global connections, extraction with `rcx-rules`, final reports with the `clock-latency` groups, outputs.
+7. Fill, global connections, extraction with `rcx-rules` (OpenRCX rewrites the routing without the router's minimum-area patches, so the flow keeps a copy and puts it back after writing the SPEF; the post-route rounds do the same), final reports with the `clock-latency` groups, outputs.
 8. After OpenROAD: the routed-floorplan check, then stream-out with its seal ring and metal fill, and abstract.
 
 - `stage-end` hooks run at the end of each stage, after its last global connection; the checkpoint is written after them.

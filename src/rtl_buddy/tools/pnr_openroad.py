@@ -109,6 +109,8 @@ _PAD_RING_FILE = "pad_ring.tcl"
 _ROTATED_MACROS_FILE = "rotated_macros.tcl"
 # Makes the supply ports power and ground ports before the final reports; see `_supply_ports_block`.
 _SUPPLY_PORTS_FILE = "supply_ports.tcl"
+# Keeps the routing, router patches included, through OpenRCX; see `_rcx_wires_tcl`.
+_RCX_WIRES_FILE = "rcx_wires.tcl"
 # Ties `blocks:` supply pins and joins top-layer ones to the parent's straps; see `_block_power_tcl`.
 _BLOCK_POWER_FILE = "block_power.tcl"
 # Sources the run's `hooks:` files; see `_hook_procs_block`.
@@ -683,6 +685,11 @@ def _supply_ports_block() -> str:
         + files(_TEMPLATE_PACKAGE).joinpath(_SUPPLY_PORTS_FILE).read_text()
         + "rb::supply_ports::reassert\n"
     )
+
+
+def _rcx_wires_tcl() -> str:
+    """Return the procs that keep each net's routing, router patches included, through OpenRCX, which rewrites the wires without them."""
+    return files(_TEMPLATE_PACKAGE).joinpath(_RCX_WIRES_FILE).read_text()
 
 
 def _hook_procs_block(hooks: dict, mode: PnrMode) -> str:
@@ -4054,9 +4061,12 @@ class OpenRoadPnr:
         if rcx_rules:
             rcx_block = (
                 '\nputs ">>> Parasitic extraction (OpenRCX)"\n'
+                + _rcx_wires_tcl()
+                + "rb::rcx_wires::keep\n"
                 "define_process_corner -ext_model_index 0 X\n"
                 f"extract_parasitics -ext_model_file {rcx_rules}\n"
                 f"write_spef $OUT_DIR/${{DESIGN}}{ROUTED_SPEF_SUFFIX}\n"
+                "rb::rcx_wires::restore\n"
             )
             final_parasitics = self._read_spef_tcl(
                 f"$OUT_DIR/${{DESIGN}}{ROUTED_SPEF_SUFFIX}"
@@ -4531,9 +4541,11 @@ class OpenRoadPnr:
         """OpenRCX extraction into `spef` in the run directory, then the `after-extraction` hooks, then the SPEF read back once per corner: in-session extraction does not annotate timing, and one SPEF read shared by several corners keeps the first corner's reduced parasitics for all."""
         path = f"[file join $RB_RUN_DIR {spef}]"
         return (
+            _rcx_wires_tcl() + "rb::rcx_wires::keep\n"
             "define_process_corner -ext_model_index 0 X\n"
             f"extract_parasitics -ext_model_file {self._rcx_rules}\n"
             f"write_spef {path}\n"
+            "rb::rcx_wires::restore\n"
             + _after_extraction_block(path, self.pnr_cfg.get_hooks())
             + self._read_spef_tcl(path)
         )
