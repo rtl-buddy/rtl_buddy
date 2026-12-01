@@ -500,7 +500,7 @@ def test_suite_loads_named_runs(tmp_path):
         ),
         pytest.param(
             'variant: "D", decks: "density"',
-            'variant: [D]',
+            "variant: [D]",
             "variant",
             id="define-not-a-scalar",
         ),

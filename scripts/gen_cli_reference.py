@@ -32,6 +32,7 @@ SUBCOMMANDS = [
     "pnr-export",
     "power",
     "power-regression",
+    "signoff",
     "fpga",
     "fpga-regression",
     "saif",

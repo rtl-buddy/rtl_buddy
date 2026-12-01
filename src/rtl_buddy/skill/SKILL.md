@@ -71,7 +71,7 @@ Use the `rtl-buddy-fpv` skill for UNKNOWN, vacuity, cone-of-influence, frontend,
 
 ## Synthesis, place-and-route, power, and FPGA
 
-`synth` turns RTL into a netlist with area and timing metrics where supported, `pnr` does physical implementation, `power` does activity-based analysis, and `fpga` runs a vendor or open-source FPGA flow. Run one named entry first, then the regression command once you understand it. `saif` converts simulation activity for power flows.
+`synth` turns RTL into a netlist with area and timing metrics where supported, `pnr` does physical implementation, `signoff` checks the layout, `power` does activity-based analysis, and `fpga` runs a vendor or open-source FPGA flow. Run one named entry first, then the regression command once you understand it. `saif` converts simulation activity for power flows.
 
 `release` cuts an obfuscated, encrypted customer package from `release.yaml` and verifies it. Docs: `concepts/release`.
 
@@ -83,7 +83,7 @@ rb --machine fpga --list
 rb --machine phys summary
 ```
 
-A completed tool run does not mean timing, area, power, or routing targets were met. Use the `rtl-buddy-pnr` skill to set up, run and debug `pnr`, and the `rtl-buddy-implementation` skill for synthesis, power and FPGA result interpretation, timing closure, and XPLR loops. `phys` reads the per-module and per-instance model that a finished `synth` or `power` run wrote and starts no tool. Docs: `concepts/synthesis`, `concepts/pnr`, `concepts/power`, `concepts/fpga`, `concepts/phys`.
+A completed tool run does not mean timing, area, power, or routing targets were met. Use the `rtl-buddy-pnr` skill to set up, run and debug `pnr`, `rtl-buddy-signoff` for `signoff` and gate-level sims, and the `rtl-buddy-implementation` skill for synthesis, power and FPGA result interpretation, timing closure, and XPLR loops. `phys` reads the per-module and per-instance model that a finished `synth` or `power` run wrote and starts no tool. Docs: `concepts/synthesis`, `concepts/pnr`, `concepts/signoff`, `concepts/power`, `concepts/fpga`, `concepts/phys`.
 
 ## Coverage, waveforms, and AXI profiling
 

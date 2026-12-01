@@ -81,6 +81,7 @@ Usage: rtl-buddy [OPTIONS] COMMAND [ARGS]...
 │                    OpenROAD)                                                         │
 │ power              run power analysis                                                │
 │ power-regression   run power analysis regression                                     │
+│ signoff            run sign-off checks (DRC, LVS, acceptance) on a layout            │
 │ fpga               run FPGA implementation (synth + place + route)                   │
 │ fpga-regression    run FPGA implementation regression                                │
 │ saif               convert FST/VCD trace to SAIF v2.0                                │
@@ -868,6 +869,39 @@ Usage: rtl-buddy power-regression [OPTIONS]
 │                                otherwise root_config.yaml power-reg-cfg-path)]       │
 │ --reg-level   -l      INTEGER  power regression level to stop at [default: 0]        │
 │ --help                         Show this message and exit.                           │
+╰──────────────────────────────────────────────────────────────────────────────────────╯
+```
+
+## signoff
+
+```text
+Usage: rtl-buddy signoff [OPTIONS] [SIGNOFF_NAME]
+
+ run sign-off checks (DRC, LVS, acceptance) on a layout
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────╮
+│   signoff_name      [SIGNOFF_NAME]  name of sign-off run                             │
+│                                     [default: (run all entries in the suite)]        │
+╰──────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────╮
+│ --signoff-config  -c      TEXT     signoff.yaml to use [default: signoff.yaml]       │
+│ --list                             list sign-off runs in the selected config and     │
+│                                    exit                                              │
+│ --reg-level       -l      INTEGER  run only entries with reglvl at or below this     │
+│                                    value                                             │
+│                                    [default: 0]                                      │
+│ --check                   CHECK    run only CHECK of each selected run               │
+│                                    (klayout-<deck>, magic-drc, lvs or an external    │
+│                                    check's name); repeatable                         │
+│                                    [default: (every check the run configures)]       │
+│ --dispatch                BACKEND  slurm: run each check as its own job, sized by    │
+│                                    the run's resources: block                        │
+│                                    (resources.checks.<check> over the run's own and  │
+│                                    cfg-dispatch.resources), and wait for all of      │
+│                                    them; Ctrl-C cancels the jobs. local runs the     │
+│                                    checks here, one after another                    │
+│                                    [default: (local)]                                │
+│ --help                             Show this message and exit.                       │
 ╰──────────────────────────────────────────────────────────────────────────────────────╯
 ```
 

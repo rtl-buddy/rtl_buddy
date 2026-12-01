@@ -517,6 +517,7 @@ def _initialise(entry: SignoffConfigFile, config_dir: str) -> SignoffConfig:
             _fail(where, "klayout must map deck names to blocks")
         for deck, raw in entry.klayout.items():
             klayout[deck] = _read_block(RunKlayoutFile, raw, f"{where}: klayout.{deck}")
+            validate_defines(klayout[deck].defines, f"{where}: klayout.{deck}.defines")
     external = {}
     if entry.external is not None:
         if not isinstance(entry.external, dict):
