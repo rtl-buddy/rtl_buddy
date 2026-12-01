@@ -2052,9 +2052,9 @@ class SlurmDispatchBackend(DispatchBackend):
         rejected state name is recovered from, see :func:`_rejected_states`.
 
         ``timeout_s`` bounds each ``squeue`` call. ``None`` waits as long as the
-        controller takes; a timeout returns ``"unknown"``. ``user`` limits the poll to
-        that user's jobs. Why the last ``"unknown"`` poll failed is kept in
-        ``last_poll_error``.
+        controller takes; a timeout returns ``"unknown"``, as does an ``squeue`` that
+        could not be started. ``user`` limits the poll to that user's jobs. Why the
+        last ``"unknown"`` poll failed is kept in ``last_poll_error``.
         """
         # Each rejection drops one name, so the loop is bounded by the list length.
         for _ in range(len(_LIVE_STATES) + 1):
@@ -2082,6 +2082,12 @@ class SlurmDispatchBackend(DispatchBackend):
                     timeout_sec=timeout_s,
                 )
                 return [], "unknown"
+            except OSError as e:
+                # The child never started (fork's EAGAIN on a host out of processes,
+                # ENOMEM, a vanished binary): no answer, never a drain.
+                return self._poll_failed(
+                    base_ids, cluster=cluster, error=f"squeue could not be started: {e}"
+                )
             if proc.returncode == 0:
                 return proc.stdout.splitlines(), "ok"
             if states is None:
@@ -2094,11 +2100,20 @@ class SlurmDispatchBackend(DispatchBackend):
             return [], "drained"
         # Other failures are usually transient, so keep polling and conclude nothing
         # about the jobs.
+        return self._poll_failed(
+            base_ids,
+            cluster=cluster,
+            error=(proc.stderr or "").strip() or f"squeue exited {proc.returncode}",
+        )
+
+    def _poll_failed(self, base_ids, *, cluster, error: str) -> tuple[list[str], str]:
+        """Record a poll that got no answer and return ``([], "unknown")``.
+
+        The first failure per cluster warns; later ones log at DEBUG.
+        """
         level = logging.DEBUG if cluster in self._wait_poll_failed else logging.WARNING
         self._wait_poll_failed.add(cluster)
-        self.last_poll_error = (proc.stderr or "").strip()[
-            :200
-        ] or f"squeue exited {proc.returncode}"
+        self.last_poll_error = error[:200]
         log_event(
             logger,
             level,

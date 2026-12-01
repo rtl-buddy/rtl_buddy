@@ -4,6 +4,7 @@ polling and cancellation, all against a faked subprocess layer.
 
 from __future__ import annotations
 
+import errno
 import math
 import shlex
 import subprocess
@@ -16,8 +17,15 @@ import pytest
 from rtl_buddy.config.dispatch import DispatchConfigFile, JobResources
 from rtl_buddy.dispatch import base as base_module
 from rtl_buddy.dispatch.base import JobHandle, TestJobSpec
+from rtl_buddy.dispatch.run_manifest import (
+    STATUS_CANCELLED,
+    STATUS_RUNNING,
+    load_run_manifest,
+    write_run_manifest,
+)
 from rtl_buddy.dispatch.slurm import SlurmDispatchBackend
 from rtl_buddy.errors import FatalRtlBuddyError
+from rtl_buddy.rtl_buddy import RtlBuddy
 from rtl_buddy.seed_mode import SeedMode
 
 from rtl_buddy.dispatch import slurm as slurm_module
@@ -693,6 +701,196 @@ def test_a_failed_poll_still_honours_max_wait(monkeypatch):
 
     with pytest.raises(FatalRtlBuddyError, match="max-wait"):
         backend.wait_all([JobHandle("7", _spec())])
+
+
+def _eagain():
+    """What `subprocess.run` raises when fork fails on a host out of processes."""
+    return BlockingIOError(errno.EAGAIN, "Resource temporarily unavailable")
+
+
+def _spawn_failing_run(calls, answers):
+    """`subprocess.run` stand-in that records argv and raises or returns `answers` in turn.
+
+    An exception in `answers` is raised, as a child that never started; with
+    `answers` exhausted every call fails to spawn.
+    """
+
+    def run(argv, capture_output=True, text=True, cwd=None, timeout=None):
+        calls.append(list(argv))
+        answer = answers.pop(0) if answers else _eagain()
+        if isinstance(answer, BaseException):
+            raise answer
+        return answer
+
+    return run
+
+
+def test_an_squeue_that_cannot_be_started_is_an_unknown_poll(monkeypatch, caplog):
+    """A spawn failure is an unanswered poll, not a crash.
+
+    A `BlockingIOError` raised before squeue starts used to escape `_poll_queue` and
+    kill the head, orphaning healthy jobs.
+    """
+    import logging
+
+    calls = []
+    monkeypatch.setattr(
+        slurm_module.subprocess, "run", _spawn_failing_run(calls, [_eagain()])
+    )
+    backend = SlurmDispatchBackend(DispatchConfigFile().initialise())
+
+    with caplog.at_level("DEBUG"):
+        answer = backend._poll_queue(["12345"], cluster=None, cwd=".", timeout_s=10)
+
+    assert answer == ([], "unknown")
+    # The spawn was attempted, and failed, exactly once.
+    assert [argv[0] for argv in calls] == ["squeue"]
+    assert backend.last_poll_error == (
+        f"squeue could not be started: [Errno {errno.EAGAIN}] "
+        "Resource temporarily unavailable"
+    )
+    (record,) = [
+        r
+        for r in caplog.records
+        if r.__dict__.get("rtl_event") == "dispatch.wait_poll_failed"
+    ]
+    assert record.levelno == logging.WARNING
+    assert record.__dict__["rtl_fields"]["error"] == backend.last_poll_error
+
+
+def test_the_drain_wait_rides_out_an_squeue_spawn_failure(monkeypatch, caplog):
+    """A poll that could not start squeue keeps the jobs outstanding; the next poll
+    that answers resumes the wait, and nothing is cancelled.
+    """
+    calls = []
+    answers = [
+        _eagain(),
+        SimpleNamespace(
+            returncode=0, stdout="7|None|RUNNING|0:30|rb:basic\n", stderr=""
+        ),
+        SimpleNamespace(returncode=0, stdout="", stderr=""),
+    ]
+    monkeypatch.setattr(
+        slurm_module.subprocess, "run", _spawn_failing_run(calls, answers)
+    )
+    monkeypatch.setattr(slurm_module.time, "sleep", lambda s: None)
+    backend = SlurmDispatchBackend(DispatchConfigFile(poll_interval=0.0))
+
+    with caplog.at_level("DEBUG"):
+        backend.wait_all([JobHandle("7", _spec())])
+
+    # Three polls, the first of which failed to spawn: the wait ended on the empty
+    # answer, not on the failure, and cancelled nothing.
+    assert [argv[0] for argv in calls] == ["squeue"] * 3
+    assert answers == []
+    (fields,) = _events(caplog, "dispatch.wait_poll_failed")
+    assert "Resource temporarily unavailable" in fields["error"]
+
+
+def test_an_squeue_that_never_starts_ends_in_max_wait_and_cleanup_keeps_the_record(
+    monkeypatch, tmp_path, caplog
+):
+    """With the host out of processes for the whole wait, `max-wait` ends it as for any
+    unanswered poll. The head's cleanup cannot confirm the jobs left either, so its
+    record stays `running` for `--orphans adopt`, and the error the user sees is the
+    `max-wait` one, not the spawn failure.
+    """
+    ticks = iter(range(0, 10**9, 100))
+    monkeypatch.setattr(slurm_module.time, "monotonic", lambda: float(next(ticks)))
+    monkeypatch.setattr(slurm_module.time, "sleep", lambda s: None)
+    calls = []
+    # Every squeue and scancel fails to spawn.
+    monkeypatch.setattr(slurm_module.subprocess, "run", _spawn_failing_run(calls, []))
+    backend = SlurmDispatchBackend(DispatchConfigFile(poll_interval=0.0, max_wait=10.0))
+    manifest = write_run_manifest(
+        tmp_path / "run.json",
+        run_token="tok",
+        backend="slurm",
+        started_at="2026-01-01T00:00:00Z",
+        suite_config=tmp_path / "tests.yaml",
+        plan=tmp_path / "plan.json",
+        rows=[],
+        status=STATUS_RUNNING,
+    )
+    state = {
+        "run_manifest": manifest,
+        "run_token": "tok",
+        "build_handle": JobHandle("40", _spec()),
+        "pending": [(0, JobHandle("41_1", _spec(run_id=1)))],
+    }
+
+    with caplog.at_level("DEBUG"):
+        with pytest.raises(FatalRtlBuddyError, match="max-wait"):
+            RtlBuddy(name="test_slurm_eagain")._wait_or_cancel(backend, state)
+
+    commands = [argv[0] for argv in calls]
+    # The wait polled, the cancel was attempted, and the cleanup polled again: every
+    # one of them failed to spawn.
+    assert commands[0] == "squeue"
+    assert "scancel" in commands
+    assert commands[commands.index("scancel") + 1 :].count("squeue") >= 1
+    assert "could not be started" in backend.last_poll_error
+    payload, _ = load_run_manifest(manifest)
+    assert payload["status"] == STATUS_RUNNING
+    (fields,) = _events(caplog, "dispatch.orphans_cancel_failed")
+    assert fields["jobs"] == 2
+
+
+def test_cleanup_confirms_the_cancel_once_squeue_starts_again(monkeypatch, tmp_path):
+    """The cleanup's re-probe treats a spawn failure as "still live" and asks again;
+    once squeue answers that the jobs are gone, the record is closed `cancelled`.
+    """
+    monkeypatch.setattr(slurm_module.time, "sleep", lambda s: None)
+    calls = []
+    answers = [_eagain(), SimpleNamespace(returncode=0, stdout="", stderr="")]
+    monkeypatch.setattr(
+        slurm_module.subprocess, "run", _spawn_failing_run(calls, answers)
+    )
+    backend = SlurmDispatchBackend(DispatchConfigFile().initialise())
+    manifest = write_run_manifest(
+        tmp_path / "run.json",
+        run_token="tok",
+        backend="slurm",
+        started_at="2026-01-01T00:00:00Z",
+        suite_config=tmp_path / "tests.yaml",
+        plan=tmp_path / "plan.json",
+        rows=[],
+        status=STATUS_RUNNING,
+    )
+    state = {"run_manifest": manifest, "build_handle": JobHandle("40", _spec())}
+
+    RtlBuddy(name="test_slurm_eagain")._close_cancelled_run_manifest(backend, state)
+
+    assert [argv[0] for argv in calls] == ["squeue", "squeue"]
+    assert answers == []
+    payload, _ = load_run_manifest(manifest)
+    assert payload["status"] == STATUS_CANCELLED
+
+
+def test_queue_readers_report_an_squeue_spawn_failure_as_unknown(monkeypatch):
+    """`live_job_ids` reports the ids live and `queue_states` reports no answer; the
+    next poll that starts reads the queue as usual.
+    """
+    calls = []
+    answers = [
+        _eagain(),
+        SimpleNamespace(returncode=0, stdout="", stderr=""),
+        _eagain(),
+        SimpleNamespace(returncode=0, stdout="", stderr=""),
+    ]
+    monkeypatch.setattr(
+        slurm_module.subprocess, "run", _spawn_failing_run(calls, answers)
+    )
+    backend = SlurmDispatchBackend(DispatchConfigFile().initialise())
+    handles = [JobHandle("91", _spec()), JobHandle("92_1", _spec(run_id=1))]
+
+    assert backend.live_job_ids(handles, timeout_s=5.0) == {"91", "92_1"}
+    assert backend.live_job_ids(handles, timeout_s=5.0) == set()
+    assert backend.queue_states(handles, timeout_s=5.0) is None
+    assert "Resource temporarily unavailable" in backend.last_poll_error
+    assert backend.queue_states(handles, timeout_s=5.0) == {}
+    assert answers == []
+    assert [argv[0] for argv in calls] == ["squeue"] * 4
 
 
 def test_wait_all_no_handles_is_a_no_op(monkeypatch):
