@@ -39,6 +39,7 @@ from ..config.pnr import (
 )
 from ..config.pnr_cts import CtsRepairClockNets, CtsSinkClustering
 from ..config.pnr_global_route import GlobalRoute
+from ..config.pnr_pad_ring import PAD_RING_SIDES
 from ..config.pnr_signoff import Signoff, effective_gates
 from ..config.pnr_repair import (
     GlobalRouteRepair,
@@ -102,6 +103,8 @@ _MACROS_FILE = "macros.tcl"
 _PINS_FILE = "pins.tcl"
 # Skips `place_pins` when every signal port already has a fixed pin; see `_place_pins_block`.
 _PLACE_PINS_FILE = "place_pins.tcl"
+# The pad ring procedures, substituted only when the run has `floorplan.pad-ring`.
+_PAD_RING_FILE = "pad_ring.tcl"
 # The OpenROAD#11735 workaround for macros turned by 90 degrees; see `_global_placement_blocks`.
 _ROTATED_MACROS_FILE = "rotated_macros.tcl"
 # Makes the supply ports power and ground ports before the final reports; see `_supply_ports_block`.
@@ -1579,6 +1582,8 @@ class GdsExport:
     missing_cells: list[str] = dc_field(default_factory=list)
     allowed_empty_cells: list[str] = dc_field(default_factory=list)
     desc: str = ""
+    # `seal-ring` and `metal-fill` -> `added` or `failed`, for each the run asked for.
+    gds_steps: dict[str, str] = dc_field(default_factory=dict)
 
     @property
     def delivered(self) -> bool:
@@ -1600,7 +1605,35 @@ class GdsExport:
             "gds_missing_cells": list(self.missing_cells),
             "gds_missing_cell_count": len(self.missing_cells) or None,
             "gds_allowed_empty_cells": list(self.allowed_empty_cells),
+            "gds_seal_ring": self.gds_steps.get("seal-ring"),
+            "gds_metal_fill": self.gds_steps.get("metal-fill"),
         }
+
+
+#: `seal-ring` and `metal-fill`, in the order they run on the streamed GDS.
+GDS_STEPS = ("seal-ring", "metal-fill")
+GDS_STEP_ADDED = "added"
+GDS_STEP_FAILED = "failed"
+
+_DEF_DIEAREA_RE = re.compile(r"^\s*DIEAREA\s+((?:\(\s*-?\d+\s+-?\d+\s*\)\s*)+);", re.M)
+_DEF_UNITS_RE = re.compile(r"^\s*UNITS\s+DISTANCE\s+MICRONS\s+(\d+)\s*;", re.M)
+
+
+def read_def_die_size(path: str) -> tuple[float, float] | None:
+    """Return the width and height in microns of the DEF's `DIEAREA`, or None without one."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(_DEF_HEADER_BYTES).decode("utf-8", "replace")
+    except OSError:
+        return None
+    units = _DEF_UNITS_RE.search(head)
+    area = _DEF_DIEAREA_RE.search(head)
+    if units is None or area is None:
+        return None
+    values = [int(v) for v in re.findall(r"-?\d+", area.group(1))]
+    xs, ys = values[0::2], values[1::2]
+    scale = int(units.group(1))
+    return (max(xs) - min(xs)) / scale, (max(ys) - min(ys)) / scale
 
 
 def describe_missing_cells(cells: list[str]) -> str:
@@ -1860,6 +1893,27 @@ def _tcl_path_word(path: str) -> str:
     return path
 
 
+def _pad_ring_setup_problem(pnr_cfg, pdk) -> str | None:
+    """Why the run's pad ring, seal ring or metal fill needs PDK keys the PDK lacks, or None."""
+    wanted = [
+        (pnr_cfg.get_pad_ring() is not None, "floorplan.pad-ring", "pad-ring"),
+        (pnr_cfg.get_seal_ring(), "seal-ring", "seal-ring"),
+        (pnr_cfg.get_metal_fill(), "metal-fill", "metal-fill"),
+    ]
+    getters = {
+        "pad-ring": pdk.get_pad_ring,
+        "seal-ring": pdk.get_seal_ring,
+        "metal-fill": pdk.get_metal_fill,
+    }
+    for on, run_key, pdk_key in wanted:
+        if on and getters[pdk_key]() is None:
+            return (
+                f"{run_key} needs the PDK's {pdk_key} entry; PDK "
+                f"'{pdk.get_name()}' has none"
+            )
+    return None
+
+
 def _tcl_list(items) -> str:
     """A braced Tcl list of names `config.pnr` has already checked for Tcl-unsafe characters."""
     return "{" + " ".join(items) + "}"
@@ -1930,6 +1984,59 @@ def _place_pins_block(fp: PnrFloorplan) -> str:
         "} else {\n"
         f"    {_PLACE_PINS}\n"
         "}"
+    )
+
+
+def _pad_ring_sites_block(pdk) -> str:
+    """Return the PDK's `pad-ring.fake-sites` as `make_fake_io_site` commands, which must follow the technology LEF and precede the pad LEFs that name the sites; "" without any."""
+    ring = pdk.get_pad_ring()
+    if ring is None or not ring.fake_sites:
+        return ""
+    return "".join(
+        f"make_fake_io_site -name {name} -width {_tcl_exact(width)} "
+        f"-height {_tcl_exact(height)}\n"
+        for name, width, height in ring.fake_sites
+    )
+
+
+def _pad_ring_sides_tcl(fp: PnrFloorplan) -> str:
+    sides = " ".join(
+        f"{side} {_tcl_list(fp.pad_ring.side(side))}" for side in PAD_RING_SIDES
+    )
+    return f"[dict create {sides}]"
+
+
+def _pad_ring_block(fp: PnrFloorplan, pdk) -> str:
+    """Return the Tcl that places the pad ring after the floorplan, or "" without `floorplan.pad-ring`."""
+    if fp.pad_ring is None:
+        return ""
+    ring = pdk.get_pad_ring()
+    step = "{}" if ring.spacing_step is None else _tcl_exact(ring.spacing_step)
+    config = (
+        f"[dict create io_site {ring.io_site} corner_site {ring.corner_site} "
+        f"corner {ring.corner} fill {_tcl_list(ring.fill_cells)} "
+        f"edge {_tcl_exact(ring.edge_spacing)} step {step}]"
+    )
+    helper = files(_TEMPLATE_PACKAGE).joinpath(_PAD_RING_FILE).read_text()
+    return (
+        f'puts ">>> Pad ring (floorplan.pad-ring)"\n{helper.rstrip()}\n'
+        f"rb::pad_ring::place {_pad_ring_sides_tcl(fp)} {config}\n"
+    )
+
+
+def _pad_ring_terminals_block(fp: PnrFloorplan, pdk) -> str:
+    """Return the Tcl that makes each pad's bond pin its net's port terminal, in place of `place_pins`.
+
+    The power grid's global connections are applied first, so a pad's supply pins are on their nets before the ring is connected by abutment and the supply pads get terminals.
+    """
+    terminals = " ".join(
+        f"{master} {pin}" for master, pin in pdk.get_pad_ring().bond_terminals
+    )
+    return (
+        'puts ">>> Pad ring bond terminals"\n'
+        "rb::global_connect\n"
+        f"rb::pad_ring::terminals {_pad_ring_sides_tcl(fp)} "
+        f"[dict create {terminals}]"
     )
 
 
@@ -4008,7 +4115,13 @@ class OpenRoadPnr:
         substitutions = {
             "pin_constraints_tcl": pin_constraints_tcl,
             "floorplan_pins_block": _floorplan_pins_block(fp),
-            "place_pins_block": _place_pins_block(fp),
+            "place_pins_block": (
+                _pad_ring_terminals_block(fp, pdk)
+                if fp.pad_ring is not None
+                else _place_pins_block(fp)
+            ),
+            "pad_ring_block": _pad_ring_block(fp, pdk),
+            "pad_ring_sites": _pad_ring_sites_block(pdk),
             **_header_substitutions(self.pnr_cfg, platform, netlist, self.artefact_dir),
             "read_liberty": read_liberty,
             "scenes_block": scenes_block,
@@ -5501,9 +5614,98 @@ class OpenRoadPnr:
 
         Covers gather, validate, stream out, read the report and render, and needs no OpenROAD. `in_def` streams another DEF than `<design>.def`; every other input still comes from the run's configuration.
         """
+        in_def = in_def or os.path.join(self.artefact_dir, f"{design}.def")
+        export = self._run_def2stream(platform, design, in_def=in_def)
         return self._render_and_gate(
-            platform, self._run_def2stream(platform, design, in_def=in_def), design
+            platform, self._run_gds_steps(platform, export, in_def), design
         )
+
+    def _run_gds_steps(self, platform, export: GdsExport, in_def: str) -> GdsExport:
+        """Run the PDK's seal ring and metal fill scripts on the streamed GDS, as the run asks.
+
+        Each script reads the GDS and writes a new one, which replaces it only when the script succeeds. The first failure stops the steps and leaves the GDS as the previous step wrote it, reported incomplete: `preview` keeps it, `strict` removes it.
+        """
+        wanted = {
+            "seal-ring": self.pnr_cfg.get_seal_ring(),
+            "metal-fill": self.pnr_cfg.get_metal_fill(),
+        }
+        steps = [key for key in GDS_STEPS if wanted[key]]
+        if export.gds_path is None or not steps:
+            return export
+        pdk = platform.get_pdk()
+        scripts = {"seal-ring": pdk.get_seal_ring(), "metal-fill": pdk.get_metal_fill()}
+        die = read_def_die_size(in_def)
+        done: dict[str, str] = {}
+        for key in steps:
+            problem = (
+                "the routed DEF has no DIEAREA"
+                if die is None
+                else self._run_gds_script(key, scripts[key], export.gds_path, die)
+            )
+            if problem is not None:
+                done[key] = GDS_STEP_FAILED
+                note = f"{key} failed: {problem}"
+                return replace(
+                    export,
+                    status=GDS_INCOMPLETE
+                    if export.status == GDS_COMPLETE
+                    else export.status,
+                    desc=f"{export.desc}; {note}" if export.desc else note,
+                    gds_steps=done,
+                )
+            done[key] = GDS_STEP_ADDED
+        return replace(export, gds_steps=done)
+
+    def _run_gds_script(
+        self, key: str, script, gds_path: str, die: tuple[float, float]
+    ) -> str | None:
+        """Run one `seal-ring` or `metal-fill` script on `gds_path`; return why it failed, or None when it replaced the GDS.
+
+        The script gets `input`, `output`, `die_width` and `die_height` (microns) and the PDK's defines as `-rd` variables; its log is `klayout.<key>.log`.
+        """
+        klayout = _resolve_klayout_exe()
+        if not klayout:
+            return "KLayout not found on PATH"
+        if not os.path.isfile(script.script):
+            return f"script {script.script} not on disk"
+        out = f"{gds_path}.{key}.tmp"
+        width, height = die
+        cmd = [klayout, "-b", "-r", script.script]
+        for name, value in (
+            ("input", gds_path),
+            ("output", out),
+            ("die_width", f"{width:g}"),
+            ("die_height", f"{height:g}"),
+            *script.defines,
+        ):
+            cmd += ["-rd", f"{name}={value}"]
+        log_path = os.path.join(self.artefact_dir, f"klayout.{key}.log")
+        clear_stale_artefacts([out], owner=self.pnr_cfg.get_name())
+        with task_status(f"pnr {self.pnr_cfg.get_name()} [klayout {key}]"):
+            r = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        Path(log_path).write_text((r.stdout or "") + (r.stderr or ""))
+        if r.returncode != 0 or not os.path.isfile(out) or os.path.getsize(out) == 0:
+            clear_stale_artefacts([out], owner=self.pnr_cfg.get_name())
+            log_event(
+                logger,
+                self._gds_log_level(),
+                "pnr.gds_step_failed",
+                pnr=self.pnr_cfg.get_name(),
+                step=key,
+                returncode=r.returncode,
+                log=log_path,
+            )
+            return f"KLayout exited {r.returncode}; see {log_path}"
+        os.replace(out, gds_path)
+        log_event(
+            logger,
+            logging.INFO,
+            "pnr.gds_step_done",
+            pnr=self.pnr_cfg.get_name(),
+            step=key,
+            log=log_path,
+        )
+        return None
 
     def rerender_layout(self, platform, design: str) -> GdsExport:
         """Render the PNG again from the GDS already in the artefact directory.
@@ -5605,6 +5807,7 @@ class OpenRoadPnr:
         self, platform, design: str, *, in_def: str | None = None
     ) -> GdsExport:
         pdk = platform.get_pdk()
+        in_def = in_def or os.path.join(self.artefact_dir, f"{design}.def")
         inputs = self.gather_def2stream_inputs(platform)
         if not inputs.tech:
             log_event(
@@ -5640,7 +5843,6 @@ class OpenRoadPnr:
             return self._export_failed(
                 f"{len(inputs.missing)} configured input(s) not on disk"
             )
-        in_def = in_def or os.path.join(self.artefact_dir, f"{design}.def")
         out_gds = os.path.join(self.artefact_dir, f"{design}.gds")
         report_path = self._def2stream_report_path()
         inputs_json = self._write_def2stream_inputs(inputs)
@@ -5652,7 +5854,7 @@ class OpenRoadPnr:
             "-rd",
             f"tech_file={inputs.tech}",
             "-rd",
-            "layer_map=",
+            f"layer_map={pdk.get_klayout_layer_map()}",
             "-rd",
             f"in_def={in_def}",
             "-rd",
@@ -5962,6 +6164,7 @@ class OpenRoadPnr:
                 "delivered": export.delivered,
                 "missing_cells": list(export.missing_cells),
                 "allowed_empty_cells": list(export.allowed_empty_cells),
+                "gds_steps": dict(export.gds_steps),
                 "desc": export.desc,
             },
         }
@@ -6416,22 +6619,28 @@ class OpenRoadPnr:
         )
 
     def _check_routed_placement(self, log_text: str) -> str | None:
-        """Compare the routed DEF with the macros and pins the floorplan fixed; return the failure description, or None when they agree.
+        """Compare the routed DEF with the macros, pads and pins the floorplan fixed; return the failure description, or None when they agree.
 
-        The flow tags each located macro and exact pin as placed (see `pnr_placement_check`); a run without either has nothing to compare.
+        The flow tags each located macro, pad and exact pin as placed (see `pnr_placement_check`); a run without any has nothing to compare.
         """
         fp = self.pnr_cfg.get_floorplan()
         located = sum(1 for m in fp.macros if m.location is not None)
         exact = any(p.location is not None for p in fp.pins)
-        if not located and not exact:
+        pads = len(fp.pad_ring.names()) if fp.pad_ring is not None else 0
+        if not located and not exact and not pads:
             return None
         tags = pnr_placement_check.parse_tags(log_text)
         design = self.pnr_cfg.resolve_synth_cfg().get_top()
         def_path = os.path.join(self.artefact_dir, f"{design}.def")
-        if len(tags.macros) != located or (exact and not tags.pins):
+        if (
+            len(tags.macros) != located
+            or (exact and not tags.pins)
+            or len(tags.pads) != pads
+        ):
             problems = [
-                f"pnr.log reports {len(tags.macros)} of {located} located macro(s) and "
-                f"{len(tags.pins)} exact pin(s); expected every one"
+                f"pnr.log reports {len(tags.macros)} of {located} located macro(s), "
+                f"{len(tags.pads)} of {pads} pad(s) and {len(tags.pins)} exact "
+                "pin(s); expected every one"
             ]
         else:
             try:
@@ -6445,6 +6654,7 @@ class OpenRoadPnr:
                 "pnr.routed_check_passed",
                 pnr=self.pnr_cfg.get_name(),
                 macros=len(tags.macros),
+                pads=len(tags.pads),
                 pins=len(tags.pins),
                 def_path=def_path,
             )
@@ -7696,7 +7906,21 @@ class OpenRoadPnr:
                 name=self.name + "/results", desc=str(e), fail_stage="setup"
             )
         pdk = platform.get_pdk()
-        if not (pdk.get_pin_layer_horizontal() and pdk.get_pin_layer_vertical()):
+        problem = _pad_ring_setup_problem(self.pnr_cfg, pdk)
+        if problem is not None:
+            log_event(
+                logger,
+                logging.ERROR,
+                "pnr.setup_invalid",
+                pnr=self.pnr_cfg.get_name(),
+                error=problem,
+            )
+            return PnrFailResults(
+                name=self.name + "/results", desc=problem, fail_stage="setup"
+            )
+        if self.pnr_cfg.get_pad_ring() is None and not (
+            pdk.get_pin_layer_horizontal() and pdk.get_pin_layer_vertical()
+        ):
             log_event(
                 logger,
                 logging.ERROR,

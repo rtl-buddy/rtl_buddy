@@ -1,11 +1,18 @@
 import logging
 import os
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
 from serde import serde, field
 
 from ..errors import FatalRtlBuddyError
+from .pnr_pad_ring import (
+    PDK_PAD_RING_SPEC,
+    PdkPadRing,
+    PdkPadRingFile,
+    load_pdk_pad_ring,
+)
 from .pnr_repair import UNSET, RepairDesignFile, read_placement_repair_design
 from .unknown_keys import KeySpec
 
@@ -360,6 +367,62 @@ def _validate_dont_use_cells(
     return validated
 
 
+@serde
+class GdsScriptFile:
+    """`seal-ring:` or `metal-fill:` of a `cfg-pdks` entry: a KLayout script that rewrites the streamed GDS, and the `-rd` defines it takes. Typed loosely so `_load_gds_script` names a bad value."""
+
+    script: Any = None
+    defines: Any = None
+
+
+@dataclass(frozen=True)
+class GdsScript:
+    """A KLayout script that reads the GDS `input` and writes `output`, given the die size and `defines`."""
+
+    script: str
+    defines: tuple[tuple[str, str], ...] = ()
+
+
+#: The `-rd` defines `rb pnr` gives every `seal-ring` and `metal-fill` script.
+GDS_SCRIPT_RESERVED_DEFINES = ("input", "output", "die_width", "die_height")
+
+
+def _load_gds_script(
+    pdk: str, key: str, entry: GdsScriptFile | None, resolve
+) -> GdsScript | None:
+    if entry is None:
+        return None
+    where = f"PDK '{pdk}': {key}"
+    if not isinstance(entry.script, str) or not entry.script:
+        raise FatalRtlBuddyError(f"{where}.script must name a KLayout script")
+    defines = entry.defines if entry.defines is not None else {}
+    if not isinstance(defines, dict):
+        raise FatalRtlBuddyError(
+            f"{where}.defines must map a name to a value, got {defines!r}"
+        )
+    pairs = []
+    for name, value in defines.items():
+        if not isinstance(name, str) or not name.isidentifier():
+            raise FatalRtlBuddyError(
+                f"{where}.defines key {name!r} must be a script variable name"
+            )
+        if name in GDS_SCRIPT_RESERVED_DEFINES:
+            raise FatalRtlBuddyError(
+                f"{where}.defines sets {name}, which rb pnr sets itself"
+            )
+        if isinstance(value, bool):
+            value = "true" if value else "false"
+        elif isinstance(value, (int, float, str)):
+            value = str(value)
+        else:
+            raise FatalRtlBuddyError(
+                f"{where}.defines.{name} must be a string, number or boolean, "
+                f"got {value!r}"
+            )
+        pairs.append((name, value))
+    return GdsScript(script=resolve(entry.script), defines=tuple(pairs))
+
+
 def merge_dont_use_cells(pdk_cells: list[str], platform_cells: list[str]) -> list[str]:
     """A platform's `dont-use-cells` appended to its PDK's, duplicates removed.
 
@@ -402,12 +465,25 @@ class PdkConfigFile:
     layer_rc_tcl: str = field(rename="layer-rc-tcl", default="")
     tapcell_tcl: str = field(rename="tapcell-tcl", default="")
     platform_tcl: str = field(rename="platform-tcl", default="")
+    # Pad ring cells and geometry, for runs with `floorplan.pad-ring`.
+    pad_ring: PdkPadRingFile | None = field(rename="pad-ring", default=None)
+    # KLayout scripts run on the streamed GDS when a run sets `seal-ring` or `metal-fill`.
+    seal_ring: GdsScriptFile | None = field(rename="seal-ring", default=None)
+    metal_fill: GdsScriptFile | None = field(rename="metal-fill", default=None)
+    # KLayout LEF/DEF layer map for stream-out, for a technology file that names none.
+    klayout_layer_map: str = field(rename="klayout-layer-map", default="")
 
 
 #: The keys of one `cfg-pdks` entry, for the unknown-key check.
 PDK_SPEC = KeySpec(
     PdkConfigFile,
-    {"pin-layers": KeySpec(PdkPinLayersFile), "placement": PLACEMENT_SPEC},
+    {
+        "pin-layers": KeySpec(PdkPinLayersFile),
+        "placement": PLACEMENT_SPEC,
+        "pad-ring": PDK_PAD_RING_SPEC,
+        "seal-ring": KeySpec(GdsScriptFile),
+        "metal-fill": KeySpec(GdsScriptFile),
+    },
 )
 
 
@@ -452,6 +528,14 @@ class PdkConfig:
             "tracks-tcl": _resolve(cfg.tracks_tcl),
             "tapcell-tcl": _resolve(cfg.tapcell_tcl),
         }
+        self._pad_ring = load_pdk_pad_ring(cfg.name, cfg.pad_ring)
+        self._seal_ring = _load_gds_script(
+            cfg.name, "seal-ring", cfg.seal_ring, _resolve
+        )
+        self._metal_fill = _load_gds_script(
+            cfg.name, "metal-fill", cfg.metal_fill, _resolve
+        )
+        self._klayout_layer_map = _resolve(cfg.klayout_layer_map)
 
     def get_name(self) -> str:
         return self._name
@@ -612,3 +696,19 @@ class PdkConfig:
     def get_tcl_hooks(self) -> dict[str, str]:
         """The configured Tcl hooks as `{yaml-key: resolved path}`, unset ones omitted, in flow order."""
         return {k: v for k, v in self._tcl_hooks.items() if v}
+
+    def get_pad_ring(self) -> PdkPadRing | None:
+        """The validated `pad-ring` entry, or `None` when unset."""
+        return self._pad_ring
+
+    def get_seal_ring(self) -> GdsScript | None:
+        """The seal ring script with its defines, or `None` when unset."""
+        return self._seal_ring
+
+    def get_metal_fill(self) -> GdsScript | None:
+        """The metal fill script with its defines, or `None` when unset."""
+        return self._metal_fill
+
+    def get_klayout_layer_map(self) -> str:
+        """Resolved path to the stream-out layer map, or `""` when unset."""
+        return self._klayout_layer_map

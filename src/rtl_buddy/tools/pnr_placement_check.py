@@ -1,15 +1,17 @@
-"""Check the routed DEF against the macros and pins the floorplan fixed.
+"""Check the routed DEF against the macros, pads and pins the floorplan fixed.
 
-`macros.tcl` and `pins.tcl` print each located macro and exact pin as placed, in DBU, on tagged log lines. After OpenROAD succeeds, `rb pnr` reads the routed DEF's COMPONENTS and PINS sections and compares them at full precision, so a step that moved a fixed macro or pin fails the run instead of passing with a different floorplan.
+`macros.tcl`, `pad_ring.tcl` and `pins.tcl` print each located macro, pad and exact pin as placed, in DBU, on tagged log lines. After OpenROAD succeeds, `rb pnr` reads the routed DEF's COMPONENTS and PINS sections and compares them at full precision, so a step that moved a fixed macro, pad or pin fails the run instead of passing with a different floorplan.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
 
 #: Printed by `macros.tcl` and the pins block: the database units per micron the tags are in.
 DBU_TAG = "RB-FLOORPLAN-DBU:"
 #: `RB-FLOORPLAN-MACRO: x y orientation name`, the located macro's lower-left corner in DBU.
 MACRO_TAG = "RB-FLOORPLAN-MACRO:"
+#: `RB-FLOORPLAN-PAD: x y orientation name`, the placed pad's lower-left corner in DBU.
+PAD_TAG = "RB-FLOORPLAN-PAD:"
 #: `RB-FLOORPLAN-PIN: x0 y0 x1 y1 layer name`, the exact pin's box in DBU.
 PIN_TAG = "RB-FLOORPLAN-PIN:"
 #: `RB-PINS-COMPLETE: class count ports...`, one line per `floorplan.pins-complete` error class.
@@ -40,36 +42,40 @@ _SHOWN = 3
 
 @dataclass(frozen=True)
 class FloorplanTags:
-    """The located macros and exact pins the flow reported, in database units."""
+    """The located macros, pads and exact pins the flow reported, in database units."""
 
     dbu: int | None
     # name -> (x, y, OpenDB orientation)
     macros: dict[str, tuple[int, int, str]]
     # name -> (layer, (x0, y0, x1, y1))
     pins: dict[str, tuple[str, tuple[int, int, int, int]]]
+    # name -> (x, y, OpenDB orientation)
+    pads: dict[str, tuple[int, int, str]] = field(default_factory=dict)
 
 
 def parse_tags(log_text: str) -> FloorplanTags:
     """Return the floorplan tags in an OpenROAD log; a later line for the same name wins, as the later placement does."""
     dbu = None
     macros: dict[str, tuple[int, int, str]] = {}
+    pads: dict[str, tuple[int, int, str]] = {}
     pins: dict[str, tuple[str, tuple[int, int, int, int]]] = {}
     for line in log_text.splitlines():
         if not line.startswith("RB-"):
             continue
-        if line.startswith(MACRO_TAG):
-            parts = line[len(MACRO_TAG) :].split(maxsplit=3)
-            if len(parts) == 4:
-                x, y, orient, name = parts
-                macros[name] = (int(x), int(y), orient)
-        elif line.startswith(PIN_TAG):
+        for tag, found in ((MACRO_TAG, macros), (PAD_TAG, pads)):
+            if line.startswith(tag):
+                parts = line[len(tag) :].split(maxsplit=3)
+                if len(parts) == 4:
+                    x, y, orient, name = parts
+                    found[name] = (int(x), int(y), orient)
+        if line.startswith(PIN_TAG):
             parts = line[len(PIN_TAG) :].split(maxsplit=5)
             if len(parts) == 6:
                 x0, y0, x1, y1, layer, name = parts
                 pins[name] = (layer, (int(x0), int(y0), int(x1), int(y1)))
         elif line.startswith(DBU_TAG):
             dbu = int(line[len(DBU_TAG) :].strip())
-    return FloorplanTags(dbu=dbu, macros=macros, pins=pins)
+    return FloorplanTags(dbu=dbu, macros=macros, pins=pins, pads=pads)
 
 
 def parse_pins_complete(log_text: str) -> list[tuple[str, int, list[str]]]:
@@ -223,9 +229,11 @@ def read_def_placement(path: str, macros, pins) -> tuple[int | None, dict, dict]
 
 def check_routed_def(tags: FloorplanTags, def_path: str) -> list[str]:
     """Return a description of each difference between the tagged floorplan and the routed DEF; empty when they agree."""
-    if not tags.macros and not tags.pins:
+    if not tags.macros and not tags.pins and not tags.pads:
         return []
-    units, components, def_pins = read_def_placement(def_path, tags.macros, tags.pins)
+    units, components, def_pins = read_def_placement(
+        def_path, [*tags.macros, *tags.pads], tags.pins
+    )
     if units is None or tags.dbu is None:
         return [f"{def_path} has no UNITS DISTANCE MICRONS, or the log no {DBU_TAG}"]
     scale = Fraction(units, tags.dbu)
@@ -237,17 +245,18 @@ def check_routed_def(tags: FloorplanTags, def_path: str) -> list[str]:
         return int(value * scale)
 
     problems = []
-    for name, (x, y, orient) in tags.macros.items():
-        placed = components.get(_key(name))
-        want = (_def_units(x), _def_units(y), DEF_ORIENT.get(orient, orient))
-        if placed is None:
-            problems.append(f"macro {name} is not placed in the routed DEF")
-        elif tuple(placed) != want:
-            problems.append(
-                f"macro {name} is at ({placed[0]}, {placed[1]}) {placed[2]} in the "
-                f"routed DEF, not ({want[0]}, {want[1]}) {want[2]} "
-                f"as the floorplan placed it (DEF units)"
-            )
+    for kind, placed_by_flow in (("macro", tags.macros), ("pad", tags.pads)):
+        for name, (x, y, orient) in placed_by_flow.items():
+            placed = components.get(_key(name))
+            want = (_def_units(x), _def_units(y), DEF_ORIENT.get(orient, orient))
+            if placed is None:
+                problems.append(f"{kind} {name} is not placed in the routed DEF")
+            elif tuple(placed) != want:
+                problems.append(
+                    f"{kind} {name} is at ({placed[0]}, {placed[1]}) {placed[2]} "
+                    f"in the routed DEF, not ({want[0]}, {want[1]}) {want[2]} "
+                    f"as the floorplan placed it (DEF units)"
+                )
     for name, (layer, box) in tags.pins.items():
         shapes = def_pins.get(_key(name))
         want_box = tuple(_def_units(v) for v in box)
