@@ -1900,10 +1900,19 @@ def _tcl_path_word(path: str) -> str:
     return path
 
 
-def _pad_ring_setup_problem(pnr_cfg, pdk) -> str | None:
-    """Why the run's pad ring, seal ring or metal fill needs PDK keys the PDK lacks, or None."""
+def _pad_ring_setup_problem(
+    pnr_cfg, pdk, *, gds_steps_only: bool = False
+) -> str | None:
+    """Why the run's pad ring, seal ring or metal fill needs PDK keys the PDK lacks, or None.
+
+    `gds_steps_only` checks only the seal ring and metal fill, which are all a stream-out of a saved run needs.
+    """
     wanted = [
-        (pnr_cfg.get_pad_ring() is not None, "floorplan.pad-ring", "pad-ring"),
+        (
+            not gds_steps_only and pnr_cfg.get_pad_ring() is not None,
+            "floorplan.pad-ring",
+            "pad-ring",
+        ),
         (pnr_cfg.get_seal_ring(), "seal-ring", "seal-ring"),
         (pnr_cfg.get_metal_fill(), "metal-fill", "metal-fill"),
     ]
@@ -5658,11 +5667,12 @@ class OpenRoadPnr:
         die = read_def_die_size(in_def)
         done: dict[str, str] = {}
         for key in steps:
-            problem = (
-                "the routed DEF has no DIEAREA"
-                if die is None
-                else self._run_gds_script(key, scripts[key], export.gds_path, die)
-            )
+            if scripts[key] is None:
+                problem = f"PDK '{pdk.get_name()}' has no {key} entry"
+            elif die is None:
+                problem = "the routed DEF has no DIEAREA"
+            else:
+                problem = self._run_gds_script(key, scripts[key], export.gds_path, die)
             if problem is not None:
                 done[key] = GDS_STEP_FAILED
                 note = f"{key} failed: {problem}"
@@ -6319,6 +6329,24 @@ class OpenRoadPnr:
             def_path = ckpt.def_path
         # Before validation, so a failing export leaves no previous layout behind.
         self._clear_export_outputs(design, keep_gds=png_only)
+        problem = (
+            None
+            if png_only
+            else _pad_ring_setup_problem(
+                self.pnr_cfg, platform.get_pdk(), gds_steps_only=True
+            )
+        )
+        if problem is not None:
+            log_event(
+                logger,
+                logging.ERROR,
+                "pnr.setup_invalid",
+                pnr=self.pnr_cfg.get_name(),
+                error=problem,
+            )
+            return PnrFailResults(
+                name=self.name + "/results", desc=problem, fail_stage="setup"
+            )
         if self.klayout_props and not os.path.isfile(self.klayout_props):
             log_event(
                 logger,

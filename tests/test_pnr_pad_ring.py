@@ -526,3 +526,36 @@ def test_no_steps_run_unless_the_run_asks(tmp_path, monkeypatch):
 
     assert export.gds_steps == {} and len(seen) == 1
     assert export.result_fields()["gds_metal_fill"] is None
+
+
+@pytest.mark.parametrize("key", ["seal_ring", "metal_fill"])
+def test_an_export_names_a_missing_pdk_step_as_a_setup_failure(
+    tmp_path, monkeypatch, key
+):
+    backend, artefacts = _export_backend(tmp_path, monkeypatch, mode="strict")
+    setattr(backend.pnr_cfg, key, True)
+    monkeypatch.setattr(
+        pnr_openroad.subprocess, "run", _fake_klayout(backend, "demo_top")
+    )
+
+    res = backend.export_only().results
+
+    assert res["result"] == "FAIL"
+    assert res["fail_stage"] == "setup"
+    step = key.replace("_", "-")
+    assert f"{step} needs the PDK's {step} entry" in res["desc"]
+    assert not (artefacts / "demo_top.gds").exists()
+
+
+def test_a_step_without_a_pdk_script_fails_the_step(tmp_path, monkeypatch):
+    backend, artefacts, platform, seen, pdk = _steps_backend(
+        tmp_path, monkeypatch, mode="preview"
+    )
+    pdk._seal_ring = None
+
+    export = backend.export_layout(platform, "chip_top")
+
+    assert export.status == "incomplete"
+    assert export.gds_steps == {"seal-ring": "failed"}
+    assert "seal-ring failed: PDK 'nangate45' has no seal-ring entry" in export.desc
+    assert len(seen) == 1
