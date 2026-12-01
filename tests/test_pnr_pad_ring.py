@@ -126,6 +126,8 @@ def test_pdk_pad_ring_loads_with_defaults():
     [
         ({"io_site": None}, "io-site is required"),
         ({"corner": "a b"}, "corner must be a cell or site name"),
+        ({"corner": "a\\b"}, "without .* backslashes"),
+        ({"bond_terminals": ["bi/P\\AD"]}, "bond-terminals must be a cell"),
         ({"fake_sites": {"IO": [1]}}, r"fake-sites.IO must be \[width, height\]"),
         ({"fake_sites": {"IO": [0, 1]}}, "must be a positive number"),
         ({"bond_terminals": ["bi"]}, "'<master>/<pin>'"),
@@ -315,8 +317,8 @@ def _render(tmp_path, pdk) -> str:
 
 def test_fake_sites_follow_the_technology_lef_and_precede_the_pad_lefs(tmp_path):
     text = _render(tmp_path, _pad_pdk(tmp_path))
-    sites = text.index("make_fake_io_site -name IO -width 0.1 -height 355")
-    assert "make_fake_io_site -name COR -width 355 -height 355" in text
+    sites = text.index("make_fake_io_site -name {IO} -width 0.1 -height 355")
+    assert "make_fake_io_site -name {COR} -width 355 -height 355" in text
     assert text.index("read_lef     $TECH_LEF") < sites
     assert sites < text.index("read_lef     $MACRO_LEF")
     assert sites < text.index("pdk/pads.lef")
@@ -328,7 +330,7 @@ def test_the_pad_ring_is_placed_after_the_floorplan_and_before_tie_cells(tmp_pat
     assert text.index("initialize_floorplan") < place
     assert place < text.index('puts ">>> Tie cells"')
     assert (
-        "[dict create io_site IO corner_site COR corner cor fill {fill10 fill1} "
+        "[dict create io_site {IO} corner_site {COR} corner {cor} fill {fill10 fill1} "
         "edge 26 step 1]"
     ) in text
 
@@ -337,7 +339,7 @@ def test_without_a_grid_bond_terminals_replace_place_pins(tmp_path):
     text = _render(tmp_path, _pad_pdk(tmp_path))
     assert "place_pins -hor_layers" not in text
     terminals = text.index("rb::pad_ring::terminals [dict create south")
-    assert "[dict create bi PAD dvdd DVDD]" in text
+    assert "[dict create {bi} {PAD} {dvdd} {DVDD}]" in text
     assert text.rindex("rb::global_connect\n", 0, terminals) > text.index(
         "rb::pad_ring::place"
     )
@@ -356,6 +358,24 @@ def test_with_a_grid_bond_terminals_follow_its_rules_and_precede_pdngen(tmp_path
     assert text.rindex("rb::global_connect\n", 0, terminals) > text.index(
         "rb::pad_ring::place"
     )
+
+
+def test_pdk_pad_ring_names_with_brackets_stay_literal_in_tcl(tmp_path):
+    pdk = _pad_pdk(
+        tmp_path,
+        pad_ring=_pdk_ring(
+            io_site="IO[0]", corner="cor[x]", bond_terminals=["bi[1]/PAD[0]"]
+        ),
+    )
+    ring = pdk.get_pad_ring()
+    fp = MagicMock(pad_ring=PnrPadRing(south=("p0",)))
+    place = pnr_openroad._pad_ring_block(fp, pdk).splitlines()[-1]
+    config = place[place.index("[dict create io_site") :]
+    assert _tcl(f"set result [dict get {config} io_site]") == ring.io_site
+    assert _tcl(f"set result [dict get {config} corner]") == ring.corner
+    terminals = pnr_openroad._pad_ring_terminals_block(fp, pdk).splitlines()[-1]
+    terminals = terminals[terminals.rindex("[dict create") :]
+    assert _tcl(f"set result [dict get {terminals} bi\\[1\\]]") == "PAD[0]"
 
 
 def test_an_unset_spacing_step_is_the_io_site_width(tmp_path):

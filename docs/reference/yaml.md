@@ -197,7 +197,7 @@ P&R keys, all optional. A key set at more than one level takes its value from th
 | `tracks-tcl` | PDK | `make_tracks` script, replacing the bare `make_tracks` |
 | `tapcell-tcl` | PDK, platform, run | Tap and endcap insertion, after macro placement. Unset runs `cut_rows`, which cuts the rows 2 µm around each placed macro, as ORFS does |
 | `klayout-layer-map` | PDK | LEF/DEF layer map file for stream-out, passed to KLayout's DEF reader. Unset uses the map the `klayout-tech` file names; without one, KLayout numbers the layers itself. See [Stream out GDS and PNG](../concepts/pnr.md#stream-out-gds-and-png) |
-| `pad-ring.io-site`, `pad-ring.corner-site`, `pad-ring.corner` | PDK | Required in a `pad-ring` block: the pads' site, the corner site and the corner cell. Names without whitespace, braces, quotes, `$` or `;`. See [Place a pad ring](../concepts/pnr.md#place-a-pad-ring) |
+| `pad-ring.io-site`, `pad-ring.corner-site`, `pad-ring.corner` | PDK | Required in a `pad-ring` block: the pads' site, the corner site and the corner cell. These names and those in `fake-sites`, `fill-cells` and `bond-terminals` have no whitespace, braces, quotes, `$`, `;` or backslashes. See [Place a pad ring](../concepts/pnr.md#place-a-pad-ring) |
 | `pad-ring.fake-sites` | PDK | Map of site name to `[width, height]` in µm, created with `make_fake_io_site` after the technology LEF, for sites the pad LEFs name and it lacks |
 | `pad-ring.fill-cells` | PDK | Pad fill cells, in the order `place_io_fill` tries them. Default none |
 | `pad-ring.bond-terminals` | PDK | `'<master>/<pin>'` entries, one per pad master: the pin that becomes the terminal of its net's top-level port. Default none |

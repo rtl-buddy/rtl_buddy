@@ -1935,6 +1935,11 @@ def _tcl_list(items) -> str:
     return "{" + " ".join(items) + "}"
 
 
+def _tcl_name(name: str) -> str:
+    """One name `config.pnr` has already checked for Tcl-unsafe characters, braced so `[` stays literal."""
+    return "{" + name + "}"
+
+
 def _floorplan_pins_block(fp: PnrFloorplan) -> str:
     """Return the `floorplan.pins` and pins-file Tcl run just before `place_pins`, or "" without entries or `pins-complete`.
 
@@ -2009,7 +2014,7 @@ def _pad_ring_sites_block(pdk) -> str:
     if ring is None or not ring.fake_sites:
         return ""
     return "".join(
-        f"make_fake_io_site -name {name} -width {_tcl_exact(width)} "
+        f"make_fake_io_site -name {_tcl_name(name)} -width {_tcl_exact(width)} "
         f"-height {_tcl_exact(height)}\n"
         for name, width, height in ring.fake_sites
     )
@@ -2029,8 +2034,9 @@ def _pad_ring_block(fp: PnrFloorplan, pdk) -> str:
     ring = pdk.get_pad_ring()
     step = "{}" if ring.spacing_step is None else _tcl_exact(ring.spacing_step)
     config = (
-        f"[dict create io_site {ring.io_site} corner_site {ring.corner_site} "
-        f"corner {ring.corner} fill {_tcl_list(ring.fill_cells)} "
+        f"[dict create io_site {_tcl_name(ring.io_site)} "
+        f"corner_site {_tcl_name(ring.corner_site)} "
+        f"corner {_tcl_name(ring.corner)} fill {_tcl_list(ring.fill_cells)} "
         f"edge {_tcl_exact(ring.edge_spacing)} step {step}]"
     )
     helper = files(_TEMPLATE_PACKAGE).joinpath(_PAD_RING_FILE).read_text()
@@ -2046,7 +2052,8 @@ def _pad_ring_terminals_block(fp: PnrFloorplan, pdk) -> str:
     It runs after the power grid's rules are read and before `pdngen`, or where `place_pins` would without a grid. The global connections are applied first, so a pad's supply pins are on their nets before the ring is connected by abutment and the supply pads get terminals.
     """
     terminals = " ".join(
-        f"{master} {pin}" for master, pin in pdk.get_pad_ring().bond_terminals
+        f"{_tcl_name(master)} {_tcl_name(pin)}"
+        for master, pin in pdk.get_pad_ring().bond_terminals
     )
     return (
         'puts ">>> Pad ring bond terminals"\n'

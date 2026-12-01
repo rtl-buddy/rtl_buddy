@@ -52,10 +52,15 @@ class PdkPadRing:
 
 
 def _name(where: str, key: str, value) -> str:
-    if not isinstance(value, str) or not value or _TCL_UNSAFE.search(value):
+    if (
+        not isinstance(value, str)
+        or not value
+        or _TCL_UNSAFE.search(value)
+        or "\\" in value
+    ):
         raise FatalRtlBuddyError(
             f"{where}.{key} must be a cell or site name without whitespace, "
-            f"braces, quotes, '$' or ';', got {value!r}"
+            f"braces, quotes, '$', ';' or backslashes, got {value!r}"
         )
     return value
 
