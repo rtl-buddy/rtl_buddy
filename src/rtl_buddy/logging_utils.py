@@ -1355,6 +1355,23 @@ def _human_message(event: str, fields: Mapping[str, Any]) -> str:
                 f"{fields.get('delay_sec')}s, giving up "
                 f"{fields.get('deadline_sec')}s after the first attempt"
             )
+        case "dispatch.submit_unanswered":
+            # WARNING: the head is waiting on purpose; resubmitting could run the job
+            # twice.
+            return (
+                f"sbatch got no answer for {fields.get('what')} "
+                f"({fields.get('jobs')} job(s)): {fields.get('error')}; the "
+                "controller may have accepted it, so it is not resubmitted — search "
+                f"{fields.get('search')} of the queue for job "
+                f"{fields.get('job_name')} in {fields.get('delay_sec')}s, giving up "
+                f"{fields.get('deadline_sec')}s after the answer failed"
+            )
+        case "dispatch.submit_adopted":
+            return (
+                f"found job {fields.get('job_id')} ({fields.get('job_name')}) in the "
+                f"queue: the controller accepted {fields.get('what')} without "
+                "answering, so the run goes on with it"
+            )
         case "dispatch.max_array_size_unknown":
             return (
                 "dispatch: could not read the cluster's array limits "

@@ -7743,10 +7743,15 @@ class _SleepWatcher:
 
     def sleep(self, seconds):
         self.now += seconds
-        paths = sorted(self.project.glob("artefacts/.dispatch/run-*.json"))
-        payload = json.loads(paths[0].read_text())
+        # Colocated suites keep a manifest each, in a subdirectory.
+        paths = sorted(self.project.glob("artefacts/.dispatch/**/run-*.json"))
+        assert paths
         self.pending_at_sleep.append(
-            [(entry["row"], entry["job_id"]) for entry in payload["pending"]]
+            [
+                (entry["row"], entry["job_id"])
+                for path in paths
+                for entry in json.loads(path.read_text())["pending"]
+            ]
         )
 
     def __getattr__(self, name):
@@ -7761,7 +7766,14 @@ class _ScriptedSlurm:
     """
 
     @staticmethod
-    def build(sbatch_answers, *, project, passes_on_attempt=1, max_array_size=None):
+    def build(
+        sbatch_answers,
+        *,
+        project,
+        passes_on_attempt=1,
+        max_array_size=None,
+        submit_builds=False,
+    ):
         import subprocess
 
         from rtl_buddy.config.dispatch import DispatchConfigFile
@@ -7775,9 +7787,13 @@ class _ScriptedSlurm:
                 )
                 self.attempts: dict[str, int] = {}
                 self.states: dict[str, str] = {}
+                self.cancelled: list[list[str]] = []
 
             def submit_build(self, spec, *, dependency=None):
                 write_build_result_json(spec.result_json, built=[], failed=[])
+                if submit_builds:
+                    # Through the real `sbatch`, as the reproducer of #1062 has it.
+                    return super().submit_build(spec, dependency=dependency)
                 return JobHandle(job_id=f"{spec.phase}-1", spec=spec)
 
             def wait_all(self, handles, *, extra_wait=0.0):
@@ -7803,6 +7819,8 @@ class _ScriptedSlurm:
                         self.states[telemetry_key(handle)] = "TIMEOUT"
 
             def cancel_all(self, handles):
+                if handles:
+                    self.cancelled.append([h.job_id for h in handles if h])
                 return True
 
             def collect_telemetry(self, handles):
@@ -7823,6 +7841,8 @@ class _ScriptedSlurm:
                     return subprocess.CompletedProcess(
                         argv, 1, "", _MAX_JOB_COUNT_REFUSAL
                     )
+                if answer.startswith("sbatch: error:"):
+                    return subprocess.CompletedProcess(argv, 1, "", answer)
                 return subprocess.CompletedProcess(argv, 0, f"{answer}\n", "")
             if argv[0] in ("scontrol", "squeue", "sacct"):
                 return subprocess.CompletedProcess(argv, 1, "", "no cluster")
@@ -7954,6 +7974,65 @@ def test_an_unrefused_retry_round_is_recorded_in_one_merge(
     assert result.exit_code == 0, result.output
     assert watcher.pending_at_sleep == []
     assert writes == [[(0, "301"), (1, "302")]]
+
+
+_IO_ERROR_REFUSAL = (
+    "sbatch: error: Batch job submission failed: "
+    "I/O error writing script/environment to file"
+)
+
+
+def test_a_build_submit_refused_mid_dispatch_is_resubmitted_and_the_run_goes_on(
+    minimal_project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """#1062's reproducer: in a two-suite run, the second suite's build-job sbatch is
+    refused once with the controller's script-write I/O error. It is resubmitted, the
+    run finishes every test, and nothing already submitted is cancelled.
+    """
+    _write_colocated_suites(minimal_project)
+    result, backend, watcher, calls = _scripted_slurm_run(
+        monkeypatch,
+        minimal_project,
+        # Suite 1: verilate, build, sims. Suite 2: verilate, build refused, the build
+        # again, sims.
+        ["10", "11", "12", "20", _IO_ERROR_REFUSAL, "21", "22"],
+        submit_builds=True,
+    )
+    assert result.exit_code == 0, result.output
+    names = [_last_job_name(argv) for argv in calls]
+    assert names[3:6] == [
+        names[0],
+        names[1],
+        names[1],
+    ], "the refusal must land on suite 2's build job"
+    assert calls[4] == calls[5]
+    assert "sbatch refused build job (1 job(s))" in result.output
+    # One wait, with suite 1's jobs already recorded and never cancelled.
+    assert len(watcher.pending_at_sleep) == 1
+    assert [job for _row, job in watcher.pending_at_sleep[0]] == ["12_1", "12_2"]
+    assert backend.cancelled == []
+    manifests = [
+        json.loads(path.read_text())
+        for path in sorted(minimal_project.glob("artefacts/.dispatch/**/run-*.json"))
+    ]
+    assert [m["status"] for m in manifests] == ["collected", "collected"]
+    assert sorted(e["job_id"] for m in manifests for e in m["pending"]) == [
+        "12_1",
+        "12_2",
+        "22_1",
+        "22_2",
+    ]
+    assert backend.attempts == {
+        "basic": 1,
+        "extra": 1,
+        "other_basic": 1,
+        "other_extra": 1,
+    }
+
+
+def _last_job_name(argv):
+    return [a for a in argv if a.startswith("--job-name=")][-1]
 
 
 class _VerilateReleasedBackend(_SplittingBackend):
