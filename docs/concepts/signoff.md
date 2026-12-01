@@ -108,7 +108,7 @@ An `external.<name>` entry runs a command on the layout. It passes when the comm
         env: {PRECHECK_MODE: strict}
 ```
 
-`command`, `cwd` and `env` values may use `{gds}`, `{netlist}`, `{top}`, `{check_dir}` (the check's own artefact directory) and `{cpus}`; write `{{` and `}}` for literal braces. Without `cwd` the command runs in `{check_dir}`. Its output goes to `<check_dir>/<name>.log`. A command that cannot start, including a shell exit of 126 or 127, is an `ERROR`. An external check's name cannot be `lvs`, `magic-drc` or start with `klayout-`.
+`command`, `cwd` and `env` values may use `{gds}`, `{netlist}`, `{top}`, `{check_dir}` (the check's own artefact directory) and `{cpus}`; write `{{` and `}}` for literal braces. Without `cwd` the command runs in `{check_dir}`. Its output goes to `<check_dir>/<name>.log`. A command that cannot start, including a shell exit of 126 or 127, is an `ERROR`. The command inherits rb's environment, including the `PATH` of the Python environment rb runs from; a Python tool that starts `python3` itself needs its own environment first on `PATH`, for example `command: "PATH=/opt/precheck/.venv/bin:$PATH python precheck.py --input {gds}"`. An external check's name cannot be `lvs`, `magic-drc` or start with `klayout-`.
 
 ## Read the results
 
