@@ -410,24 +410,22 @@ class SignoffConfig:
         own = self.lvs
         if own is None:
             return pdk
-        where = f"signoff run '{self.name}': lvs"
         return LvsSetup(
             setup=pdk.setup,
             spice=pdk.spice,
-            extract_unique=extract_unique(own.extract_unique, f"{where}.extract-unique")
-            or pdk.extract_unique,
+            extract_unique=own.extract_unique or pdk.extract_unique,
             abstract_cells=pdk.abstract_cells
             if own.abstract_cells is None
-            else _strings(own.abstract_cells, f"{where}.abstract-cells"),
+            else tuple(own.abstract_cells),
             flatten_cells=pdk.flatten_cells
             if own.flatten_cells is None
-            else _strings(own.flatten_cells, f"{where}.flatten-cells"),
+            else tuple(own.flatten_cells),
             ignore_cells=pdk.ignore_cells
             if own.ignore_cells is None
-            else _strings(own.ignore_cells, f"{where}.ignore-cells"),
+            else tuple(own.ignore_cells),
             short_resistor=pdk.short_resistor
             if own.short_resistor is None
-            else bool(own.short_resistor),
+            else own.short_resistor,
         )
 
     def __str__(self):
@@ -534,6 +532,18 @@ def _initialise(entry: SignoffConfigFile, config_dir: str) -> SignoffConfig:
             external[name] = _external(
                 name, raw, f"{where}: external.{name}", config_dir
             )
+
+    if entry.lvs is not None:
+        here = f"{where}: lvs"
+        extract_unique(entry.lvs.extract_unique, f"{here}.extract-unique")
+        for key in ("abstract_cells", "flatten_cells", "ignore_cells"):
+            value = getattr(entry.lvs, key)
+            if value is not None:
+                _strings(value, f"{here}.{key.replace('_', '-')}")
+        if entry.lvs.short_resistor is not None and not isinstance(
+            entry.lvs.short_resistor, bool
+        ):
+            _fail(here, "short-resistor must be true or false")
 
     resources_base = None
     resources_checks = {}
