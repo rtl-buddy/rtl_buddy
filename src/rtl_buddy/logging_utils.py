@@ -2390,6 +2390,14 @@ def _human_message(event: str, fields: Mapping[str, Any]) -> str:
                 f"{', '.join(fields.get('layers') or [])} appear in no obstruction "
                 "of the block; check the layer names against the technology LEF"
             )
+        case "pnr.abstract_no_overlap_layer":
+            return (
+                f'P&R "{fields.get("pnr")}": the technology LEF '
+                f"{fields.get('tech_lef')} has no OVERLAP layer, so the abstract of "
+                "this outline block carries its outline only as obstructions; a "
+                "parent sees the block as its bounding box and places nothing in "
+                "its notch"
+            )
         case "pnr.block_untagged_abstract":
             return (
                 f"block {fields.get('block')}: --run-tag {fields.get('run_tag')} has "

@@ -94,11 +94,73 @@ proc rb::pins::nearest_edge {die x y} {
     return $best
 }
 
+# The routing-track coordinate nearest `value` on `layer`'s grid across its
+# preferred direction, kept within `lo`..`hi`; all DBU. `value` itself when the
+# layer has no track grid.
+proc rb::pins::track {block layer value lo hi} {
+    set grid [$block findTrackGrid $layer]
+    if {$grid eq "NULL" || $grid eq ""} {
+        return $value
+    }
+    if {[$layer getDirection] eq "HORIZONTAL"} {
+        lassign [$grid getGridPatternY 0] origin count step
+    } else {
+        lassign [$grid getGridPatternX 0] origin count step
+    }
+    if {$step <= 0} {
+        return $value
+    }
+    set k [expr {int(round(double($value - $origin) / $step))}]
+    set snapped [expr {$origin + $k * $step}]
+    if {$snapped > $hi} {
+        set snapped [expr {$origin + int(floor(double($hi - $origin) / $step)) * $step}]
+    }
+    if {$snapped < $lo} {
+        set snapped [expr {$origin + int(ceil(double($lo - $origin) / $step)) * $step}]
+    }
+    if {$snapped > $hi} {
+        return $value
+    }
+    return $snapped
+}
+
+# On an outline die (`RB_DIE_OUTLINE`), move the placed pin of `bterm` onto
+# `edge` (from `rb::outline::nearest_edge`) with its outer side on the edge
+# and its centre on the nearest track inside the edge: what
+# `-force_to_die_boundary` does on a rectangular die, which OpenROAD 26Q4 gets
+# wrong on a polygon one.
+proc rb::pins::snap_to_outline {block bterm name layer edge size} {
+    lassign $edge kind c lo hi inward
+    set box [lindex [[lindex [$bterm getBPins] 0] getBoxes] 0]
+    set width [expr {[$box xMax] - [$box xMin]}]
+    set height [expr {[$box yMax] - [$box yMin]}]
+    set tech_layer [[$block getTech] findLayer $layer]
+    if {$kind eq "vertical"} {
+        set half [expr {$height / 2}]
+        set cy [track $block $tech_layer [expr {([$box yMin] + [$box yMax]) / 2}] \
+            [expr {$lo + $half}] [expr {$hi - $half}]]
+        set cx [expr {$c + $inward * $width / 2.0}]
+    } else {
+        set half [expr {$width / 2}]
+        set cx [track $block $tech_layer [expr {([$box xMin] + [$box xMax]) / 2}] \
+            [expr {$lo + $half}] [expr {$hi - $half}]]
+        set cy [expr {$c + $inward * $height / 2.0}]
+    }
+    set dbu [expr {double([$block getDbUnitsPerMicron])}]
+    set command [list place_pin -pin_name $name -layer $layer \
+        -location [list [format %.6f [expr {$cx / $dbu}]] [format %.6f [expr {$cy / $dbu}]]]]
+    if {$size ne ""} {
+        lappend command -pin_size $size
+    }
+    {*}$command
+}
+
 # Place the one port `pattern` matches with its centre at (x, y) microns on
 # `layer`, or on the PDK pin layer of the nearest die edge when `layer` is "".
 # `size` is {width height} in microns, or "" for the layer's minimum width and
 # area. With `snap`, the pin moves to the die edge and the nearest routing
-# track; without, its centre stays at (x, y) to the DBU. The pin is FIRM, so
+# track; without, its centre stays at (x, y) to the DBU. On an outline die the
+# edges are the outline's, inner edges included. The pin is FIRM, so
 # `place_pins` leaves it there. The placed box is reported on a
 # `RB-FLOORPLAN-PIN: x0 y0 x1 y1 layer name` line in DBU, which rb compares
 # with the routed DEF.
@@ -112,7 +174,22 @@ proc rb::pins::place {where pattern x y layer size {snap 1}} {
     variable exact_entries
     dict incr exact_entries $name
     set block [ord::get_db_block]
-    if {$layer eq ""} {
+    set edge {}
+    if {[info exists ::RB_DIE_OUTLINE]} {
+        set orientation ""
+        if {$layer ne ""} {
+            set tech_layer [[$block getTech] findLayer $layer]
+            if {$tech_layer ne "NULL" && $tech_layer ne ""} {
+                set orientation [string map {HORIZONTAL vertical VERTICAL horizontal NONE ""} \
+                    [$tech_layer getDirection]]
+            }
+        }
+        set edge [rb::outline::nearest_edge $::RB_DIE_OUTLINE \
+            [ord::microns_to_dbu $x] [ord::microns_to_dbu $y] $orientation]
+        if {$layer eq ""} {
+            set layer [expr {[lindex $edge 0] eq "vertical" ? $::PIN_LAYER_H : $::PIN_LAYER_V}]
+        }
+    } elseif {$layer eq ""} {
         set die [$block getDieArea]
         set edge [nearest_edge \
             [list [$die xMin] [$die yMin] [$die xMax] [$die yMax]] \
@@ -120,13 +197,16 @@ proc rb::pins::place {where pattern x y layer size {snap 1}} {
         set layer [expr {$edge in {left right} ? $::PIN_LAYER_H : $::PIN_LAYER_V}]
     }
     set command [list place_pin -pin_name $name -layer $layer -location [list $x $y]]
-    if {$snap} {
+    if {$snap && $edge eq ""} {
         lappend command -force_to_die_boundary
     }
     if {$size ne ""} {
         lappend command -pin_size $size
     }
     {*}$command
+    if {$snap && $edge ne ""} {
+        snap_to_outline $block $bterm $name $layer $edge $size
+    }
     set box [lindex [[lindex [$bterm getBPins] 0] getBoxes] 0]
     set dbu [expr {double([$block getDbUnitsPerMicron])}]
     puts [format ">>>   %s: placed pin %s on %s centred at (%.3f, %.3f) um (requested (%s, %s))" \

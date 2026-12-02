@@ -910,7 +910,9 @@ proc ord::microns_to_dbu {um} { return [expr {round($um * 1000)}] }
 # A 400 x 600 DBU macro `m`; turned by 90 degrees its box is 600 x 400.
 array set ::m {orient R0 x 0 y 0 status PLACED}
 proc fake_core {cmd} { return [dict get {xMin 0 yMin 0 xMax 10000 yMax 10000} $cmd] }
-proc fake_master {cmd} { return [dict get {isBlock 1 getName M} $cmd] }
+proc fake_master {cmd} {
+    return [dict get {isBlock 1 getName M getObstructions {} getWidth 400 getHeight 600} $cmd]
+}
 proc fake_bbox {cmd} {
     set rotated [expr {$::m(orient) in {R90 R270 MXR90 MYR90}}]
     set w [expr {$rotated ? 600 : 400}]
@@ -949,7 +951,8 @@ proc fake_block {cmd args} {
 def test_a_later_orientation_applies_before_any_location(snap, expected):
     """Entry 0 locates `m`, entry 1 turns it: the location is the oriented box's corner."""
     script = (
-        _helper("macros.tcl")
+        _helper("outline.tcl")
+        + _helper("macros.tcl")
         + _FAKE_MACROS
         + f"""
 set entries [list [list {{floorplan.macros[0]}} m {{1.2345 2.0005}} {{}} {{}}] \\

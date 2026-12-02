@@ -217,6 +217,7 @@ Read the row's description and `fail_stage`, then `pnr.log`, and find the stage 
 | --- | --- |
 | `[ERROR PDN-0179] Unable to repair all channels` | Macros too close for the power grid. Set `placement.macro-channel`. |
 | `macro ... overlaps floorplan.blockages[N]` (or `floorplan.core-cutouts[N]`) | A placed macro sits on a `hard` blockage or core cut-out. Locate it with `floorplan.macros`, enlarge `placement.macro-channel`, or move the blockage. |
+| `macro ... reaches outside the core outline` | A macro on a [rectilinear block](#build-a-rectilinear-block) sits in the notch. Locate it with `floorplan.macros` or reshape `core-area`. |
 | `PDN-0008 ... halo overlaps row` | A macro grid's `-halo` reaches a row the macro does not sit on. [Cut the rows](#plan-the-power-grid) that far. |
 | `PDN-0233` on a turned macro or block grid | The grid has no via for that macro. See [Place macros](#place-macros) and [Harden a block](#harden-a-block). |
 | `GRT-0116`, global-route overflow | Too congested. `failed_global_route` names the checkpoint with the failed route and a copy of `congestion.rpt`; open it with `rb pnr-export --checkpoint` or `read_db`. Lower utilization or density, try `placement.routability-driven`, or [tune global routing](#tune-global-routing). Congestion between macros or at the core edge means RTL-MP left no channel: set `placement.macro-channel`, such as ORFS's `[80, 80]` on sky130hd. |
@@ -733,8 +734,8 @@ OpenROAD drops `grid-origin` on every call, so rb passes it to each, including t
 The floorplan sets the die and core and keeps cells out of chosen areas.
 
 - `floorplan.utilization` (no default), `aspect` (default 1.0) and `core-margin` (default 1.0 µm) size the die from the netlist's cell area.
-- `die-area` and `core-area`, set together as `[x0, y0, x1, y1]` µm, fix it exactly and exclude those three.
-- `core-cutouts` carves rectangles out of the core for an L- or T-shaped core. They block cells, rows, taps and macros, not routing; the die stays rectangular. Lower `utilization` to leave room for them.
+- `die-area` and `core-area`, set together as `[x0, y0, x1, y1]` µm, fix it exactly and exclude those three. Either may instead be an outline, for an L- or T-shaped block; see [Build a rectilinear block](#build-a-rectilinear-block).
+- `core-cutouts` carves rectangles out of the core. They block cells, rows, taps and macros, not routing or the power grid, and the die keeps its shape. Lower `utilization` to leave room for them.
 
 `floorplan.blockages` keep standard cells out of rectangles (die µm) and need OpenROAD 26Q1:
 
@@ -753,6 +754,40 @@ The floorplan sets the die and core and keeps cells out of chosen areas.
 - `lifetime: global-placement` makes any type a screen for global placement alone: no rows are cut, macro placement ignores it, and no checkpoint holds it.
 - A macro overlapping a `hard` blockage or core cut-out fails the run, naming the macro, the region and the fixes: a `floorplan.macros` location, a larger `placement.macro-channel`, or moving the blockage. rb checks after macro placement, and again at the end of the floorplan when an `after-pdn`, `after-pins` or `stage-end` hook is set.
 - RTL-MP treats every blockage as an obstacle and stops with `MPL-0065` or `MPL-0040` when it finds no clear placement. rb checks only `hard` blockages and cut-outs.
+
+## Build a rectilinear block
+
+A block whose outline is not a rectangle, such as an L that leaves room for a neighbour, gets a polygon die and core. Give `die-area` and `core-area` as outlines, lists of `[x, y]` vertices in die µm:
+
+```yaml
+    floorplan:
+      die-area:  [[0, 0], [25.92, 0], [25.92, 10.8], [12.96, 10.8], [12.96, 21.6], [0, 21.6]]
+      core-area: [[1.08, 1.08], [24.84, 1.08], [24.84, 9.72], [11.88, 9.72], [11.88, 20.52], [1.08, 20.52]]
+      pins:
+        - {names: "dout[0]", location: [12.96, 15.0]}   # on the inner vertical edge
+```
+
+- Each edge is horizontal or vertical, the outline does not cross itself, and the vertices go round it in either direction from any corner. A rectangle `[x0, y0, x1, y1]` beside an outline counts as its four corners.
+- `core-area` sets the core's inset on every edge, the inner edges included; rb derives nothing. An inner edge may sit on the die's, which keeps rows up to the notch, or be inset like the outer ones. The core must lie inside the die.
+- Rows, tap and endcap cells, tracks and the power grid follow the core outline, and nothing lands in the notch. A `pdn.ring` must fit in the narrowest core-to-die gap.
+- A `location` pin moves onto the nearest outline edge, inner edges included, and takes that edge's pin layer. With `pin-snap` rb moves it to the edge and onto a track itself, as `-force_to_die_boundary` does on a rectangle; it does not move the pin off power-grid shapes. `side` rules fail at load, since OpenROAD cannot constrain pins to a region of a polygon die and its sides name only the bounding box; use `location` pins and `group: true` without a side. A `pin-constraints` file must not use `set_io_pin_constraint -region` either.
+- A located macro must lie inside the core outline, and after macro placement every macro must, or the run fails naming it.
+- OpenROAD's `report_design_area` divides by the core's bounding box. The final and stage reports follow it with an `rb: core outline area ... utilization ...` line on the outline's area.
+
+A hardened rectilinear block's abstract LEF keeps `SIZE` at the bounding box and writes the outline as polygon obstructions. When the technology LEF declares an `OVERLAP` layer, it also writes the outline there, and a parent then sees the notch:
+
+- rb's macro checks compare footprints, the `OVERLAP` outline of a master that has one, so a parent may locate another macro in the notch, and a blockage there passes the keep-out check.
+- OpenROAD's `cut_rows` keeps the parent's rows in the notch.
+
+Without an `OVERLAP` layer, `rb pnr` warns `pnr.abstract_no_overlap_layer` and the parent treats the block as its bounding box. Add the layer to the technology LEF, as in ASAP7's commented-out entry:
+
+```
+LAYER OVERLAP
+  TYPE OVERLAP ;
+END OVERLAP
+```
+
+At the parent, OpenROAD still treats a rectilinear block as its bounding box in global placement and in rb's macro cell halo, so standard cells stay out of the notch. Global route enters a pin on an inner edge of a rectilinear block from its bounding box side, through the block, unless the pin abuts its partner ([Known Issues](../known-issues.md#global-route-enters-a-rectilinear-blocks-inner-edge-pins-through-the-block)).
 
 ## Place macros
 
@@ -780,7 +815,7 @@ Hard macros (SRAMs, hardened blocks) are placed before the power grid by OpenROA
 
 - `instance` is the hierarchical instance name as the netlist spells it, such as `g_bank[0].u_ram` for a macro in a generate loop. Brackets are literal, and `*` and `?` are the only wildcards. OpenROAD stores that name as `g_bank\[0\].u_ram`, and that spelling also works.
 - A pattern that matches nothing this way is tried as a Tcl glob on the stored name, where `[01]` is a character class, so plans written for earlier releases keep working.
-- A `location` is snapped to the site and row grid, and must be inside the core, clear of other fixed macros, and match one macro. RTL-MP places the rest around it, and does not run when every macro is located.
+- A `location` is snapped to the site and row grid, and must be inside the core (its outline on a [rectilinear block](#build-a-rectilinear-block)), clear of other fixed macros, and match one macro. A macro whose master has an `OVERLAP` outline, such as a rectilinear hardened block, counts by that outline. RTL-MP places the rest around it, and does not run when every macro is located.
 - An `orientation` needs a `location`, since RTL-MP orients the macros it places, unless a `macro-placement` hook places them.
 - A pattern that matches nothing fails the run.
 - A turned macro (`R90`, `R270`, `MXR90`, `MYR90`) turns its pins and power pins. Give the `pdn-config` a macro grid for that orientation, or `pdngen` fails with `PDN-0233`. `placement.rotated-macro-footprint` works around OpenROAD's legalizer for turned macros ([Known Issues](../known-issues.md#openroads-legalizer-blocks-a-rotated-macros-unrotated-footprint)).
@@ -799,7 +834,7 @@ Hard macros (SRAMs, hardened blocks) are placed before the power grid by OpenROA
         - {names: irq, location: [0, 42.5], layer: met3, size: [0.3, 0.6]}
 ```
 
-- A `location` places one exact pin, moved onto the nearest die edge and routing track; `pin-snap: false` keeps its centre.
+- A `location` places one exact pin, moved onto the nearest die edge and routing track; `pin-snap: false` keeps its centre. On a [rectilinear die](#build-a-rectilinear-block) the edges are the outline's.
 - Exact pins go first, and side and group rules skip them. When every signal port has an exact pin, `place_pins` is skipped.
 - A name that matches no port fails the run.
 - `pins-file` takes a planner's YAML or JSON list of exact pins and `floorplan.pins` entries.
@@ -1132,7 +1167,7 @@ runs:
 - It forces `--gds` with `gds-mode: strict`, so it needs KLayout and `klayout-tech`. `abstract: {gds: false}` publishes no GDS, records `null` in the manifest and leaves stream-out to `--gds`.
 - It needs a single-corner platform.
 - It turns on `buffer-ports`, so each port has one buffer and the abstract's pin load does not depend on the internals. Set the platform's `port-buffer`; on sky130hd OpenROAD otherwise picks a delay cell.
-- The abstract LEF blocks every layer the block uses over its whole area. `abstract: {bloat: 0}` writes real shapes and a number grows them; `feedthrough-layers: [met4]` writes real shapes on those layers only, so the parent can route across. Check the parent's DRCs after changing it.
+- The abstract LEF blocks every layer the block uses over its whole area, its outline on a [rectilinear block](#build-a-rectilinear-block). `abstract: {bloat: 0}` writes real shapes and a number grows them; `feedthrough-layers: [met4]` writes real shapes on those layers only, so the parent can route across. Check the parent's DRCs after changing it.
 - A parent's `rb power` sees the block as 0 W; run `rb power` on the block.
 
 The parent's top straps cross the block and drop vias onto its supply pins, so the block must leave the top layer free:

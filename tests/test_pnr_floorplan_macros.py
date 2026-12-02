@@ -219,7 +219,10 @@ def test_snap_keeps_a_fitting_macro_inside_the_core(args, expected):
     ],
 )
 def test_overlaps_ignores_touching_edges(a, b, expected):
-    assert _tcl(f"set result [rb::macros::overlaps {a} {b}]") == expected
+    source = files("rtl_buddy.pnr").joinpath("outline.tcl").read_text()
+    assert (
+        _tcl_eval(f"{source}\nset result [rb::outline::overlaps {a} {b}]") == expected
+    )
 
 
 def test_directives_enter_the_config_digest_only_when_set(tmp_path):
