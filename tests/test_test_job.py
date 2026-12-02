@@ -4013,6 +4013,77 @@ def test_a_verilate_job_leaves_a_release_it_could_not_make_unmarked(
     }
 
 
+def test_a_verilate_job_writes_the_released_mark_before_it_releases(
+    minimal_project: Path,
+    stamped_runner: type[_StampedStubRunner],
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """rtl-buddy/rtl_buddy#1125: a crash after `scontrol` must not hide the release.
+
+    The envelope on disk already carries the mark when the release runs, so the build half holds the key whichever side of the call the verilate job dies on.
+    """
+    stamped_runner.group_of = lambda name: f"obj_dir_{name}"
+    stamped_runner.canned = EarlyStopResults(name="b/results", desc="reused")
+    _fake_release(monkeypatch)
+    _fake_shrink(monkeypatch)
+    gates = _gates_with_build_job(
+        minimal_project / "gates-1.json",
+        [(0, "basic", "1000_1"), (1, "extra", "1000_2")],
+    )
+    result_path = minimal_project / "verilate-result-1.json"
+    seen = {}
+
+    def release(job_ids, *, cluster=None, cwd=None, budget_s=None):
+        envelope = load_build_result_json(result_path)
+        marks = {e["test"]: e.get("released") for e in envelope["builds"]}
+        for job_id in job_ids:
+            seen[job_id] = (envelope["partial"], marks)
+        return slurm_module.ReleaseOutcome(list(job_ids), [], [], None)
+
+    monkeypatch.setattr(rtl_buddy_module, "release_dependency", release)
+
+    runner, rb = _runner()
+    result = runner.invoke(rb.app, _verilate_job([], gates))
+    assert result.exit_code == 0, result.output
+    assert set(seen) == {"1000_1", "1000_2"}
+    assert seen["1000_1"][0] is True and seen["1000_1"][1]["basic"] is True
+    assert seen["1000_2"][0] is True and seen["1000_2"][1]["extra"] is True
+
+
+def test_a_verilate_job_that_cannot_write_the_mark_does_not_release(
+    minimal_project: Path,
+    stamped_runner: type[_StampedStubRunner],
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """A mark that cannot reach disk would make the release an unmarked one."""
+    stamped_runner.group_of = lambda name: f"obj_dir_{name}"
+    stamped_runner.canned = EarlyStopResults(name="b/results", desc="reused")
+    calls = _fake_release(monkeypatch)
+    _fake_shrink(monkeypatch)
+    gates = _gates_with_build_job(
+        minimal_project / "gates-1.json",
+        [(0, "basic", "1000_1")],
+    )
+    real_write = rtl_buddy_module.write_build_result_json
+
+    def write(path, *, builds, **kwargs):
+        if any(entry.get("released") for entry in builds):
+            raise OSError("disk full")
+        return real_write(path, builds=builds, **kwargs)
+
+    monkeypatch.setattr(rtl_buddy_module, "write_build_result_json", write)
+
+    runner, rb = _runner()
+    result = runner.invoke(rb.app, _verilate_job([], gates))
+    assert result.exit_code == 0, result.output
+    assert calls == []
+    records = _records(job_log_path(minimal_project / "verilate-result-1.json"))
+    (skipped,) = [r for r in records if r.get("event") == "dispatch.release_skipped"]
+    assert "disk full" in skipped["error"]
+    envelope = load_build_result_json(minimal_project / "verilate-result-1.json")
+    assert all("released" not in e for e in envelope["builds"])
+
+
 def test_a_verilate_job_whose_records_did_not_reach_disk_keeps_the_build_job(
     minimal_project: Path,
     stamped_runner: type[_StampedStubRunner],
