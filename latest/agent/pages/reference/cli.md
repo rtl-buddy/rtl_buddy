@@ -66,6 +66,7 @@ Usage: rtl-buddy [OPTIONS] COMMAND [ARGS]...
 │ hier-query         query the module hierarchy via rtl-buddy-view (find-module,       │
 │                    subtree, instances-of, port-connections, source-snippet); JSON on │
 │                    stdout                                                            │
+│ hier-regression    render the hierarchy views of a regression                        │
 │ mcp                serve the knowledge graph, test status, coverage, physical        │
 │                    metrics and hierarchy queries (plus the live session when a hub   │
 │                    runs) over MCP (stdio); needs the 'mcp' extra                     │
@@ -492,7 +493,7 @@ Usage: rtl-buddy hier [OPTIONS] NAME
 │ --format                   TEXT  output format: tree, dot, mermaid, json             │
 │                                  [default: tree]                                     │
 │ --output           -o      TEXT  write renderer output to file instead of stdout     │
-│ --frontend                 TEXT  parser frontend (verible|slang)                     │
+│ --frontend                 TEXT  parser frontend (verible|slang|kythe)               │
 │ --rdc-annotations          TEXT  reset-domain map JSON from `analysis-tool           │
 │                                  --emit-reset-domain-map`                            │
 │ --clock-legend                   dot format only: emit a side legend of clock colors │
@@ -529,17 +530,20 @@ Usage: rtl-buddy hier-query [OPTIONS] NAME VERB ARG
 ╭─ Arguments ──────────────────────────────────────────────────────────────────────────╮
 │ *    name      TEXT  model name from models.yaml [required]                          │
 │ *    verb      TEXT  query verb: find-module, subtree, instances-of,                 │
-│                      port-connections, or source-snippet                             │
+│                      port-connections, source-snippet, find-definition,              │
+│                      find-references, or callers-of                                  │
 │                      [required]                                                      │
-│ *    arg       TEXT  verb argument: a module name (find-module, instances-of) or a   │
+│ *    arg       TEXT  verb argument: a module name (find-module, instances-of), a     │
 │                      dot-separated instance path rooted at the model (subtree,       │
-│                      port-connections, source-snippet)                               │
+│                      port-connections, source-snippet), or a symbol name             │
+│                      (find-definition, find-references, callers-of)                  │
 │                      [required]                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────────────╮
 │ --model-config  -c                       TEXT     models.yaml to use                 │
 │                                                   [default: models.yaml]             │
-│ --frontend                               TEXT     parser frontend (verible|slang)    │
+│ --frontend                               TEXT     parser frontend                    │
+│                                                   (verible|slang|kythe)              │
 │ --format                                 TEXT     subtree only: json (default) or    │
 │                                                   tree                               │
 │ --context                                INTEGER  source-snippet only: context lines │
@@ -551,6 +555,24 @@ Usage: rtl-buddy hier-query [OPTIONS] NAME VERB ARG
 │ --tool                                   TEXT     path to the rtl-buddy-view binary  │
 │                                                   [default: rtl-buddy-view]          │
 │ --help                                            Show this message and exit.        │
+╰──────────────────────────────────────────────────────────────────────────────────────╯
+```
+
+## hier-regression
+
+```text
+Usage: rtl-buddy hier-regression [OPTIONS]
+
+ render the hierarchy views of a regression
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────╮
+│ --reg-config  -c      TEXT     path to hier_regression.yaml                          │
+│                                [default: (Use ./hier_regression.yaml if present,     │
+│                                otherwise root_config.yaml hier-reg-cfg-path)]        │
+│ --reg-level   -l      INTEGER  hier regression level to stop at [default: 0]         │
+│ --tool                TEXT     path to the rtl-buddy-view binary                     │
+│                                [default: rtl-buddy-view]                             │
+│ --help                         Show this message and exit.                           │
 ╰──────────────────────────────────────────────────────────────────────────────────────╯
 ```
 

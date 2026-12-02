@@ -9,17 +9,20 @@ Usage: rtl-buddy hier-query [OPTIONS] NAME VERB ARG
 ╭─ Arguments ──────────────────────────────────────────────────────────────────────────╮
 │ *    name      TEXT  model name from models.yaml [required]                          │
 │ *    verb      TEXT  query verb: find-module, subtree, instances-of,                 │
-│                      port-connections, or source-snippet                             │
+│                      port-connections, source-snippet, find-definition,              │
+│                      find-references, or callers-of                                  │
 │                      [required]                                                      │
-│ *    arg       TEXT  verb argument: a module name (find-module, instances-of) or a   │
+│ *    arg       TEXT  verb argument: a module name (find-module, instances-of), a     │
 │                      dot-separated instance path rooted at the model (subtree,       │
-│                      port-connections, source-snippet)                               │
+│                      port-connections, source-snippet), or a symbol name             │
+│                      (find-definition, find-references, callers-of)                  │
 │                      [required]                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────────────╮
 │ --model-config  -c                       TEXT     models.yaml to use                 │
 │                                                   [default: models.yaml]             │
-│ --frontend                               TEXT     parser frontend (verible|slang)    │
+│ --frontend                               TEXT     parser frontend                    │
+│                                                   (verible|slang|kythe)              │
 │ --format                                 TEXT     subtree only: json (default) or    │
 │                                                   tree                               │
 │ --context                                INTEGER  source-snippet only: context lines │
