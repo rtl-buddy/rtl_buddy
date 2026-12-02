@@ -4,8 +4,7 @@ import textwrap
 from importlib.resources import files
 
 import pytest
-from test_pnr_floorplan_controls import _floorplan, _load, _render
-from test_pnr_floorplan_pins import _platform
+from pnr_floorplan_support import _floorplan, _load, _platform, _render
 from tcl_eval import _tcl_eval
 
 from rtl_buddy.config.pnr import (

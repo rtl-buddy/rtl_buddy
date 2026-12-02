@@ -128,10 +128,11 @@ proc rb::pins::track {block layer value lo hi} {
 # `edge` (from `rb::outline::nearest_edge`) with its outer side on the edge
 # and its centre on the nearest track inside the edge: what
 # `-force_to_die_boundary` does on a rectangular die, which OpenROAD 26Q4 gets
-# wrong on a polygon one. Along the edge, the pin's ends are kept on the
-# manufacturing grid, off the track if the two disagree; across it, the outer
-# side is on the edge and OpenROAD sizes the pin to whole grid steps.
-proc rb::pins::snap_to_outline {block bterm name layer edge size} {
+# wrong on a polygon one. Along the edge, the pin's ends stay within the edge
+# and on the manufacturing grid, off the track if the two disagree; a pin
+# longer than the edge fails the run. Across it, the outer side is on the edge
+# and OpenROAD sizes the pin to whole grid steps.
+proc rb::pins::snap_to_outline {where block bterm name layer edge size} {
     lassign $edge kind c lo hi inward
     set box [lindex [[lindex [$bterm getBPins] 0] getBoxes] 0]
     set width [expr {[$box xMax] - [$box xMin]}]
@@ -143,19 +144,28 @@ proc rb::pins::snap_to_outline {block bterm name layer edge size} {
         set grid [expr {max(1, [$tech getManufacturingGrid])}]
     }
     if {$kind eq "vertical"} {
-        set half [expr {$height / 2}]
-        set cy [track $block $tech_layer [expr {([$box yMin] + [$box yMax]) / 2}] \
-            [expr {$lo + $half}] [expr {$hi - $half}]]
-        set cy [expr {[on_grid [expr {$cy - $half}] $grid] + $height / 2.0}]
-        set cx [expr {$c + $inward * $width / 2.0}]
+        lassign [list $height $width y x] length depth along_axis across_axis
+        set centre [expr {([$box yMin] + [$box yMax]) / 2}]
     } else {
-        set half [expr {$width / 2}]
-        set cx [track $block $tech_layer [expr {([$box xMin] + [$box xMax]) / 2}] \
-            [expr {$lo + $half}] [expr {$hi - $half}]]
-        set cx [expr {[on_grid [expr {$cx - $half}] $grid] + $width / 2.0}]
-        set cy [expr {$c + $inward * $height / 2.0}]
+        lassign [list $width $height x y] length depth along_axis across_axis
+        set centre [expr {([$box xMin] + [$box xMax]) / 2}]
     }
+    set half [expr {$length / 2}]
+    set along [track $block $tech_layer $centre [expr {$lo + $half}] [expr {$hi - $half}]]
+    set start [fit [expr {$along - $half}] $lo [expr {$hi - $length}] $grid]
     set dbu [expr {double([$block getDbUnitsPerMicron])}]
+    if {$start eq ""} {
+        error [format "%s: pin %s, %g um long on %s, does not fit on its nearest outline edge, %s = %g um from %s = %g to %g um; move the location or give a smaller size (floorplan.pins)" \
+            $where $name [expr {$length / $dbu}] $layer $across_axis [expr {$c / $dbu}] \
+            $along_axis [expr {$lo / $dbu}] [expr {$hi / $dbu}]]
+    }
+    set along [expr {$start + $length / 2.0}]
+    set across [expr {$c + $inward * $depth / 2.0}]
+    if {$kind eq "vertical"} {
+        lassign [list $across $along] cx cy
+    } else {
+        lassign [list $along $across] cx cy
+    }
     set command [list place_pin -pin_name $name -layer $layer \
         -location [list [format %.6f [expr {$cx / $dbu}]] [format %.6f [expr {$cy / $dbu}]]]]
     if {$size ne ""} {
@@ -164,9 +174,16 @@ proc rb::pins::snap_to_outline {block bterm name layer edge size} {
     {*}$command
 }
 
-# `value` rounded to a multiple of `grid`.
-proc rb::pins::on_grid {value grid} {
-    return [expr {int(round(double($value) / $grid)) * $grid}]
+# The multiple of `grid` nearest `value` within `lo`..`hi`, or "" when there is
+# none.
+proc rb::pins::fit {value lo hi grid} {
+    set first [expr {int(ceil(double($lo) / $grid)) * $grid}]
+    set last [expr {int(floor(double($hi) / $grid)) * $grid}]
+    if {$first > $last} {
+        return ""
+    }
+    set nearest [expr {int(round(double($value) / $grid)) * $grid}]
+    return [expr {min(max($nearest, $first), $last)}]
 }
 
 # Place the one port `pattern` matches with its centre at (x, y) microns on
@@ -227,7 +244,7 @@ proc rb::pins::place {where pattern x y layer size {snap 1}} {
     }
     {*}$command
     if {$snap && $outline_edge ne ""} {
-        snap_to_outline $block $bterm $name $layer $outline_edge $size
+        snap_to_outline $where $block $bterm $name $layer $outline_edge $size
     }
     set box [lindex [[lindex [$bterm getBPins] 0] getBoxes] 0]
     set dbu [expr {double([$block getDbUnitsPerMicron])}]

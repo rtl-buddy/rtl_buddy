@@ -146,6 +146,50 @@ proc rb::outline::before {a b} {
     return 0
 }
 
+# The widest band `inner` can grow by on every side and stay inside `outer`,
+# which holds it: the least distance between their edges, measured as the
+# larger of the x and y gaps.
+proc rb::outline::margin {inner outer} {
+    set best {}
+    foreach a [edges $inner] {
+        lassign $a ax0 ay0 ax1 ay1
+        foreach b [edges $outer] {
+            lassign $b bx0 by0 bx1 by1
+            set gap [expr {max(0, $bx0 - $ax1, $ax0 - $bx1, $by0 - $ay1, $ay0 - $by1)}]
+            if {$best eq "" || $gap < $best} {
+                set best $gap
+            }
+        }
+    }
+    return $best
+}
+
+# The edges of `outline` as boxes {x0 y0 x1 y1}, low corner first.
+proc rb::outline::edges {outline} {
+    set boxes {}
+    set n [llength $outline]
+    for {set i 0} {$i < $n} {incr i 2} {
+        set x0 [lindex $outline $i]
+        set y0 [lindex $outline [expr {$i + 1}]]
+        set x1 [lindex $outline [expr {($i + 2) % $n}]]
+        set y1 [lindex $outline [expr {($i + 3) % $n}]]
+        lappend boxes [list [expr {min($x0, $x1)}] [expr {min($y0, $y1)}] \
+            [expr {max($x0, $x1)}] [expr {max($y0, $y1)}]]
+    }
+    return $boxes
+}
+
+# Fail the run when the core OpenROAD built leaves less than `extent` DBU
+# between `core` and `die` for the `pdn.ring`: it fits the rows to the site and
+# row grid, which can move a core edge toward the die.
+proc rb::outline::check_ring {core die extent dbu_per_micron} {
+    set gap [margin $core $die]
+    if {$gap < $extent} {
+        error [format "pdn.ring: the ring needs %g um outside the core (offset + 2 x width + spacing), but the core OpenROAD built from floorplan.core-area leaves %g um between core and die; widen the gap or put core-area on the site and row grid" \
+            [expr {double($extent) / $dbu_per_micron}] [expr {double($gap) / $dbu_per_micron}]]
+    }
+}
+
 # `box` of a `width` x `height` master, in master coordinates, placed with
 # `orient` so that the oriented master's lower-left corner is at (x, y).
 proc rb::outline::place_box {box orient width height x y} {

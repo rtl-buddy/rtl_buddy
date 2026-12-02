@@ -7,7 +7,7 @@ from importlib.resources import files
 
 import pytest
 from tcl_eval import _tcl_eval
-from test_pnr_floorplan_controls import _floorplan, _render
+from pnr_floorplan_support import _floorplan, _render
 
 from rtl_buddy.config.pnr import BlockageLifetime, BlockageType, PnrBlockage
 

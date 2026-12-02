@@ -37,7 +37,6 @@ from ..config.pnr import (
     PortBuffers,
     with_planner_files,
 )
-from ..config import pnr_outline
 from ..config.pnr_cts import CtsRepairClockNets, CtsSinkClustering
 from ..config.pnr_global_route import GlobalRoute
 from ..config.pnr_signoff import Signoff, effective_gates
@@ -1809,10 +1808,12 @@ def _outline_tcl(outline) -> str:
     return "{" + " ".join(_tcl_microns(v) for point in outline for v in point) + "}"
 
 
-def _initialize_floorplan_tcl(fp: PnrFloorplan, outline_masters=()) -> str:
+def _initialize_floorplan_tcl(
+    fp: PnrFloorplan, outline_masters=(), ring_extent: float | None = None
+) -> str:
     """Return the `initialize_floorplan` command: explicit die and core areas, or utilization sizing.
 
-    An outline die or core makes OpenROAD build a polygon floorplan, which needs both as vertex lists. The outline procedures follow it when a later floorplan check needs them: on an outline floorplan, which also records the core outline OpenROAD built (`RB_CORE_OUTLINE`) and, on an outline die, the die outline (`RB_DIE_OUTLINE`), both in DBU; and for macro directives and hard blockages, which compare macro footprints. `outline_masters` names the `blocks:` hardened on an outline die (`RB_OUTLINE_MASTERS`), the only macros whose footprint is not their bounding box.
+    An outline die or core makes OpenROAD build a polygon floorplan, which needs both as vertex lists. The outline procedures follow it when a later floorplan check needs them: on an outline floorplan, which also records the core outline OpenROAD built (`RB_CORE_OUTLINE`) and, on an outline die, the die outline (`RB_DIE_OUTLINE`), both in DBU; and for macro directives and hard blockages, which compare macro footprints. `outline_masters` names the `blocks:` hardened on an outline die (`RB_OUTLINE_MASTERS`), the only macros whose footprint is not their bounding box. `ring_extent` is the µm a `pdn.ring` needs outside the core; on an outline floorplan the built core is checked against it.
     """
     procs = ""
     if fp.is_polygon() or fp.macros or _has_hard_blockages(fp):
@@ -1825,6 +1826,14 @@ def _initialize_floorplan_tcl(fp: PnrFloorplan, outline_masters=()) -> str:
             if fp.is_outline_die()
             else ""
         )
+        ring_check = (
+            "\nrb::outline::check_ring $RB_CORE_OUTLINE "
+            "[rb::outline::die [ord::get_db_block]] "
+            f"[expr {{round([ord::microns_to_dbu {_tcl_microns(ring_extent)}])}}] "
+            "[ord::microns_to_dbu 1.0]"
+            if ring_extent is not None
+            else ""
+        )
         return (
             "initialize_floorplan \\\n"
             "    -site      $SITE \\\n"
@@ -1833,6 +1842,7 @@ def _initialize_floorplan_tcl(fp: PnrFloorplan, outline_masters=()) -> str:
             f"{procs}"
             f"{die_outline}"
             "set RB_CORE_OUTLINE [rb::outline::core [ord::get_db_block]]"
+            f"{ring_check}"
         )
     if fp.die_area is not None and fp.core_area is not None:
         die = " ".join(_tcl_microns(v) for v in fp.die_area)
@@ -1854,15 +1864,24 @@ def _initialize_floorplan_tcl(fp: PnrFloorplan, outline_masters=()) -> str:
     )
 
 
+#: Utilization against the area of the core outline OpenROAD built, which the database keeps whatever happens to the rows; self-contained, since a staged report runs without rb's procedures.
+_OUTLINE_AREA_REPORT = """
+set rb_points [[[ord::get_db_block] getCoreAreaPolygon] getPoints]
+set rb_twice 0.0
+for {set rb_i 0} {$rb_i < [$rb_points size]} {incr rb_i} {
+    set rb_a [$rb_points get $rb_i]
+    set rb_b [$rb_points get [expr {($rb_i + 1) % [$rb_points size]}]]
+    set rb_twice [expr {$rb_twice + double([$rb_a x]) * [$rb_b y] - double([$rb_b x]) * [$rb_a y]}]
+}
+if {$rb_twice != 0} {
+    set rb_core_um2 [expr {abs($rb_twice) / 2 / pow([[ord::get_db_block] getDbUnitsPerMicron], 2)}]
+    utl::report "rb: core outline area [format %.3f $rb_core_um2] um^2, utilization [format %.1f [expr {[rsz::design_area] * 1e12 / $rb_core_um2 * 100}]]%"
+}"""
+
+
 def _outline_area_tcl(fp: PnrFloorplan) -> str:
-    """Return the line reporting utilization against the core outline's area, or "" on a rectangular floorplan, where `report_design_area` is already right: it divides by the core's bounding box."""
-    if not fp.is_polygon():
-        return ""
-    core = pnr_outline.area(fp.core_outline())
-    return (
-        f'\nutl::report "rb: core outline area {core:.3f} um^2, utilization '
-        f'[format %.1f [expr {{[rsz::design_area] * 1e12 / {core:.6f} * 100}}]]%"'
-    )
+    """Return the Tcl reporting utilization against the core outline's area, or "" on a rectangular floorplan, where `report_design_area` is already right: it divides by the core's bounding box."""
+    return _OUTLINE_AREA_REPORT if fp.is_polygon() else ""
 
 
 def _pdn_grid_tcl(pdn) -> str:
@@ -3831,6 +3850,11 @@ class OpenRoadPnr:
         """The PDN Tcl this run sources: its own `pdn-config`, else the PDK's, else ""."""
         return self.pnr_cfg.get_pdn_config() or pdk.get_pdn_config()
 
+    def _ring_extent(self) -> float | None:
+        """The µm the run's `pdn.ring` takes outside the core, or None without one."""
+        pdn = self.pnr_cfg.get_pdn()
+        return pdn.ring.extent if pdn is not None and pdn.ring is not None else None
+
     def _block_power_tcl(self, step: str) -> str:
         """Return the Tcl that runs one `block_power.tcl` step on the `blocks:` instances, or "" without blocks.
 
@@ -4090,7 +4114,9 @@ class OpenRoadPnr:
             "timing_driven_option": _timing_driven_option(platform),
             "macro_directives_block": _macro_directives_block(fp),
             "initialize_floorplan": _initialize_floorplan_tcl(
-                fp, [b.ref.name for b in self._blocks if b.outline_die]
+                fp,
+                [b.ref.name for b in self._blocks if b.outline_die],
+                self._ring_extent(),
             ),
             "outline_area_report": _outline_area_tcl(fp),
             # A `macro-placement` hook replaces RTL-MP inside the macro branch.

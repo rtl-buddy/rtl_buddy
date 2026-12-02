@@ -1124,6 +1124,11 @@ class PnrPdnRing:
     spacing: float
     offset: float
 
+    @property
+    def extent(self) -> float:
+        """The µm the ring takes outside the core: offset + 2 x width + spacing."""
+        return self.offset + 2 * self.width + self.spacing
+
 
 @dataclass(frozen=True)
 class PnrPdnStripe:
@@ -1180,7 +1185,7 @@ def _load_pdn(run: str, entry: PnrPdnFile, ring_margin: float | None) -> PnrPdn:
             spacing=_positive(here, "spacing", entry.ring.spacing),
             offset=_positive(here, "offset", entry.ring.offset, zero=True),
         )
-        extent = ring.offset + 2 * ring.width + ring.spacing
+        extent = ring.extent
         if ring_margin is not None and extent > ring_margin + 1e-9:
             raise FatalRtlBuddyError(
                 f"{here}: the ring needs {extent:g} um outside the core "

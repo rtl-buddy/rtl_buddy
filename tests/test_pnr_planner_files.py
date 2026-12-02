@@ -13,7 +13,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from test_pnr import _capture_pnr_events, _make_pdk_cfg, _make_pnr_cfg, _one_event
-from test_pnr_floorplan_controls import _floorplan
+from pnr_floorplan_support import _floorplan
 from tcl_eval import _tcl_eval
 
 from rtl_buddy.config.pdk import PlacementFile

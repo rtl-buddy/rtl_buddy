@@ -12,16 +12,12 @@ from pathlib import Path
 
 import pytest
 from tcl_eval import _tcl_eval
-from test_pnr_floorplan_controls import _floorplan, _load, _render
-from test_pnr_floorplan_pins import _platform
+from pnr_floorplan_support import _floorplan, _load, _platform, _render
 
 from rtl_buddy.config import pnr_outline
 from rtl_buddy.config.pnr import (
     PinSide,
     PnrMacro,
-    PnrPdnFile,
-    PnrPdnRingFile,
-    PnrPdnStripeFile,
     PnrPin,
     PnrPinFile,
     with_planner_files,
@@ -198,19 +194,6 @@ def test_a_cutout_inside_the_core_outline_loads(tmp_path):
     assert fp.core_cutouts == [(2.0, 12.0, 6.0, 16.0)]
 
 
-def test_a_ring_must_fit_the_narrowest_outline_gap(tmp_path):
-    from test_pnr_floorplan_core import _run
-
-    pdn = PnrPdnFile(
-        ring=PnrPdnRingFile(layers=["M6", "M5"], width=0.3, spacing=0.3, offset=0.3),
-        stripes=[PnrPdnStripeFile(layer="M1", width=0.018, followpins=True)],
-    )
-    with pytest.raises(
-        FatalRtlBuddyError, match=r"leaves 1.08 um between core and die"
-    ):
-        _run(tmp_path, pdn=pdn, floorplan={"die_area": DIE, "core_area": CORE})
-
-
 def test_a_side_rule_is_refused_on_an_outline_die(tmp_path):
     with pytest.raises(
         FatalRtlBuddyError,
@@ -308,9 +291,10 @@ def test_an_outline_floorplan_reports_utilization_of_the_core_outline(tmp_path):
     text = _render(tmp_path, _outline_floorplan())
 
     assert (
-        'report_design_area\nutl::report "rb: core outline area 321.926 um^2, '
-        'utilization [format %.1f [expr {[rsz::design_area] * 1e12 / 321.926400 * 100}]]%"\n'
+        "report_design_area\n"
+        "set rb_points [[[ord::get_db_block] getCoreAreaPolygon] getPoints]\n"
     ) in text
+    assert text.count('utl::report "rb: core outline area ') == 1
 
 
 def test_a_rectangle_floorplan_renders_no_outline_procedures(tmp_path):
@@ -343,6 +327,19 @@ def test_blocks_hardened_on_an_outline_die_are_named_for_their_footprints():
     text = pnr_openroad._initialize_floorplan_tcl(fp, ["top", "arm"])
 
     assert text.endswith("\nset RB_OUTLINE_MASTERS {arm top}")
+
+
+def test_a_ring_on_an_outline_floorplan_is_checked_against_the_built_core():
+    text = pnr_openroad._initialize_floorplan_tcl(_outline_floorplan(), (), 1.09)
+
+    assert text.endswith(
+        "set RB_CORE_OUTLINE [rb::outline::core [ord::get_db_block]]\n"
+        "rb::outline::check_ring $RB_CORE_OUTLINE [rb::outline::die [ord::get_db_block]] "
+        "[expr {round([ord::microns_to_dbu 1.09])}] [ord::microns_to_dbu 1.0]"
+    )
+    assert "check_ring $RB" not in pnr_openroad._initialize_floorplan_tcl(
+        _outline_floorplan()
+    )
 
 
 @pytest.mark.parametrize(
@@ -447,6 +444,37 @@ def test_nearest_edge_breaks_ties_the_same_whatever_the_winding(point, expected)
         + "]]"
     )
     assert _tcl(script) == "{" + expected + "}"
+
+
+def test_margin_matches_the_python_geometry():
+    core = "{" + " ".join(str(round(v * 1000)) for p in CORE for v in p) + "}"
+    die = "{" + " ".join(str(round(v * 1000)) for p in DIE for v in p) + "}"
+    expected = pnr_outline.margin(_outline(CORE), _outline(DIE))
+    assert int(_tcl(f"set result [rb::outline::margin {core} {die}]")) == round(
+        expected * 1000
+    )
+
+
+@pytest.mark.parametrize(
+    ("extent", "expected"),
+    [
+        (1080, "0 "),
+        (
+            1090,
+            "1 pdn.ring: the ring needs 1.09 um outside the core (offset + 2 x width + "
+            "spacing), but the core OpenROAD built from floorplan.core-area leaves "
+            "1.08 um between core and die; widen the gap or put core-area on the site "
+            "and row grid",
+        ),
+    ],
+)
+def test_check_ring_compares_the_ring_with_the_built_gap(extent, expected):
+    core = "{1080 1080 24840 1080 24840 9720 11880 9720 11880 20520 1080 20520}"
+    script = (
+        f"set failed [catch {{rb::outline::check_ring {core} {_DIE_DBU} {extent} 1000}} m]\n"
+        'set result "$failed $m"'
+    )
+    assert _tcl(script) == expected
 
 
 def test_area_of_the_outline():
@@ -649,6 +677,33 @@ def test_a_snapped_pin_without_tracks_stays_on_the_manufacturing_grid():
     assert error == ""
     assert calls[-1] == "-pin_name din -layer PAD -location {9.988000 15.008000}"
     assert all(v % 4 == 0 for v in pin)
+
+
+def test_a_snapped_pin_near_a_vertex_stays_within_its_edge():
+    error, calls, pin = _parts(_place(10, 19.999, "PAD", outline=_L_DBU))
+    assert error == ""
+    assert calls[-1] == "-pin_name din -layer PAD -location {9.988000 19.988000}"
+    assert pin == (9976, 19976, 10000, 20000)
+
+
+def test_a_pin_longer_than_its_outline_edge_fails():
+    step = "{0 0 20000 0 20000 10000 10000 10000 10000 10020 0 10020}"
+    error, calls, _ = _parts(_place(10, 10.01, outline=step))
+    assert error == (
+        "floorplan.pins[0]: pin din, 0.024 um long on M4, does not fit on its "
+        "nearest outline edge, x = 10 um from y = 10 to 10.02 um; move the location "
+        "or give a smaller size (floorplan.pins)"
+    )
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("args", "expected"),
+    [("5 0 20 4", "4"), ("21 0 20 4", "20"), ("-3 1 20 4", "4"), ("10 1 3 4", "")],
+)
+def test_fit_picks_the_nearest_grid_point_within_the_range(args, expected):
+    source = files("rtl_buddy.pnr").joinpath("pins.tcl").read_text()
+    assert _tcl_eval(source + f"\nset result [rb::pins::fit {args}]") == expected
 
 
 @pytest.mark.parametrize(
@@ -1155,7 +1210,10 @@ def test_a_rectangular_die_around_an_outline_core_keeps_side_rules_on_openroad(
         + pnr_openroad._floorplan_pins_block(fp)
         + "place_pins -hor_layers M4 -ver_layers M5\n"
         + _GRID_PINS
-        + _RECT_DIE_REPORT,
+        + _RECT_DIE_REPORT
+        + "report_design_area"
+        + pnr_openroad._outline_area_tcl(fp)
+        + "\n",
     )
     # OpenROAD's own snapping moved the pin onto the edge and the track.
     assert "PPL-0070] Pin i0 placed at (0.04um, 5.00um)" in log, log
@@ -1173,7 +1231,41 @@ def test_a_rectangular_die_around_an_outline_core_keeps_side_rules_on_openroad(
         (1026, 20250),
     }, log
     assert "RB-DIE-OUTLINE 0" in log, log
+    # Utilization divides by the rows' outline, not the requested core-area.
+    assert "rb: core outline area 320.512 um^2" in log, log
     assert "OVERLAP" not in (tmp_path / "top.lef").read_text()
+
+
+#: The L die's core inset by 1.35 um, except 1.1 um below the notch, off the row grid.
+_RING_CORE = [
+    [1.35, 1.35],
+    [24.57, 1.35],
+    [24.57, 9.7],
+    [11.61, 9.7],
+    [11.61, 20.25],
+    [1.35, 20.25],
+]
+
+
+@needs_asap7
+def test_a_ring_that_fits_the_requested_core_but_not_the_built_one_fails(tmp_path):
+    (tmp_path / "blk.lef").write_text(_BLOCK_LEF)
+    (tmp_path / "top.v").write_text(_NETLIST)
+    fp = _floorplan(die_area=_outline(DIE), core_area=_outline(_RING_CORE))
+    assert fp.ring_margin() == pytest.approx(1.1)
+    log = _openroad(
+        tmp_path,
+        _READ
+        + "read_lef blk.lef\nread_verilog top.v\nlink_design top\n"
+        + "if {[catch {\n"
+        + pnr_openroad._initialize_floorplan_tcl(fp, (), 1.09)
+        + '\n} err]} { puts "RB-RING: $err" }\n',
+    )
+    assert (
+        "RB-RING: pdn.ring: the ring needs 1.09 um outside the core (offset + 2 x "
+        "width + spacing), but the core OpenROAD built from floorplan.core-area "
+        "leaves 1.08 um between core and die"
+    ) in log, log
 
 
 _PARENT_NETLIST = """\
@@ -1248,40 +1340,3 @@ def test_a_parent_treats_a_master_that_is_no_outline_block_as_its_box(
 
     log = _parent(tmp_path, "R0", notch, masters=())
     assert "overlaps fixed macro u_l (floorplan.macros)" in log, log
-
-
-@pytest.mark.parametrize(
-    ("die_area", "overlap", "warnings"),
-    [
-        (_outline(DIE), False, 1),
-        (_outline(DIE), True, 0),
-        ((0.0, 0.0, 25.92, 21.6), False, 0),
-    ],
-)
-def test_hardening_an_outline_die_warns_without_an_overlap_layer(
-    tmp_path, monkeypatch, caplog, die_area, overlap, warnings
-):
-    import logging
-
-    from test_pnr_harden import _backend, _fake_tools
-
-    from rtl_buddy.runner.pnr_results import PnrPassResults
-
-    floorplan = _floorplan(die_area=die_area, core_area=_outline(CORE))
-    backend = _backend(tmp_path, monkeypatch, pnr_overrides={"floorplan": floorplan})
-    _fake_tools(backend, monkeypatch)
-    if overlap:
-        (tmp_path / "pdk/lef/tech.lef").write_text(
-            "LAYER OVERLAP\n  TYPE OVERLAP ;\nEND OVERLAP\n"
-        )
-
-    with caplog.at_level(logging.WARNING):
-        res = backend.run()
-
-    assert isinstance(res, PnrPassResults), res.results
-    events = [
-        r
-        for r in caplog.records
-        if getattr(r, "rtl_event", None) == "pnr.abstract_no_overlap_layer"
-    ]
-    assert len(events) == warnings
