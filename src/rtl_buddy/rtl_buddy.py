@@ -3835,6 +3835,40 @@ class RtlBuddy:
                 # The manifest does not know these configs (hand-run build job, or plan
                 # indices moved): nothing to release.
                 return
+            # The mark reaches disk before `scontrol` runs, so a crash between the two
+            # leaves a mark without a release, never a release without a mark. A marked
+            # key is not prepared or rebuilt by the build half (PRE would clear a
+            # running simulation's outputs), and its jobs, if never released, still
+            # start on `afterok` when the build job ends.
+            with recorded_lock:
+                intended = {}  # plan index -> the (cluster, job id) pairs it needs
+                for index, _name in members:
+                    pairs = {
+                        (cluster, job_id)
+                        for cluster, ids in release_batches(payload, [index])
+                        for job_id in ids
+                    }
+                    entry = recorded_entries.get(index)
+                    if pairs and entry is not None and not entry.get("released"):
+                        entry["released"] = True
+                        intended[index] = pairs
+                mark_error = _write_partial_locked() if intended else None
+                if mark_error is not None:
+                    # The file on disk is the previous whole one (tmp + replace).
+                    for index in intended:
+                        recorded_entries[index].pop("released", None)
+            if mark_error is not None:
+                # Releasing now would be exactly the unmarked release this ordering
+                # exists to prevent, so these jobs keep `afterok`.
+                log_event(
+                    logger,
+                    logging.WARNING,
+                    "dispatch.release_skipped",
+                    group=group_dir,
+                    tests=[name for _, name in members],
+                    error=mark_error,
+                )
+                return
             # One call per cluster: an array id is unique only on the controller that
             # accepted it.
             released, failures, skipped, systemic = [], [], [], None
@@ -3869,21 +3903,14 @@ class RtlBuddy:
                     release_state["disabled"] = systemic
             with recorded_lock:
                 # The build half releases what this job could not, and collection
-                # keeps a released job's gate open, so the mark goes to disk now: a
-                # crash before the final write must not lose it.
-                marked = False
-                for index, _name in members:
-                    pairs = [
-                        (cluster, job_id)
-                        for cluster, ids in release_batches(payload, [index])
-                        for job_id in ids
-                    ]
-                    if pairs and released_pairs.issuperset(pairs):
-                        entry = recorded_entries.get(index)
-                        if entry is not None:
-                            entry["released"] = True
-                            marked = True
-                if marked:
+                # keeps a released job's gate open, so a config whose jobs were not
+                # all released loses its mark, and that reaches disk now.
+                unmarked = False
+                for index, pairs in intended.items():
+                    if not released_pairs.issuperset(pairs):
+                        recorded_entries[index].pop("released", None)
+                        unmarked = True
+                if unmarked:
                     _write_partial_locked()
             if released:
                 # On the console, not just the job log: this line says a key stopped
@@ -4371,7 +4398,8 @@ class RtlBuddy:
         # built, failed or merely verilated, is prepared or compiled here, whatever
         # its stamp now says, since PRE clears a running simulation's outputs and a
         # rebuild replaces the executable under it. Release marks are honoured from a
-        # partial envelope too, because each reached disk before its release. Those
+        # partial envelope too, because each reaches disk before its release (a crash
+        # can leave a mark with no release, which only holds the key here). Those
         # configs are recorded with the reason, which their gated jobs report.
         # A config that goes the full way learns its key only from its own PRE here, so
         # `_admit` holds it the same way when that key turns out to be a released one.
