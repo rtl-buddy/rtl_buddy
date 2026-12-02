@@ -1,6 +1,6 @@
 ## Set up
 
-You need Yosys, OpenROAD, KLayout, Magic, Netgen and Icarus Verilog on `PATH`. The gf180mcu DRC decks need a KLayout built with Ruby 3. Check them with `rb tool-check`; [Installation](https://rtl-buddy.github.io/rtl_buddy/v8/install/#external-tools-by-feature) maps each tool to the commands that need it.
+You need Yosys, OpenROAD, KLayout, Magic, Netgen and Icarus Verilog on `PATH`. The gf180mcu DRC decks need a KLayout built with Ruby 3. Check them with `rb tool-check`; [Installation](https://rtl-buddy.github.io/rtl_buddy/latest/install/#external-tools-by-feature) maps each tool to the commands that need it.
 
 ```bash
 git clone https://github.com/rtl-buddy/rtl-buddy-project-template

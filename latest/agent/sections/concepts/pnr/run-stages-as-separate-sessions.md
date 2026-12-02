@@ -1,6 +1,6 @@
 ## Run stages as separate sessions
 
-`stages: true` runs each stage as its own OpenROAD session reading the previous stage's checkpoint, so you can stop early or retry a later stage. It writes every checkpoint, keeps each session's script and log there, and concatenates them into `pnr.tcl` and `pnr.log`. Results match a one-session run at the same thread count, with the exceptions in [Known Issues](https://rtl-buddy.github.io/rtl_buddy/v8/known-issues/#a-staged-pr-run-can-differ-from-a-one-session-run).
+`stages: true` runs each stage as its own OpenROAD session reading the previous stage's checkpoint, so you can stop early or retry a later stage. It writes every checkpoint, keeps each session's script and log there, and concatenates them into `pnr.tcl` and `pnr.log`. Results match a one-session run at the same thread count, with the exceptions in [Known Issues](https://rtl-buddy.github.io/rtl_buddy/latest/known-issues/#a-staged-pr-run-can-differ-from-a-one-session-run).
 
 ```bash
 rb pnr alu_pnr -c pnr/alu/pnr.yaml --stop-after global_route
@@ -11,11 +11,11 @@ rb pnr alu_pnr -c pnr/alu/pnr.yaml --resume latest --from detailed_route
 - `--resume <run> --from <stage>` starts a new staged run from the checkpoint of the stage before `<stage>`. `<run>` is `latest`, a run id or a checkpoint directory. The old run is unchanged, so detailed routing can be retried from one global route.
 - The resumed run copies the inherited checkpoints' reports (`grt_antennas.rpt`, `route.drc.rpt`, `route.maze.log`, `drt_antennas.rpt`) into `artefacts/<run>/`.
 
-A resume is refused (`fail_stage: resume`) when an earlier stage's generated script or input files, or the OpenROAD version, changed, when the OpenROAD version does not start with a release number and so names no build, or when it resumes a probe into a closure run. [`--accept-change`](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/pnr/#accept-a-change-on-resume) accepts a named script or input change.
+A resume is refused (`fail_stage: resume`) when an earlier stage's generated script or input files, or the OpenROAD version, changed, when the OpenROAD version does not start with a release number and so names no build, or when it resumes a probe into a closure run. [`--accept-change`](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/pnr/#accept-a-change-on-resume) accepts a named script or input change.
 
 - A `constraints:` path and a map of that path to every corner count as different.
 - Settings read only from `--from` on, such as `detailed-route-verbose`, routing layers or `threads:`, may change.
-- Files sourced by hooks, `platform-tcl`, a `pdn-config` or the SDC are not checked unless listed under [`inputs:`](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/pnr/#run-tcl-hooks). Environment variables are not checked.
+- Files sourced by hooks, `platform-tcl`, a `pdn-config` or the SDC are not checked unless listed under [`inputs:`](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/pnr/#run-tcl-hooks). Environment variables are not checked.
 
 ### Accept a change on resume
 

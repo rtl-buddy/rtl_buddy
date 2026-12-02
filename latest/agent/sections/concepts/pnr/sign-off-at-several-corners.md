@@ -3,7 +3,7 @@
 Give a platform `corners: [tt, ss, ff]` instead of `corner:` to time and repair every corner in one OpenROAD session, so repair and the final reports see them all.
 
 - CTS uses the first corner, the primary. With neither key, the PDK's first corner is used.
-- `rb power` reads the list too, in one SDC mode ([Known Issues](https://rtl-buddy.github.io/rtl_buddy/v8/known-issues/#rb-power-times-every-corner-in-one-sdc-mode)). `rb synth` stays single-corner.
+- `rb power` reads the list too, in one SDC mode ([Known Issues](https://rtl-buddy.github.io/rtl_buddy/latest/known-issues/#rb-power-times-every-corner-in-one-sdc-mode)). `rb synth` stays single-corner.
 - A multi-corner platform cannot harden a block or consume hardened blocks.
 
 Each corner is timed in an OpenSTA SDC mode and scene of its own, named after it, so a generated clock's latency comes from the corner being timed.
@@ -14,7 +14,7 @@ Each corner is timed in an OpenSTA SDC mode and scene of its own, named after it
 - `<top>.routed.sdc` holds the primary's constraints, `<top>.<corner>.routed.sdc` each corner's. A checkpoint's `.sdc` holds every mode, and `<NN>_<stage>.<corner>.sdc` one corner's as plain SDC.
 - `max_fanout_violation_count` counts a pin once per corner it violates at; without modes, once.
 
-Modes need OpenROAD 26Q4 or newer, which rb checks at setup ([Known Issues](https://rtl-buddy.github.io/rtl_buddy/v8/known-issues/#corners-share-one-sdc-mode-on-an-openroad-without-modes)). An older one times every corner in one mode and warns `pnr.corner_modes_unsupported`, and a per-corner `constraints:` fails setup. An OpenROAD that gives no answer twice fails setup with `pnr.corner_modes_probe_failed`.
+Modes need OpenROAD 26Q4 or newer, which rb checks at setup ([Known Issues](https://rtl-buddy.github.io/rtl_buddy/latest/known-issues/#corners-share-one-sdc-mode-on-an-openroad-without-modes)). An older one times every corner in one mode and warns `pnr.corner_modes_unsupported`, and a per-corner `constraints:` fails setup. An OpenROAD that gives no answer twice fails setup with `pnr.corner_modes_probe_failed`.
 
 A `lib-paths` entry that is one path is timed at every corner, so a macro keeps that timing everywhere and can fail a slow corner (`RSZ-0090`). Map each corner to the macro's Liberty for it instead:
 
@@ -27,4 +27,4 @@ A `lib-paths` entry that is one path is timed at every corner, so a macro keeps 
 - A map names every platform corner and no other, or setup fails with `pnr.lib_paths_corners`. On a single-corner platform it names that one.
 - A file both plain and in a map fails setup with `pnr.lib_paths_duplicate`, because OpenSTA times a cell with the last copy it read. Drop the plain entry.
 - The Liberty time-unit check reads every file. `--resume` refuses a checkpoint made with another map.
-- `rb power` reads a map from the P&R run or its own `lib-paths`, and accepts a platform with fewer corners than the map; see [Power](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/power/).
+- `rb power` reads a map from the P&R run or its own `lib-paths`, and accepts a platform with fewer corners than the map; see [Power](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/power/).

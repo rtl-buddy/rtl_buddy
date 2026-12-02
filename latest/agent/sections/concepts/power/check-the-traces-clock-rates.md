@@ -49,4 +49,4 @@ When a clock disagrees:
 
 rb reads the SAIF as `read_saif` does: `NET` records, not `PORT`, of the instances below `activity.scope`, with escapes removed from names on both sides. A pin it cannot find one record for, or that two records with different values name, counts in `unmatched`, as does every pin when the SAIF changed after OpenROAD read it. The run warns (`power.trace_clock_rate_unchecked`) but does not fail, in any mode: an unmatched pin is a check rb could not make, not a disagreement. The pass over the SAIF costs about 3 µs per record, 1.5 s for a 490,000-pin trace.
 
-A VCD run records no `activity_clock_rate`: OpenROAD reads the VCD itself, and rb does not read it again for the per-pin rates. Convert the waveform with [`rb saif`](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/power/#capture-saif-activity) to have the clock rates checked.
+A VCD run records no `activity_clock_rate`: OpenROAD reads the VCD itself, and rb does not read it again for the per-pin rates. Convert the waveform with [`rb saif`](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/power/#capture-saif-activity) to have the clock rates checked.

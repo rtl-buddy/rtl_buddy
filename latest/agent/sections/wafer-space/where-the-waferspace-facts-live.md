@@ -1,6 +1,6 @@
 ## Where the wafer.space facts live
 
-rtl_buddy holds no wafer.space settings. It provides the mechanisms a shuttle needs: a pad ring, seal ring and fill scripts in [P&R](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/pnr/), [sign-off](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/signoff/) checks with external acceptance commands, and [gate-level tests](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/tests/#simulate-a-gate-level-netlist). The project holds the facts:
+rtl_buddy holds no wafer.space settings. It provides the mechanisms a shuttle needs: a pad ring, seal ring and fill scripts in [P&R](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/pnr/), [sign-off](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/signoff/) checks with external acceptance commands, and [gate-level tests](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/tests/#simulate-a-gate-level-netlist). The project holds the facts:
 
 | Fact | Where in the template |
 | --- | --- |

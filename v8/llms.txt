@@ -1,6 +1,6 @@
 # RTL Buddy v8
 
-> Version-pinned documentation for the RTL Buddy CLI and its agent interfaces.
+> Documentation for the RTL Buddy CLI and its agent interfaces.
 
 Use the catalog for page and section-level retrieval:
 
@@ -45,7 +45,7 @@ Use the catalog for page and section-level retrieval:
 - [Project Template Guidelines](https://rtl-buddy.github.io/rtl_buddy/v8/agent/pages/development/project-template.md): Rules for keeping rtl-buddy-project-template aligned with user-visible rtl_buddy behavior through focused, runnable examples.
 - [Code Reviews](https://rtl-buddy.github.io/rtl_buddy/v8/agent/pages/development/reviews.md): Rules for rtl_buddy review scope, guideline selection, evidence, and feedback.
 - [Development Environment Setup](https://rtl-buddy.github.io/rtl_buddy/v8/agent/pages/development/setup.md): Set up rtl_buddy for local development and run its lint, test, docs, and package checks.
-- [RTL Buddy](https://rtl-buddy.github.io/rtl_buddy/v8/agent/pages/index.md): RTL Buddy is a config-driven CLI for Verilog and SystemVerilog simulation, regressions, synthesis, formal verification, physical design, and debug workflows.
+- [RTL Buddy](https://rtl-buddy.github.io/rtl_buddy/v8/agent/pages/index.md): RTL Buddy runs Verilog and SystemVerilog simulation, regressions, formal verification, synthesis, place-and-route, sign-off, and power analysis from YAML.
 - [Installation](https://rtl-buddy.github.io/rtl_buddy/v8/agent/pages/install.md): Install RTL Buddy with uv, verify it, and add the external tools required by each workflow.
 - [Quirks & Known Issues](https://rtl-buddy.github.io/rtl_buddy/v8/agent/pages/known-issues.md): Current rtl_buddy limitations, surprising behavior, and required workarounds, grouped by workflow.
 - [Migrations](https://rtl-buddy.github.io/rtl_buddy/v8/agent/pages/migrations.md): Required project changes for rtl_buddy major-version upgrades and the legacy submodule-to-uv migration.

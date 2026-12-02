@@ -29,4 +29,4 @@ cfg-pdks:
         spice: /opt/pdks/mypdk/libs.ref/cells/spice/cells.spice
 ```
 
-`env` is set for every sign-off tool and external check, for example the variables a Magic rc file reads. `cpus-define` names the deck define that receives the CPU count the check runs with. `spice` names the cell SPICE netlists: Magic reads them for port order and Netgen for the cells' contents. Every key is in the [YAML reference](https://rtl-buddy.github.io/rtl_buddy/v8/reference/yaml/#signoffyaml).
+`env` is set for every sign-off tool and external check, for example the variables a Magic rc file reads. `cpus-define` names the deck define that receives the CPU count the check runs with. `spice` names the cell SPICE netlists: Magic reads them for port order and Netgen for the cells' contents. Every key is in the [YAML reference](https://rtl-buddy.github.io/rtl_buddy/latest/reference/yaml/#signoffyaml).

@@ -32,4 +32,4 @@ views:
 | `cdc_annotations`, `rdc_annotations`, `clock_colors` | Optional | Input JSON files relative to `hier.yaml` |
 | `reglvl` | Optional | Regression level |
 
-Option combinations follow `rb hier`; an invalid one fails that view. See [Hierarchy Rendering](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/hier/#render-a-set-of-views-in-ci) for outputs and the pass rule.
+Option combinations follow `rb hier`; an invalid one fails that view. See [Hierarchy Rendering](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/hier/#render-a-set-of-views-in-ci) for outputs and the pass rule.

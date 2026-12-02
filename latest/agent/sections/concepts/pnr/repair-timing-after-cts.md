@@ -1,6 +1,6 @@
 ## Repair timing after CTS
 
-After CTS the flow repairs setup (unless `post-cts-setup-repair: false`), then hold, on placement parasitics. `post-cts-repair` sets their margins in ns; the [YAML reference](https://rtl-buddy.github.io/rtl_buddy/v8/reference/yaml/#synthesis-and-physical-design-tools) says how each is passed.
+After CTS the flow repairs setup (unless `post-cts-setup-repair: false`), then hold, on placement parasitics. `post-cts-repair` sets their margins in ns; the [YAML reference](https://rtl-buddy.github.io/rtl_buddy/latest/reference/yaml/#synthesis-and-physical-design-tools) says how each is passed.
 
 ```yaml
     post-cts-repair:

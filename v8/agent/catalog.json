@@ -2518,7 +2518,7 @@
       "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/pages/development/setup.md"
     },
     {
-      "description": "RTL Buddy is a config-driven CLI for Verilog and SystemVerilog simulation, regressions, synthesis, formal verification, physical design, and debug workflows.",
+      "description": "RTL Buddy runs Verilog and SystemVerilog simulation, regressions, formal verification, synthesis, place-and-route, sign-off, and power analysis from YAML.",
       "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/",
       "sections": [
         {
@@ -2526,6 +2526,12 @@
           "slug": "supported-workflows",
           "title": "Supported workflows",
           "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/index/supported-workflows.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/#which-release-supports-my-workflow",
+          "slug": "which-release-supports-my-workflow",
+          "title": "Which release supports my workflow?",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/index/which-release-supports-my-workflow.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/#start-here",

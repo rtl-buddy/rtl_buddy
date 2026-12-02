@@ -1,5 +1,5 @@
 ---
-description: RTL Buddy is a config-driven CLI for Verilog and SystemVerilog simulation, regressions, synthesis, formal verification, physical design, and debug workflows.
+description: RTL Buddy runs Verilog and SystemVerilog simulation, regressions, formal verification, synthesis, place-and-route, sign-off, and power analysis from YAML.
 ---
 
 # RTL Buddy
@@ -19,6 +19,20 @@ RTL Buddy gives an RTL project one command surface for simulation, regressions, 
 - Machine-readable output, a design knowledge graph, and an MCP server for agents
 
 Each workflow needs its own external tools. See [Installation](install.md#external-tools-by-feature).
+
+## Which release supports my workflow?
+
+| Workflow | First tagged stable release |
+| --- | --- |
+| [Simulation and regressions](concepts/tests.md) | v2.1.4 |
+| [Synthesis](concepts/synthesis.md) | v3.3.0 |
+| [Place-and-route](concepts/pnr.md) | v4.0.0 |
+| [Formal property verification](concepts/fpv.md) and [power analysis](concepts/power.md) | v4.0.1 |
+| [Mutation testing](concepts/mut.md) | v5.2.0 |
+| [FPGA implementation](concepts/fpga.md) | v6.13.0 |
+| [Standalone physical sign-off](concepts/signoff.md) | v8.12.0 |
+
+For configuration changes between major versions, see [Migrations](migrations.md).
 
 ## Start here
 

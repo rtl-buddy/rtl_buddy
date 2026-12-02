@@ -45,4 +45,4 @@ runs:
 | `reglvl` | Optional | Regression level for `--reg-level` |
 | `xfail` / `xfail_strict` / `xfail_match` | Optional | Expected-failure handling, as in `pnr.yaml`. Never excuses a check that could not run |
 
-`command`, `cwd` and `env` values may use the placeholders `{gds}`, `{netlist}`, `{top}`, `{check_dir}` and `{cpus}`; an unknown placeholder is a configuration error. In a string `command` each value is shell-quoted, so write the placeholder unquoted. An unknown key anywhere in a run is a configuration error that names it. See [Sign-off](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/signoff/).
+`command`, `cwd` and `env` values may use the placeholders `{gds}`, `{netlist}`, `{top}`, `{check_dir}` and `{cpus}`; an unknown placeholder is a configuration error. In a string `command` each value is shell-quoted, so write the placeholder unquoted. An unknown key anywhere in a run is a configuration error that names it. See [Sign-off](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/signoff/).

@@ -7,7 +7,7 @@ rb hier-regression
 rb hier-regression -c ci/hier_regression.yaml -l 2
 ```
 
-`hier_regression.yaml` lists the `hier.yaml` suites, and each suite lists views: a model plus the render options to apply. See the [YAML reference](https://rtl-buddy.github.io/rtl_buddy/v8/reference/yaml/#hieryaml) for both files.
+`hier_regression.yaml` lists the `hier.yaml` suites, and each suite lists views: a model plus the render options to apply. See the [YAML reference](https://rtl-buddy.github.io/rtl_buddy/latest/reference/yaml/#hieryaml) for both files.
 
 - `PASS`: the renderer exits 0 and writes a non-empty file.
 - `FAIL`: the renderer exits non-zero, writes nothing, or the view cannot start (a missing annotation file, an invalid option combination, an option the installed renderer lacks). The remaining views still run.

@@ -1,6 +1,6 @@
 ## Read a tagged P&R run
 
-P&R runs made with [`rb pnr --run-tag`](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/pnr/#run-several-pr-calls-at-once) are read by `rb power` under the same tag:
+P&R runs made with [`rb pnr --run-tag`](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/pnr/#run-several-pr-calls-at-once) are read by `rb power` under the same tag:
 
 ```bash
 rb pnr blk_a_pnr -c pnr/pnr.yaml --run-tag a &
@@ -16,6 +16,6 @@ A tagged call writes each power run under `artefacts/.runs/<tag>/<run>/`, with i
 - With `power.yaml` and `pnr.yaml` in one directory, a tag's P&R and power calls share one tree, `artefacts/.runs/<tag>/`. A power call started while the same-tag `rb pnr` runs then fails at once (`artifact_lock.contended`) instead of waiting, as any two calls on one tree do. Start it after the P&R call ends, or keep the two files in separate directories.
 - Copies are keyed by content and never overwritten, so a P&R run re-made under the tag is copied again. They use disk until you remove the tag's tree (`rm -r artefacts/.runs/<tag>`).
 - Whether the SPEF is newer than `pnr.tcl`, which decides whether it is read, is judged on the P&R run's own files at each call, not on the copy's times.
-- `blocks:` resolve to the abstract copies the P&R run recorded in `blocks.consumed.json`, as [`rb pnr-export --run-tag`](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/pnr/#export-and-read-tagged-results) does.
+- `blocks:` resolve to the abstract copies the P&R run recorded in `blocks.consumed.json`, as [`rb pnr-export --run-tag`](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/pnr/#export-and-read-tagged-results) does.
 - The P&R run's `session` hooks run in its own tagged directory.
 - A `synth` source reads the untagged synthesis netlist through the run's own copy, as untagged. `phys-run` publishes into the synthesis run's untagged directory, so a run that sets it fails at `setup` under a tag.

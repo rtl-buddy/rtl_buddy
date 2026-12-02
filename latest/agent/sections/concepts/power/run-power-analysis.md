@@ -15,4 +15,4 @@ power-configs:
   - power/block_b/power.yaml
 ```
 
-Unset, `threads:` leaves OpenROAD's own thread count; set it to a positive integer or `auto` to choose. See [OpenROAD threads](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/pnr/#openroad-threads).
+Unset, `threads:` leaves OpenROAD's own thread count; set it to a positive integer or `auto` to choose. See [OpenROAD threads](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/pnr/#openroad-threads).

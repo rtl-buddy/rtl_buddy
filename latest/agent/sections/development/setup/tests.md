@@ -18,4 +18,4 @@ uv sync --managed-python --python 3.12 --group dev --extra graph-extract
 uv run --managed-python --python 3.12 pytest --durations=25
 ```
 
-Compare timings using the same interpreter, optional dependencies and tool availability. Read setup as well as call durations. Optional EDA tests probe their tools when selected and skip when prerequisites are absent; inspect skips with `-rs`. Keep a full run when changing shared fixtures or test infrastructure. Test authoring and deletion rules are in [Engineering Guidelines](https://rtl-buddy.github.io/rtl_buddy/v8/development/guidelines/#test-design).
+Compare timings using the same interpreter, optional dependencies and tool availability. Read setup as well as call durations. Optional EDA tests probe their tools when selected and skip when prerequisites are absent; inspect skips with `-rs`. Keep a full run when changing shared fixtures or test infrastructure. Test authoring and deletion rules are in [Engineering Guidelines](https://rtl-buddy.github.io/rtl_buddy/latest/development/guidelines/#test-design).

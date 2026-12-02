@@ -1,6 +1,6 @@
 ## Tune global routing
 
-The `global-route` block on the platform or run sets `global_route` options; a run's block overrides the platform's field by field. The [YAML reference](https://rtl-buddy.github.io/rtl_buddy/v8/reference/yaml/#synthesis-and-physical-design-tools) gives each key and the calls it reaches.
+The `global-route` block on the platform or run sets `global_route` options; a run's block overrides the platform's field by field. The [YAML reference](https://rtl-buddy.github.io/rtl_buddy/latest/reference/yaml/#synthesis-and-physical-design-tools) gives each key and the calls it reaches.
 
 ```yaml
 global-route:

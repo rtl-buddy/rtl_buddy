@@ -21,7 +21,7 @@ cfg-pnr-platforms:
       margin-step: 0.02
 ```
 
-A block runs `repair_design` when `repair-design` is set (`{}` for OpenROAD's defaults), and setup or hold `repair_timing` when that margin is set. A written block runs only what it sets; the [YAML reference](https://rtl-buddy.github.io/rtl_buddy/v8/reference/yaml/#synthesis-and-physical-design-tools) gives the rest of the merge rules.
+A block runs `repair_design` when `repair-design` is set (`{}` for OpenROAD's defaults), and setup or hold `repair_timing` when that margin is set. A written block runs only what it sets; the [YAML reference](https://rtl-buddy.github.io/rtl_buddy/latest/reference/yaml/#synthesis-and-physical-design-tools) gives the rest of the merge rules.
 
 ### Post-route repair rounds
 
@@ -62,7 +62,7 @@ post-route-repair:
 - `{layer: M5}` takes that layer's RC per corner from `set_layer_rc`, else the LEF. Clock wire RC is unchanged, and each repair line in `pnr.log` names the signal wire RC it used.
 - The session's signal wire RC, including one a `session` hook set, returns after the round's last repair. Changed nets keep the `wire-rc` estimate until OpenROAD estimates them again, such as after legalization moves their cells.
 - `timing-wire-rc` gives `repair_timing` and the `after-timing-repair` hooks an RC of their own, in either form `wire-rc` takes; `repair_design` keeps `wire-rc`, or the session's RC without one. Set it when `wire-rc` is above the routed mean so that `repair_design` buffers the nets that route worst: at that RC the timing repair over-estimates the nets it changes. It needs a margin.
-- `wire-rc` and `timing-wire-rc` fail setup with `pnr.wire_rc_unsupported` on an OpenROAD older than the one the [YAML reference](https://rtl-buddy.github.io/rtl_buddy/v8/reference/yaml/#synthesis-and-physical-design-tools) names for them.
+- `wire-rc` and `timing-wire-rc` fail setup with `pnr.wire_rc_unsupported` on an OpenROAD older than the one the [YAML reference](https://rtl-buddy.github.io/rtl_buddy/latest/reference/yaml/#synthesis-and-physical-design-tools) names for them.
 - `after-timing: true` runs `repair_design` again after setup and hold repair, before legalizing, since `repair_timing` checks slew at the session's RC and can leave nets a few picoseconds over. It needs a margin.
 
 ### Which round is kept
@@ -78,7 +78,7 @@ The stage keeps the best round, never worse than the detailed route. A repaired 
 
 The rounds count electrical violators when `electrical-repair` is set or the run gates on them (`fail-on-electrical: true`, or `electrical` in `signoff.fail-on`). A gating run's stop reason also names the kept round's violators.
 
-With [`signoff:`](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/pnr/#gate-signoff) on a multi-corner platform, each side's worst and total negative slack, here and in the stop rules, come from its signoff corners only; a side's TNS is its worst signoff corner's. Each `pnr.post_route_round` event adds them as `signoff_timing`, and `pnr.post_route_repair_done` lists `judged_corners`.
+With [`signoff:`](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/pnr/#gate-signoff) on a multi-corner platform, each side's worst and total negative slack, here and in the stop rules, come from its signoff corners only; a side's TNS is its worst signoff corner's. Each `pnr.post_route_round` event adds them as `signoff_timing`, and `pnr.post_route_repair_done` lists `judged_corners`.
 
 ### When the rounds stop
 
@@ -114,11 +114,11 @@ When the best round has such violators, the electrical round:
 1. Runs `repair_design` at these margins on that round's database and SPEF, at `repair-design.wire-rc` when set.
 2. When the block sets a margin, runs setup and hold repair at the block's margins (no `margin-step`) with the `after-timing-repair` hooks, then `repair_design` again, so the new buffers do not hand back a hold failure.
 3. Legalizes, reroutes per `reroute`, extracts and times like any round.
-4. Is kept only if it [beats the best](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/pnr/#which-round-is-kept).
+4. Is kept only if it [beats the best](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/pnr/#which-round-is-kept).
 
 Otherwise it is skipped, and `pnr.log` says so. Its number is `rounds` + 1. `post_route_repair.electrical_round` gives `source_round`, `status` (`kept`, `not_kept`, `skipped`, `failed`) and `reason`, and a failed session is set aside like any round's.
 
-`repair_design` finds violators on the SPEF but sizes their buffers on the placement estimate at the round's wire RC, so it leaves a net whose estimate is within the limit less the margin, however far over the extraction is ([Known Issues](https://rtl-buddy.github.io/rtl_buddy/v8/known-issues/#post-route-repair_design-sizes-its-buffering-on-the-placement-estimate)).
+`repair_design` finds violators on the SPEF but sizes their buffers on the placement estimate at the round's wire RC, so it leaves a net whose estimate is within the limit less the margin, however far over the extraction is ([Known Issues](https://rtl-buddy.github.io/rtl_buddy/latest/known-issues/#post-route-repair_design-sizes-its-buffering-on-the-placement-estimate)).
 
 - When the round is kept, rb lists each violator still on its SPEF that the estimate judges within the limit less the margin, at the scene where its extracted violation is worst. It warns `pnr.electrical_round_unseen` naming them.
 - `electrical_round.unseen` gives each one's `check` (`slew` or `capacitance`), `pin`, `limit`, `extracted` and `estimated` value.

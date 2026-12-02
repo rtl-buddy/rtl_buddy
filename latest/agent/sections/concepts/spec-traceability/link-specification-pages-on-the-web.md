@@ -21,4 +21,4 @@ rb --machine spec links
 rb spec links --block my_block
 ```
 
-Like `rb spec list`, it searches `spec/`, or `--spec-dir`. rtl-buddy never fetches the pages. The [design knowledge graph](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/graph/#graph-data-model) holds each URL as a `spec_link` node, so a graph traversal reaches the page from the block and an agent can read it from there.
+Like `rb spec list`, it searches `spec/`, or `--spec-dir`. rtl-buddy never fetches the pages. The [design knowledge graph](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/graph/#graph-data-model) holds each URL as a `spec_link` node, so a graph traversal reaches the page from the block and an agent can read it from there.

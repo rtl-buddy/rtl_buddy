@@ -826,7 +826,7 @@
       "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/concepts/graph.md"
     },
     {
-      "description": "Render or query a model or testbench hierarchy with `rb hier`, `rb hier-query`, and the external `rtl-buddy-view` renderer.",
+      "description": "Render or query a model or testbench hierarchy, and find symbol definitions and references, with `rb hier`, `rb hier-query`, and the external `rtl-buddy-view` renderer, and render a checked set of views in CI with `rb hier-regression`.",
       "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/hier/",
       "sections": [
         {
@@ -866,10 +866,22 @@
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/hier/query-hierarchy-data.md"
         },
         {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/hier/#find-where-a-symbol-is-defined-and-used",
+          "slug": "find-where-a-symbol-is-defined-and-used",
+          "title": "Find where a symbol is defined and used",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/hier/find-where-a-symbol-is-defined-and-used.md"
+        },
+        {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/hier/#select-a-parser-and-annotations",
           "slug": "select-a-parser-and-annotations",
           "title": "Select a parser and annotations",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/hier/select-a-parser-and-annotations.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/hier/#render-a-set-of-views-in-ci",
+          "slug": "render-a-set-of-views-in-ci",
+          "title": "Render a set of views in CI",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/hier/render-a-set-of-views-in-ci.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/hier/#find-outputs-and-diagnose-failures",
@@ -2506,7 +2518,7 @@
       "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/development/setup.md"
     },
     {
-      "description": "RTL Buddy is a config-driven CLI for Verilog and SystemVerilog simulation, regressions, synthesis, formal verification, physical design, and debug workflows.",
+      "description": "RTL Buddy runs Verilog and SystemVerilog simulation, regressions, formal verification, synthesis, place-and-route, sign-off, and power analysis from YAML.",
       "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/",
       "sections": [
         {
@@ -2514,6 +2526,12 @@
           "slug": "supported-workflows",
           "title": "Supported workflows",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/index/supported-workflows.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/#which-release-supports-my-workflow",
+          "slug": "which-release-supports-my-workflow",
+          "title": "Which release supports my workflow?",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/index/which-release-supports-my-workflow.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/#start-here",
@@ -3243,6 +3261,12 @@
           "slug": "hier-query",
           "title": "hier-query",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/reference/cli/hier-query.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/reference/cli/#hier-regression",
+          "slug": "hier-regression",
+          "title": "hier-regression",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/reference/cli/hier-regression.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/reference/cli/#mcp",
@@ -4044,6 +4068,18 @@
           "slug": "lintregressionyaml",
           "title": "lint_regression.yaml",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/reference/yaml/lintregressionyaml.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/reference/yaml/#hieryaml",
+          "slug": "hieryaml",
+          "title": "hier.yaml",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/reference/yaml/hieryaml.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/reference/yaml/#hierregressionyaml",
+          "slug": "hierregressionyaml",
+          "title": "hier_regression.yaml",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/reference/yaml/hierregressionyaml.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/reference/yaml/#fpvyaml",

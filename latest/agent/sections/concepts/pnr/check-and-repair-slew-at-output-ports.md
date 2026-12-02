@@ -23,4 +23,4 @@ Each output net then ends at a buffer input with a Liberty limit, which placemen
 
 `buffer_ports` also buffers outputs that carry a clock: a forwarded clock on the clock network, or an output with a generated clock. `skip-clock-outputs: true` leaves them unbuffered and names each in `pnr.log`.
 
-`buffer-ports: true`, the default of a `harden: true` run, buffers every input and output as OpenROAD and ORFS do, without the two options. `inputs` and `outputs` map to `buffer_ports -inputs` and `-outputs` ([YAML Formats](https://rtl-buddy.github.io/rtl_buddy/v8/reference/yaml/#pnryaml)).
+`buffer-ports: true`, the default of a `harden: true` run, buffers every input and output as OpenROAD and ORFS do, without the two options. `inputs` and `outputs` map to `buffer_ports -inputs` and `-outputs` ([YAML Formats](https://rtl-buddy.github.io/rtl_buddy/latest/reference/yaml/#pnryaml)).

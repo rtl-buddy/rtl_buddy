@@ -5,6 +5,6 @@ OpenROAD's `repair_timing -setup -setup_margin` judges each endpoint by its slac
 To tell it from a real violator:
 
 - The run's `wns_setup_ps` is not below 0: a real violator leaves a negative worst slack.
-- `latch_borrow_margin_ps` is the latches' real margin, and `latch_borrow.rpt` has each latch's; see [Read setup slack on a design with latches](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/pnr/#read-setup-slack-on-a-design-with-latches).
+- `latch_borrow_margin_ps` is the latches' real margin, and `latch_borrow.rpt` has each latch's; see [Read setup slack on a design with latches](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/pnr/#read-setup-slack-on-a-design-with-latches).
 
 To avoid the warning, leave `setup-margin` unset or 0 on a design whose latches borrow. The fix, a resizer that measures a latch's margin to its closing edge or leaves borrowing latches out of the margin, belongs in OpenROAD.

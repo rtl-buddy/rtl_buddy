@@ -4,7 +4,7 @@
 
 - A count, or `auto`: the CPUs of the Slurm allocation or affinity mask the run is in, 1 outside one, never the host's core count.
 - A count above the allocation is clamped with `openroad.threads_capped`.
-- Run inside an allocation (`srun -c 8 rb pnr ...`) or use [`--dispatch slurm`](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/pnr/#dispatch-the-stages-to-slurm) to give it CPUs.
+- Run inside an allocation (`srun -c 8 rb pnr ...`) or use [`--dispatch slurm`](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/pnr/#dispatch-the-stages-to-slurm) to give it CPUs.
 - Results can differ slightly between thread counts.
 
 The result's `openroad_threads` gives `requested` and `effective`, the count OpenROAD logged or rb set.

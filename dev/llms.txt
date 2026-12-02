@@ -1,6 +1,6 @@
 # RTL Buddy dev
 
-> Version-pinned documentation for the RTL Buddy CLI and its agent interfaces.
+> Documentation for the RTL Buddy CLI and its agent interfaces.
 
 Use the catalog for page and section-level retrieval:
 
@@ -21,7 +21,7 @@ Use the catalog for page and section-level retrieval:
 - [FPGA Implementation](https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/concepts/fpga.md): Configure and run FPGA synthesis, placement, routing, reports, and optional bitstream generation with Vivado or openXC7.
 - [Formal property verification](https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/concepts/fpv.md): Configure and run SymbiYosys formal verification, choose a SystemVerilog frontend, check proof quality, and debug failures.
 - [Design Knowledge Graph](https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/concepts/graph.md): Build and query rtl_buddy's design knowledge graph, join test and coverage results, and use its CLI, MCP, and browser interfaces.
-- [Hierarchy Rendering](https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/concepts/hier.md): Render or query a model or testbench hierarchy with `rb hier`, `rb hier-query`, and the external `rtl-buddy-view` renderer.
+- [Hierarchy Rendering](https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/concepts/hier.md): Render or query a model or testbench hierarchy, and find symbol definitions and references, with `rb hier`, `rb hier-query`, and the external `rtl-buddy-view` renderer, and render a checked set of views in CI with `rb hier-regression`.
 - [Hub (`rb hub`)](https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/concepts/hub.md): Start and operate the rtl_buddy hub, connect browser and editor peers, switch designs, send commands, and diagnose connection or view failures.
 - [Mutation testing](https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/concepts/mut.md): Configure and run mutation campaigns with FPV or simulation kill oracles, curated patch mutants, scoped files, budgets, and machine-readable reports.
 - [Physical Metrics](https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/concepts/phys.md): Query saved synthesis and power artefacts by module and instance with rb phys or the hub's synth+power pane, from the physical model each run writes.
@@ -45,7 +45,7 @@ Use the catalog for page and section-level retrieval:
 - [Project Template Guidelines](https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/development/project-template.md): Rules for keeping rtl-buddy-project-template aligned with user-visible rtl_buddy behavior through focused, runnable examples.
 - [Code Reviews](https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/development/reviews.md): Rules for rtl_buddy review scope, guideline selection, evidence, and feedback.
 - [Development Environment Setup](https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/development/setup.md): Set up rtl_buddy for local development and run its lint, test, docs, and package checks.
-- [RTL Buddy](https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/index.md): RTL Buddy is a config-driven CLI for Verilog and SystemVerilog simulation, regressions, synthesis, formal verification, physical design, and debug workflows.
+- [RTL Buddy](https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/index.md): RTL Buddy runs Verilog and SystemVerilog simulation, regressions, formal verification, synthesis, place-and-route, sign-off, and power analysis from YAML.
 - [Installation](https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/install.md): Install RTL Buddy with uv, verify it, and add the external tools required by each workflow.
 - [Quirks & Known Issues](https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/known-issues.md): Current rtl_buddy limitations, surprising behavior, and required workarounds, grouped by workflow.
 - [Migrations](https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/migrations.md): Required project changes for rtl_buddy major-version upgrades and the legacy submodule-to-uv migration.

@@ -18,7 +18,7 @@
 | --- | --- | --- |
 | `floorplan` | `stage_end` | `none` |
 | `place`, `cts` | `stage_end` | `placement` |
-| `global_route` | `before_repair` when [global-route repair](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/pnr/#repair-timing-after-routing) runs, then `stage_end` | `global_route` |
+| `global_route` | `before_repair` when [global-route repair](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/pnr/#repair-timing-after-routing) runs, then `stage_end` | `global_route` |
 | `detailed_route` | `stage_end` | `global_route`, from the route guides |
 | `post_route_repair` | One `round` per round, then `stage_end` copied from the kept round | `extracted` |
 | `finish` | `stage_end` | `extracted` with `rcx-rules`, else `global_route` |

@@ -19,4 +19,4 @@ set_wire_rc -signal -layer met2
 set_wire_rc -clock -layer met5
 ```
 
-The default [global-route repair](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/pnr/#repair-timing-after-routing) repairs again on the global-route estimate, which sees wire length that placement estimates miss.
+The default [global-route repair](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/pnr/#repair-timing-after-routing) repairs again on the global-route estimate, which sees wire length that placement estimates miss.

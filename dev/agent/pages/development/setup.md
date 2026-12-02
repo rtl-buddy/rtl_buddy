@@ -82,7 +82,7 @@ npm run start
 
 The build also writes `llms.txt`, `llms-full.txt`, a JSON page catalog, raw Markdown pages, and section-level Markdown under `build/agent/`. These static resources mirror `rb docs` for networked agents; the CLI remains the offline, installed-version interface.
 
-`npm run build:all` also rebuilds every published major from that major's latest stable Git tag. CI runs it on pull requests and for stable release deployment after the new tag exists. It refreshes `dev` from the latest `origin/main` snapshot and stable versions from their tags.
+`npm run build:all` also rebuilds every published major from that major's latest stable Git tag. CI runs it on pull requests and for stable release deployment after the new tag exists. Release deployment builds `dev/` from `origin/main`, numbered directories from their tags, and `latest/` from the highest stable major's tag. The root sitemap and `llms.txt` point into `latest/`. Numbered builds and the development preview are excluded from search indexing.
 
 For CLI help changes, regenerate the reference before building:
 

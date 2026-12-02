@@ -10,7 +10,7 @@
 
 | Point | Sourced |
 | --- | --- |
-| `session` | At the start of every session, after the SDC, before the floorplan. Also in the run's [`netlist-source: pnr` power run](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/power/#extracted-parasitics). |
+| `session` | At the start of every session, after the SDC, before the floorplan. Also in the run's [`netlist-source: pnr` power run](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/power/#extracted-parasitics). |
 | `after-floorplan` | After floorplan, tracks, blockages, tie cells and the floorplan setup repair. |
 | `macro-placement` | Instead of RTL-MP, only when the netlist has macros. `$rb_movable_macros` lists the unlocated ones. |
 | `after-pdn` | After taps and the power grid. |
@@ -43,12 +43,12 @@ How hooks run:
 - A Tcl error, `exit` or stray `return` fails the run, naming the point and file, and for `stage-end` the stage. In a post-route round, where other failures only set the round aside, a `stage-end` or `after-timing-repair` error still fails the run.
 - An `[ERROR` line OpenROAD prints while a hook runs, such as from a command the hook wraps in `catch`, fails the run only when the hook ends with a Tcl error. When the hook returns, rb warns `pnr.hook_error_lines` with the count and the first line. `pnr.log` brackets each hook's output with `>>> rb: hook begin` and `>>> rb: hook end` lines.
 - Results come from the final reports; a report a hook prints does not change them.
-- On a multi-corner platform an SDC command in a hook constrains only the [primary corner's mode](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/pnr/#sign-off-at-several-corners).
+- On a multi-corner platform an SDC command in a hook constrains only the [primary corner's mode](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/pnr/#sign-off-at-several-corners).
 - Every later `read_spef` reads what `after-extraction` hooks left: the next round's, the final reports' and `rb power`'s. A multi-corner platform reads one SPEF per corner, so one edit covers all.
 - Each point belongs to the stage it runs in (`before-cts` to `cts`): a staged run runs it in that stage's session, and `--resume` from that stage runs it again. `after-timing-repair` belongs to `cts`, so a `--resume` from a later stage is refused when its files changed.
 - When a run splits into sessions (`stages: true`, `--resume`, `--dispatch slurm`, `post-route-repair`), procedures, `rename` wrappers, `set_wire_rc` and `set_dont_use` a hook set are gone in the next session. Put them in a `session` hook. rb warns `pnr.hook_commands_not_kept` when a hook redefines an existing command.
 
-rb replaces same-named files a hook wrote in `$OUT_DIR`: `timing.rpt` and `electrical.rpt` in the final reports; after the `after-reports` hooks, `<top>.def`, `<top>.routed.v`, `<top>.routed.pwr.v`, `<top>.routed.sdc`, `<top>.<corner>.routed.sdc`, `<top>.routed.odb` and, with `harden: true`, `abstract/`; and after OpenROAD exits, `worst_paths.rpt` and `fanout.rpt`. Other names are in [Inspect artefacts](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/pnr/#inspect-artefacts). Every run first deletes files ending in `.def`, `.routed.v`, `.routed.pwr.v`, `.routed.sdc`, `.routed.odb`, `.routed.spef`, `.gds` or `.png`, so name a hook's files otherwise.
+rb replaces same-named files a hook wrote in `$OUT_DIR`: `timing.rpt` and `electrical.rpt` in the final reports; after the `after-reports` hooks, `<top>.def`, `<top>.routed.v`, `<top>.routed.pwr.v`, `<top>.routed.sdc`, `<top>.<corner>.routed.sdc`, `<top>.routed.odb` and, with `harden: true`, `abstract/`; and after OpenROAD exits, `worst_paths.rpt` and `fanout.rpt`. Other names are in [Inspect artefacts](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/pnr/#inspect-artefacts). Every run first deletes files ending in `.def`, `.routed.v`, `.routed.pwr.v`, `.routed.sdc`, `.routed.odb`, `.routed.spef`, `.gds` or `.png`, so name a hook's files otherwise.
 
 Hook files are inputs of checkpoints and hardened abstracts. rb does not follow `source`, so list files the SDC or a hook sources under `inputs:`, relative to `pnr.yaml`:
 
