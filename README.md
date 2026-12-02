@@ -90,6 +90,6 @@ Artefacts go under `artefacts/{sanitized_test_name}/`. A single run writes `test
 
 ## Documentation
 
-Full documentation: **[rtl-buddy.github.io/rtl_buddy](https://rtl-buddy.github.io/rtl_buddy/)**. Start with the [Tour](https://rtl-buddy.github.io/rtl_buddy/latest/tour/) for real output of every workflow, then [Installation](https://rtl-buddy.github.io/rtl_buddy/latest/install/) and the [Quick Start](https://rtl-buddy.github.io/rtl_buddy/latest/quickstart/). Each version also publishes `<version>/llms.txt` and `<version>/agent/catalog.json` for agents. Offline, use `rb docs list` and `rb docs show`.
+Full documentation: **[rtl-buddy.github.io/rtl_buddy](https://rtl-buddy.github.io/rtl_buddy/)**. Start with the [Tour](https://rtl-buddy.github.io/rtl_buddy/latest/tour/) for real output of every workflow, then [Installation](https://rtl-buddy.github.io/rtl_buddy/latest/install/) and the [Quick Start](https://rtl-buddy.github.io/rtl_buddy/latest/quickstart/). The [agent index](https://rtl-buddy.github.io/rtl_buddy/llms.txt) links to the latest release’s Markdown pages and JSON catalog. Each numbered version also publishes its own `llms.txt` and `agent/catalog.json`. Offline, use `rb docs list` and `rb docs show`.
 
 Known limitations are on the [known issues page](https://rtl-buddy.github.io/rtl_buddy/latest/known-issues/).

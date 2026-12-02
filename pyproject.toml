@@ -25,7 +25,7 @@ authors = [
   { name = "Xie Jiacheng"}
 ]
 
-description = "Python CLI for Verilog and SystemVerilog RTL testing, randomized regressions, coverage, and simulator workflow automation."
+description = "Python CLI for Verilog and SystemVerilog simulation, regressions, formal verification, synthesis, place-and-route, sign-off, and power analysis."
 readme = "README.md"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]

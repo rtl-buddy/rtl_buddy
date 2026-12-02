@@ -194,7 +194,7 @@ def export(
     llms_lines = [
         f"# RTL Buddy {version}",
         "",
-        "> Version-pinned documentation for the RTL Buddy CLI and its agent interfaces.",
+        "> Documentation for the RTL Buddy CLI and its agent interfaces.",
         "",
         "Use the catalog for page and section-level retrieval:",
         "",

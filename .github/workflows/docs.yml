@@ -11,6 +11,7 @@ on:
       - 'docs/**'
       - 'static/**'
       - 'src/css/**'
+      - 'src/theme/**'
       - 'docusaurus.config.js'
       - 'sidebars.js'
       - 'package.json'
@@ -32,8 +33,6 @@ jobs:
       contents: write
     outputs:
       deployable: ${{ steps.target.outputs.deployable }}
-      latest_version: ${{ steps.target.outputs.latest_version }}
-      update_latest: ${{ steps.target.outputs.update_latest }}
       version: ${{ steps.target.outputs.version }}
     steps:
       - uses: actions/checkout@v5
@@ -99,28 +98,21 @@ jobs:
         id: published
         shell: bash
         run: |
-          git fetch origin gh-pages --depth=1 || true
-          versions="$(git show origin/gh-pages:versions.json 2>/dev/null | jq -r '[.[].version] | join(",")' || true)"
-          latest="$(git show origin/gh-pages:versions.json 2>/dev/null | jq -r '.[] | select(.aliases | index("latest")) | .version' || true)"
+          git fetch origin gh-pages --depth=1
+          versions="$(git show origin/gh-pages:versions.json | jq -r '[.[].version] | join(",")')"
           echo "versions=${versions}" >> "$GITHUB_OUTPUT"
-          echo "latest=${latest}" >> "$GITHUB_OUTPUT"
 
       - name: Compute docs target
         id: target
         shell: bash
         run: |
           deployable=false
-          update_latest=false
           version=dev
           if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
             if [[ "${GITHUB_REF_NAME}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
               tag="${GITHUB_REF_NAME#v}"
               major="${tag%%.*}"
               version="v${major}"
-              highest_major="$(git tag --list 'v*.*.*' | sed -nE 's/^v([0-9]+)\.[0-9]+\.[0-9]+$/\1/p' | sort -n | tail -1)"
-              if [[ -n "${highest_major}" && "${major}" == "${highest_major}" ]]; then
-                update_latest=true
-              fi
               deployable=true
             fi
           elif [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
@@ -131,12 +123,6 @@ jobs:
             versions="${versions:+${versions},}${version}"
           fi
           echo "deployable=${deployable}" >> "$GITHUB_OUTPUT"
-          latest_version="${{ steps.published.outputs.latest }}"
-          if [[ "${update_latest}" == "true" ]]; then
-            latest_version="${version}"
-          fi
-          echo "latest_version=${latest_version}" >> "$GITHUB_OUTPUT"
-          echo "update_latest=${update_latest}" >> "$GITHUB_OUTPUT"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
           echo "versions=${versions}" >> "$GITHUB_OUTPUT"
           echo "base_url=/rtl_buddy/${version}/" >> "$GITHUB_OUTPUT"
@@ -148,9 +134,14 @@ jobs:
           DOCS_VERSION: ${{ steps.target.outputs.version }}
           DOCS_VERSIONS: ${{ steps.target.outputs.versions }}
         run: |
-          if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            npm run build:all -- --dev-ref origin/main
+          elif [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
             npm run build:all
           else
+            DOCS_STABLE_PATHS="$(git ls-tree -r --name-only origin/gh-pages:latest |
+              jq -Rsc 'split("\n") | map(select(endswith("/index.html")) | rtrimstr("/index.html"))')"
+            export DOCS_STABLE_PATHS
             npm run build
             mkdir builds
             mv build "builds/${{ steps.target.outputs.version }}"
@@ -212,22 +203,9 @@ jobs:
           git worktree add "$RUNNER_TEMP/gh-pages" origin/gh-pages
 
       - name: Publish docs version
-        env:
-          DOCS_VERSION: ${{ needs.build.outputs.version }}
-          LATEST_VERSION: ${{ needs.build.outputs.latest_version }}
-          UPDATE_LATEST: ${{ needs.build.outputs.update_latest }}
         run: |
           for build_dir in builds/*; do
-            version="${build_dir##*/}"
-            args=(
-              --build-dir "$build_dir"
-              --pages-dir "$RUNNER_TEMP/gh-pages"
-              --version "$version"
-            )
-            if [[ "$version" == "$LATEST_VERSION" ]]; then
-              args+=(--update-latest)
-            fi
-            python3 scripts/publish_docusaurus.py "${args[@]}"
+            python3 scripts/publish_docusaurus.py --build-dir "$build_dir" --pages-dir "$RUNNER_TEMP/gh-pages" --version "${build_dir##*/}"
           done
 
       - name: Push GitHub Pages branch
