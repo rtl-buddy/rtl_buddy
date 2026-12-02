@@ -16,8 +16,13 @@ const publishedVersions = parseVersions(
   process.env.DOCS_VERSIONS || docsVersion,
 );
 
+const stableMajor = publishedVersions.find((version) => /^v[0-9]+$/.test(version));
+const stableUrl = `${siteUrl}${rootBaseUrl}latest/`;
+const isLatest = baseUrl === `${rootBaseUrl}latest/`;
+
 function normalizeBaseUrl(value) {
-  return `/${value.split('/').filter(Boolean).join('/')}/`;
+  const path = value.split('/').filter(Boolean).join('/');
+  return path ? `/${path}/` : '/';
 }
 
 function parseVersions(value) {
@@ -33,10 +38,11 @@ function parseVersions(value) {
 }
 
 function versionItems() {
-  return publishedVersions.map((version) => ({
+  const numberedAndDev = publishedVersions.map((version) => ({
     label: version,
     href: `${siteUrl}${rootBaseUrl}${version}/`,
   }));
+  return [{label: 'Latest release', href: stableUrl}, ...numberedAndDev];
 }
 
 function publishedUrl(path) {
@@ -50,6 +56,13 @@ const config = {
   favicon: 'img/favicon.svg',
   url: siteUrl,
   baseUrl,
+  noIndex: !isLatest,
+  customFields: {
+    docsVersion,
+    stableMajor: stableMajor || null,
+    stableUrl,
+    stablePaths: JSON.parse(process.env.DOCS_STABLE_PATHS || '[]'),
+  },
   organizationName: 'rtl-buddy',
   projectName: 'rtl_buddy',
   trailingSlash: true,
@@ -79,7 +92,7 @@ const config = {
         },
         blog: false,
         pages: false,
-        sitemap: {
+        sitemap: isLatest && {
           changefreq: 'weekly',
           priority: 0.5,
         },
@@ -103,7 +116,7 @@ const config = {
       items: [
         {
           type: 'dropdown',
-          label: docsVersion,
+          label: isLatest ? `Latest (${docsVersion})` : docsVersion,
           position: 'left',
           items: versionItems(),
         },

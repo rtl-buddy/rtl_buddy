@@ -268,13 +268,7 @@ jobs:
           major="${tag#v}"
           major="${major%%.*}"
           version="v${major}"
-          highest_major="$(git tag --list 'v*.*.*' | sed -E 's/^v([0-9]+)\..*/\1/' | sort -n | tail -1)"
-          update_latest=false
-          if [[ -n "${highest_major}" && "${major}" == "${highest_major}" ]]; then
-            update_latest=true
-          fi
           echo "version=${version}" >> "$GITHUB_OUTPUT"
-          echo "update_latest=${update_latest}" >> "$GITHUB_OUTPUT"
           versions="$(git show origin/gh-pages:versions.json | jq -r '[.[].version] | join(",")')"
           if [[ ",${versions}," != *",${version},"* ]]; then
             versions="${versions:+${versions},}${version}"
@@ -295,21 +289,9 @@ jobs:
         run: git worktree add "$RUNNER_TEMP/gh-pages" origin/gh-pages
 
       - name: Deploy docs version
-        env:
-          DOCS_VERSION: ${{ steps.target.outputs.version }}
-          UPDATE_LATEST: ${{ steps.target.outputs.update_latest }}
         run: |
           for build_dir in builds/*; do
-            version="${build_dir##*/}"
-            args=(
-              --build-dir "$build_dir"
-              --pages-dir "$RUNNER_TEMP/gh-pages"
-              --version "$version"
-            )
-            if [[ "$version" == "$DOCS_VERSION" && "$UPDATE_LATEST" == "true" ]]; then
-              args+=(--update-latest)
-            fi
-            python3 scripts/publish_docusaurus.py "${args[@]}"
+            python3 scripts/publish_docusaurus.py --build-dir "$build_dir" --pages-dir "$RUNNER_TEMP/gh-pages" --version "${build_dir##*/}"
           done
 
       - name: Push gh-pages
