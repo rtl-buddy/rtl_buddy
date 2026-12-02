@@ -5,13 +5,14 @@
 # macro directives or hard blockages. An outline is a flat list
 # {x0 y0 x1 y1 ...} of its vertices and a box is {x0 y0 x1 y1}, both in DBU.
 #
-# A macro's footprint is the boxes of its master's OVERLAP-layer obstructions,
-# moved to where the instance sits, else its bounding box. A hardened block
-# with an outline die carries that outline on the OVERLAP layer when the
-# technology LEF has one, so another macro may sit in its notch.
+# A macro's footprint is its bounding box, except for a master named in
+# `RB_OUTLINE_MASTERS`: a `blocks:` entry hardened on an outline die, whose
+# abstract carries that outline on the OVERLAP layer when the technology LEF
+# has one. Its footprint is the boxes of those obstructions, moved to where the
+# instance sits, so another macro may sit in its notch.
 #
-# Everything but `die`, `to_dbu` and `footprint` is plain arithmetic, so
-# tests/test_pnr_outline.py runs it under a bare Tcl interpreter.
+# tests/test_pnr_outline.py runs these procedures under a bare Tcl
+# interpreter, with stub database objects for those that read the database.
 
 namespace eval rb::outline {}
 
@@ -90,10 +91,12 @@ proc rb::outline::area {outline} {
 # The outline edge nearest (x, y), as {orientation coordinate lo hi inward}:
 # `vertical` at x = coordinate or `horizontal` at y = coordinate, spanning lo
 # to hi, with `inward` +1 or -1, the direction across the edge into the
-# outline. With `orientation` set, only edges of that orientation count.
-proc rb::outline::nearest_edge {outline x y {orientation ""}} {
+# outline. Of edges equally near, a vertical one wins, then the lower
+# coordinate, then the lower span, so the answer does not depend on the order
+# of the vertices.
+proc rb::outline::nearest_edge {outline x y} {
     set best {}
-    set best_distance {}
+    set best_key {}
     set n [llength $outline]
     for {set i 0} {$i < $n} {incr i 2} {
         set x0 [lindex $outline $i]
@@ -102,6 +105,7 @@ proc rb::outline::nearest_edge {outline x y {orientation ""}} {
         set y1 [lindex $outline [expr {($i + 3) % $n}]]
         if {$x0 == $x1} {
             set kind vertical
+            set rank 0
             set c $x0
             set lo [expr {min($y0, $y1)}]
             set hi [expr {max($y0, $y1)}]
@@ -111,6 +115,7 @@ proc rb::outline::nearest_edge {outline x y {orientation ""}} {
             set inward [expr {[contains $outline [expr {$c + 0.5}] $mid] ? 1 : -1}]
         } else {
             set kind horizontal
+            set rank 1
             set c $y0
             set lo [expr {min($x0, $x1)}]
             set hi [expr {max($x0, $x1)}]
@@ -119,16 +124,26 @@ proc rb::outline::nearest_edge {outline x y {orientation ""}} {
             set mid [expr {($lo + $hi) / 2.0}]
             set inward [expr {[contains $outline $mid [expr {$c + 0.5}]] ? 1 : -1}]
         }
-        if {$orientation ne "" && $kind ne $orientation} {
-            continue
-        }
-        set distance [expr {hypot($across, $along)}]
-        if {$best_distance eq "" || $distance < $best_distance} {
+        set key [list [expr {hypot($across, $along)}] $rank $c $lo]
+        if {$best_key eq "" || [before $key $best_key]} {
             set best [list $kind $c $lo $hi $inward]
-            set best_distance $distance
+            set best_key $key
         }
     }
     return $best
+}
+
+# Whether the number list `a` sorts before `b`, element by element.
+proc rb::outline::before {a b} {
+    foreach u $a v $b {
+        if {$u < $v} {
+            return 1
+        }
+        if {$u > $v} {
+            return 0
+        }
+    }
+    return 0
 }
 
 # `box` of a `width` x `height` master, in master coordinates, placed with
@@ -160,34 +175,42 @@ proc rb::outline::place_box {box orient width height x y} {
         [expr {max([lindex $a 1], [lindex $b 1]) + $oy}]]
 }
 
-# The die outline of `block`, from the database.
-proc rb::outline::die {block} {
-    set points [[$block getDieAreaPolygon] getPoints]
-    set outline {}
+# The vertices of the database polygon `polygon` as an outline, without the
+# repeated closing vertex or vertices in the middle of a straight edge.
+proc rb::outline::points {polygon} {
+    set points [$polygon getPoints]
+    set flat {}
     for {set i 0} {$i < [$points size]} {incr i} {
         set point [$points get $i]
-        lappend outline [$point x] [$point y]
+        lappend flat [$point x] [$point y]
     }
-    if {[llength $outline] > 2 && [lrange $outline 0 1] eq [lrange $outline end-1 end]} {
-        set outline [lrange $outline 0 end-2]
+    if {[llength $flat] > 2 && [lrange $flat 0 1] eq [lrange $flat end-1 end]} {
+        set flat [lrange $flat 0 end-2]
+    }
+    set outline {}
+    set n [llength $flat]
+    for {set i 0} {$i < $n} {incr i 2} {
+        lassign [lrange $flat [expr {($i - 2) % $n}] [expr {($i - 2) % $n + 1}]] px py
+        lassign [lrange $flat $i [expr {$i + 1}]] x y
+        lassign [lrange $flat [expr {($i + 2) % $n}] [expr {($i + 2) % $n + 1}]] nx ny
+        if {($px == $x && $x == $nx) || ($py == $y && $y == $ny)} {
+            continue
+        }
+        lappend outline $x $y
     }
     return $outline
 }
 
-# An outline in microns as DBU on the manufacturing grid, as
-# `initialize_floorplan` snaps it.
-proc rb::outline::to_dbu {microns block} {
-    set tech [$block getTech]
-    set grid 1
-    if {[$tech hasManufacturingGrid]} {
-        set grid [expr {max(1, [$tech getManufacturingGrid])}]
-    }
-    set dbu {}
-    foreach v $microns {
-        set value [expr {round([ord::microns_to_dbu $v])}]
-        lappend dbu [expr {int(round(double($value) / $grid)) * $grid}]
-    }
-    return $dbu
+# The die outline of `block`.
+proc rb::outline::die {block} {
+    return [points [$block getDieAreaPolygon]]
+}
+
+# The core outline of `block`: the outline of its rows, which
+# `initialize_floorplan` builds inside `floorplan.core-area` on the site grid.
+# Read before any row is cut.
+proc rb::outline::core {block} {
+    return [points [$block getCoreAreaPolygon]]
 }
 
 # The footprint of `inst` as boxes in DBU, placed with its lower-left corner at
@@ -200,6 +223,9 @@ proc rb::outline::footprint {inst {x ""} {y ""}} {
     }
     set master [$inst getMaster]
     set boxes {}
+    if {![info exists ::RB_OUTLINE_MASTERS] || [$master getName] ni $::RB_OUTLINE_MASTERS} {
+        return [list [list $x $y [expr {$x + [$bbox getDX]}] [expr {$y + [$bbox getDY]}]]]
+    }
     foreach obs [$master getObstructions] {
         set layer [$obs getTechLayer]
         if {$layer eq "NULL" || $layer eq "" || [$layer getType] ne "OVERLAP"} {

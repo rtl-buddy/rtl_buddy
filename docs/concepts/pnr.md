@@ -735,7 +735,7 @@ The floorplan sets the die and core and keeps cells out of chosen areas.
 
 - `floorplan.utilization` (no default), `aspect` (default 1.0) and `core-margin` (default 1.0 µm) size the die from the netlist's cell area.
 - `die-area` and `core-area`, set together as `[x0, y0, x1, y1]` µm, fix it exactly and exclude those three. Either may instead be an outline, for an L- or T-shaped block; see [Build a rectilinear block](#build-a-rectilinear-block).
-- `core-cutouts` carves rectangles out of the core. They block cells, rows, taps and macros, not routing or the power grid, and the die keeps its shape. Lower `utilization` to leave room for them.
+- `core-cutouts` carves rectangles out of the core. They block cells, rows, taps and macros, not routing, and the die keeps its shape. Lower `utilization` to leave room for them.
 
 `floorplan.blockages` keep standard cells out of rectangles (die µm) and need OpenROAD 26Q1:
 
@@ -767,16 +767,17 @@ A block whose outline is not a rectangle, such as an L that leaves room for a ne
         - {names: "dout[0]", location: [12.96, 15.0]}   # on the inner vertical edge
 ```
 
-- Each edge is horizontal or vertical, the outline does not cross itself, and the vertices go round it in either direction from any corner. A rectangle `[x0, y0, x1, y1]` beside an outline counts as its four corners.
-- `core-area` sets the core's inset on every edge, the inner edges included; rb derives nothing. An inner edge may sit on the die's, which keeps rows up to the notch, or be inset like the outer ones. The core must lie inside the die.
+- Each edge is horizontal or vertical, the outline does not cross itself, and the vertices go round it in either direction from any corner. A four-vertex outline is a rectangle and loads as one; a rectangle beside an outline counts as its four corners.
+- `core-area` sets the core's inset on every edge, the inner edges included; rb derives nothing. An inner edge may sit on the die's, which keeps rows up to the notch, or be inset like the outer ones. The core must lie inside the die. OpenROAD fits the rows to the site and row grid within it, and the core outline rb checks against is the outline of those rows; put `core-area` on that grid to make the two the same.
 - Rows, tap and endcap cells, tracks and the power grid follow the core outline, and nothing lands in the notch. A `pdn.ring` must fit in the narrowest core-to-die gap.
-- A `location` pin moves onto the nearest outline edge, inner edges included, and takes that edge's pin layer. With `pin-snap` rb moves it to the edge and onto a track itself, as `-force_to_die_boundary` does on a rectangle; it does not move the pin off power-grid shapes. `side` rules fail at load, since OpenROAD cannot constrain pins to a region of a polygon die and its sides name only the bounding box; use `location` pins and `group: true` without a side. A `pin-constraints` file must not use `set_io_pin_constraint -region` either.
+- A `location` pin without a `layer` takes the pin layer of the nearest outline edge, inner edges included. With `pin-snap` (the default) rb moves the pin onto that edge, its outer side on the edge, and onto a track and the manufacturing grid, as `-force_to_die_boundary` does on a rectangle; it does not move the pin off power-grid shapes. A `layer` whose preferred direction runs along that edge fails the run. `pin-snap: false` keeps the centre where it is.
+- On an outline die, `side` rules fail at load, since OpenROAD cannot constrain pins to a region of a polygon die and its sides name only the bounding box; use `location` pins and `group: true` without a side. A `pin-constraints` file must not use `set_io_pin_constraint -region` either. A rectangular die around an outline core keeps `side` rules and OpenROAD's own pin snapping.
 - A located macro must lie inside the core outline, and after macro placement every macro must, or the run fails naming it.
 - OpenROAD's `report_design_area` divides by the core's bounding box. The final and stage reports follow it with an `rb: core outline area ... utilization ...` line on the outline's area.
 
-A hardened rectilinear block's abstract LEF keeps `SIZE` at the bounding box and writes the outline as polygon obstructions. When the technology LEF declares an `OVERLAP` layer, it also writes the outline there, and a parent then sees the notch:
+A block hardened on an outline die gets an abstract LEF that keeps `SIZE` at the bounding box and writes the outline as polygon obstructions. When the technology LEF declares an `OVERLAP` layer, it also writes the outline there, and a parent then sees the notch:
 
-- rb's macro checks compare footprints, the `OVERLAP` outline of a master that has one, so a parent may locate another macro in the notch, and a blockage there passes the keep-out check.
+- rb's macro checks count such a `blocks:` entry by its `OVERLAP` outline, so a parent may locate another macro in the notch, and a blockage there passes the keep-out check. Every other macro counts as its bounding box.
 - OpenROAD's `cut_rows` keeps the parent's rows in the notch.
 
 Without an `OVERLAP` layer, `rb pnr` warns `pnr.abstract_no_overlap_layer` and the parent treats the block as its bounding box. Add the layer to the technology LEF, as in ASAP7's commented-out entry:
@@ -815,7 +816,7 @@ Hard macros (SRAMs, hardened blocks) are placed before the power grid by OpenROA
 
 - `instance` is the hierarchical instance name as the netlist spells it, such as `g_bank[0].u_ram` for a macro in a generate loop. Brackets are literal, and `*` and `?` are the only wildcards. OpenROAD stores that name as `g_bank\[0\].u_ram`, and that spelling also works.
 - A pattern that matches nothing this way is tried as a Tcl glob on the stored name, where `[01]` is a character class, so plans written for earlier releases keep working.
-- A `location` is snapped to the site and row grid, and must be inside the core (its outline on a [rectilinear block](#build-a-rectilinear-block)), clear of other fixed macros, and match one macro. A macro whose master has an `OVERLAP` outline, such as a rectilinear hardened block, counts by that outline. RTL-MP places the rest around it, and does not run when every macro is located.
+- A `location` is snapped to the site and row grid, and must be inside the core (its outline on a [rectilinear block](#build-a-rectilinear-block)), clear of other fixed macros, and match one macro. A `blocks:` entry hardened on an outline die counts by its `OVERLAP` outline. RTL-MP places the rest around it, and does not run when every macro is located.
 - An `orientation` needs a `location`, since RTL-MP orients the macros it places, unless a `macro-placement` hook places them.
 - A pattern that matches nothing fails the run.
 - A turned macro (`R90`, `R270`, `MXR90`, `MYR90`) turns its pins and power pins. Give the `pdn-config` a macro grid for that orientation, or `pdngen` fails with `PDN-0233`. `placement.rotated-macro-footprint` works around OpenROAD's legalizer for turned macros ([Known Issues](../known-issues.md#openroads-legalizer-blocks-a-rotated-macros-unrotated-footprint)).

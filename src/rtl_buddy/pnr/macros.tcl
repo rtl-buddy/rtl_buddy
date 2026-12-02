@@ -94,7 +94,7 @@ proc rb::macros::match {block where pattern} {
 # corner of the oriented macro whichever entry orients it. A located macro is
 # snapped to the site grid from the core's lower-left corner (`grid` is
 # {site_width row_height} in DBU) unless `snap` is 0, must lie inside the core
-# (the `floorplan.core-area` outline `RB_CORE_OUTLINE` when it is one) and
+# (the core outline `RB_CORE_OUTLINE` when `floorplan.core-area` is one) and
 # clear of every other fixed macro, and is LOCKED. Its cell halo goes into
 # the global MACRO_CELL_HALOS. Each fixed macro is reported on a
 # `RB-FLOORPLAN-MACRO: x y orientation name` line in DBU, which rb compares
@@ -106,7 +106,7 @@ proc rb::macros::apply {block macros entries grid dbu_per_micron {snap 1}} {
     lassign $core_box cx0 cy0 cx1 cy1
     set core_outline {}
     if {[info exists ::RB_CORE_OUTLINE]} {
-        set core_outline [rb::outline::to_dbu $::RB_CORE_OUTLINE $block]
+        set core_outline $::RB_CORE_OUTLINE
     }
     lassign $grid grid_x grid_y
     if {!$snap} {

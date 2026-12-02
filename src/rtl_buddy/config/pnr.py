@@ -269,6 +269,10 @@ class PnrFloorplan:
         """Whether the die or the core is an outline rather than a rectangle, so OpenROAD builds a polygon floorplan."""
         return _is_outline(self.die_area) or _is_outline(self.core_area)
 
+    def is_outline_die(self) -> bool:
+        """Whether the die is an outline: pins snap to its edges, side rules are refused, and the abstract carries it on OVERLAP."""
+        return _is_outline(self.die_area)
+
     def die_outline(self) -> Outline | None:
         return _as_outline(self.die_area)
 
@@ -1272,7 +1276,7 @@ def _load_rect(where: str, value) -> tuple[float, float, float, float]:
 
 
 def _load_area(where: str, value) -> tuple[float, float, float, float] | Outline:
-    """Validate a `die-area` or `core-area`: a rectangle `[x0, y0, x1, y1]`, or a rectilinear outline `[[x, y], ...]` of at least four vertices, in microns."""
+    """Validate a `die-area` or `core-area`: a rectangle `[x0, y0, x1, y1]`, or a rectilinear outline `[[x, y], ...]` of at least four vertices, in microns. A four-vertex outline is a rectangle and loads as one."""
     if not (
         isinstance(value, (list, tuple))
         and value
@@ -1297,6 +1301,8 @@ def _load_area(where: str, value) -> tuple[float, float, float, float] | Outline
     problem = pnr_outline.problem(outline)
     if problem is not None:
         raise FatalRtlBuddyError(f"{where}: the outline {problem}")
+    if len(outline) == 4:
+        return pnr_outline.bbox(outline)
     return outline
 
 

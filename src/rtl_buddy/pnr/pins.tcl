@@ -128,22 +128,31 @@ proc rb::pins::track {block layer value lo hi} {
 # `edge` (from `rb::outline::nearest_edge`) with its outer side on the edge
 # and its centre on the nearest track inside the edge: what
 # `-force_to_die_boundary` does on a rectangular die, which OpenROAD 26Q4 gets
-# wrong on a polygon one.
+# wrong on a polygon one. Along the edge, the pin's ends are kept on the
+# manufacturing grid, off the track if the two disagree; across it, the outer
+# side is on the edge and OpenROAD sizes the pin to whole grid steps.
 proc rb::pins::snap_to_outline {block bterm name layer edge size} {
     lassign $edge kind c lo hi inward
     set box [lindex [[lindex [$bterm getBPins] 0] getBoxes] 0]
     set width [expr {[$box xMax] - [$box xMin]}]
     set height [expr {[$box yMax] - [$box yMin]}]
-    set tech_layer [[$block getTech] findLayer $layer]
+    set tech [$block getTech]
+    set tech_layer [$tech findLayer $layer]
+    set grid 1
+    if {[$tech hasManufacturingGrid]} {
+        set grid [expr {max(1, [$tech getManufacturingGrid])}]
+    }
     if {$kind eq "vertical"} {
         set half [expr {$height / 2}]
         set cy [track $block $tech_layer [expr {([$box yMin] + [$box yMax]) / 2}] \
             [expr {$lo + $half}] [expr {$hi - $half}]]
+        set cy [expr {[on_grid [expr {$cy - $half}] $grid] + $height / 2.0}]
         set cx [expr {$c + $inward * $width / 2.0}]
     } else {
         set half [expr {$width / 2}]
         set cx [track $block $tech_layer [expr {([$box xMin] + [$box xMax]) / 2}] \
             [expr {$lo + $half}] [expr {$hi - $half}]]
+        set cx [expr {[on_grid [expr {$cx - $half}] $grid] + $width / 2.0}]
         set cy [expr {$c + $inward * $height / 2.0}]
     }
     set dbu [expr {double([$block getDbUnitsPerMicron])}]
@@ -155,15 +164,25 @@ proc rb::pins::snap_to_outline {block bterm name layer edge size} {
     {*}$command
 }
 
+# `value` rounded to a multiple of `grid`.
+proc rb::pins::on_grid {value grid} {
+    return [expr {int(round(double($value) / $grid)) * $grid}]
+}
+
 # Place the one port `pattern` matches with its centre at (x, y) microns on
 # `layer`, or on the PDK pin layer of the nearest die edge when `layer` is "".
 # `size` is {width height} in microns, or "" for the layer's minimum width and
 # area. With `snap`, the pin moves to the die edge and the nearest routing
-# track; without, its centre stays at (x, y) to the DBU. On an outline die the
-# edges are the outline's, inner edges included. The pin is FIRM, so
+# track; without, its centre stays at (x, y) to the DBU. The pin is FIRM, so
 # `place_pins` leaves it there. The placed box is reported on a
 # `RB-FLOORPLAN-PIN: x0 y0 x1 y1 layer name` line in DBU, which rb compares
 # with the routed DEF.
+#
+# On a rectangular die, `-force_to_die_boundary` moves a pin on `layer` to the
+# nearest die edge that layer can leave. On an outline die (`RB_DIE_OUTLINE`)
+# the edges are the outline's, inner edges included: the pin moves to the
+# nearest one, and a `layer` whose preferred direction runs along that edge
+# is an error.
 proc rb::pins::place {where pattern x y layer size {snap 1}} {
     set matched [ports $where $pattern]
     if {[llength $matched] != 1} {
@@ -174,20 +193,23 @@ proc rb::pins::place {where pattern x y layer size {snap 1}} {
     variable exact_entries
     dict incr exact_entries $name
     set block [ord::get_db_block]
-    set edge {}
+    set outline_edge {}
     if {[info exists ::RB_DIE_OUTLINE]} {
-        set orientation ""
-        if {$layer ne ""} {
-            set tech_layer [[$block getTech] findLayer $layer]
-            if {$tech_layer ne "NULL" && $tech_layer ne ""} {
-                set orientation [string map {HORIZONTAL vertical VERTICAL horizontal NONE ""} \
-                    [$tech_layer getDirection]]
-            }
-        }
-        set edge [rb::outline::nearest_edge $::RB_DIE_OUTLINE \
-            [ord::microns_to_dbu $x] [ord::microns_to_dbu $y] $orientation]
+        set outline_edge [rb::outline::nearest_edge $::RB_DIE_OUTLINE \
+            [ord::microns_to_dbu $x] [ord::microns_to_dbu $y]]
+        lassign $outline_edge kind c
         if {$layer eq ""} {
-            set layer [expr {[lindex $edge 0] eq "vertical" ? $::PIN_LAYER_H : $::PIN_LAYER_V}]
+            set layer [expr {$kind eq "vertical" ? $::PIN_LAYER_H : $::PIN_LAYER_V}]
+        } elseif {$snap} {
+            set tech_layer [[$block getTech] findLayer $layer]
+            set along [expr {$kind eq "vertical" ? "VERTICAL" : "HORIZONTAL"}]
+            if {$tech_layer ne "NULL" && $tech_layer ne "" && [$tech_layer getDirection] eq $along} {
+                set axis [expr {$kind eq "vertical" ? "x" : "y"}]
+                set across [expr {$kind eq "vertical" ? "horizontal" : "vertical"}]
+                error [format "%s: layer %s runs %s, along the nearest outline edge (%s = %g um), so pin %s cannot leave the block there; give a %s layer, leave the layer to rb, or move the location (floorplan.pins)" \
+                    $where $layer $kind $axis \
+                    [expr {double($c) / [$block getDbUnitsPerMicron]}] $name $across]
+            }
         }
     } elseif {$layer eq ""} {
         set die [$block getDieArea]
@@ -197,15 +219,15 @@ proc rb::pins::place {where pattern x y layer size {snap 1}} {
         set layer [expr {$edge in {left right} ? $::PIN_LAYER_H : $::PIN_LAYER_V}]
     }
     set command [list place_pin -pin_name $name -layer $layer -location [list $x $y]]
-    if {$snap && $edge eq ""} {
+    if {$snap && $outline_edge eq ""} {
         lappend command -force_to_die_boundary
     }
     if {$size ne ""} {
         lappend command -pin_size $size
     }
     {*}$command
-    if {$snap && $edge ne ""} {
-        snap_to_outline $block $bterm $name $layer $edge $size
+    if {$snap && $outline_edge ne ""} {
+        snap_to_outline $block $bterm $name $layer $outline_edge $size
     }
     set box [lindex [[lindex [$bterm getBPins] 0] getBoxes] 0]
     set dbu [expr {double([$block getDbUnitsPerMicron])}]

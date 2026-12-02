@@ -17,6 +17,7 @@ from test_pnr_floorplan_pins import _platform
 
 from rtl_buddy.config import pnr_outline
 from rtl_buddy.config.pnr import (
+    PinSide,
     PnrMacro,
     PnrPdnFile,
     PnrPdnRingFile,
@@ -118,6 +119,29 @@ def test_a_rectangle_beside_an_outline_makes_both_outlines(tmp_path):
 def test_a_closing_vertex_is_dropped(tmp_path):
     fp = _load(tmp_path, die_area=DIE + [DIE[0]], core_area=CORE).get_floorplan()
     assert len(fp.die_area) == 6
+
+
+def test_a_four_vertex_outline_loads_as_a_rectangle(tmp_path):
+    fp = _load(
+        tmp_path,
+        die_area=[[0, 0], [0, 21.6], [25.92, 21.6], [25.92, 0]],
+        core_area=[[1, 1], [9, 1], [9, 9], [1, 9]],
+    ).get_floorplan()
+    assert fp.die_area == (0.0, 0.0, 25.92, 21.6)
+    assert fp.core_area == (1.0, 1.0, 9.0, 9.0)
+    assert not fp.is_polygon()
+
+
+def test_a_rectangular_die_around_an_outline_core_keeps_side_rules(tmp_path):
+    fp = _load(
+        tmp_path,
+        die_area=[0, 0, 25.92, 21.6],
+        core_area=CORE,
+        pins=[PnrPinFile(names="b*", side="left")],
+    ).get_floorplan()
+    assert fp.is_polygon()
+    assert not fp.is_outline_die()
+    assert fp.pins[0].side is not None
 
 
 def test_a_rectangle_floorplan_is_not_a_polygon(tmp_path):
@@ -257,20 +281,25 @@ def test_an_outline_floorplan_renders_vertex_lists_and_the_outlines(tmp_path):
         "# Rectilinear outlines"
     ) in text
     assert "set RB_DIE_OUTLINE [rb::outline::die [ord::get_db_block]]\n" in text
-    assert (
-        "set RB_CORE_OUTLINE {1.08 1.08 24.84 1.08 24.84 9.72 11.88 9.72 11.88 20.52 "
-        "1.08 20.52}\n"
-    ) in text
+    assert "set RB_CORE_OUTLINE [rb::outline::core [ord::get_db_block]]\n" in text
     assert text.index("proc rb::outline::die") < text.index("set RB_DIE_OUTLINE")
+
+
+def test_a_rectangular_die_around_an_outline_core_records_no_die_outline(tmp_path):
+    text = _render(
+        tmp_path,
+        _floorplan(die_area=(0.0, 0.0, 25.92, 21.6), core_area=_outline(CORE)),
+    )
+
+    assert "    -die_area  {0 0 25.92 0 25.92 21.6 0 21.6} \\\n" in text
+    assert "set RB_CORE_OUTLINE [rb::outline::core [ord::get_db_block]]\n" in text
+    assert "set RB_DIE_OUTLINE" not in text
 
 
 def test_an_outline_floorplan_checks_macros_against_the_core_outline(tmp_path):
     text = _render(tmp_path, _outline_floorplan())
 
-    check = (
-        "  rb::outline::check_macros $macros "
-        "[rb::outline::to_dbu $RB_CORE_OUTLINE $block] $dbu_per_micron\n"
-    )
+    check = "  rb::outline::check_macros $macros $RB_CORE_OUTLINE $dbu_per_micron\n"
     assert text.count(check) == 1
     assert text.index("rtl_macro_placer -report_directory") < text.index(check)
 
@@ -305,6 +334,38 @@ def test_macro_directives_bring_the_footprint_procedures(tmp_path):
         "proc rb::macros::apply"
     )
     assert "set RB_CORE_OUTLINE" not in text
+    assert "RB_OUTLINE_MASTERS {" not in text
+
+
+def test_blocks_hardened_on_an_outline_die_are_named_for_their_footprints():
+    fp = _floorplan(macros=[PnrMacro(instance="u", location=(1.0, 1.0))])
+
+    text = pnr_openroad._initialize_floorplan_tcl(fp, ["top", "arm"])
+
+    assert text.endswith("\nset RB_OUTLINE_MASTERS {arm top}")
+
+
+@pytest.mark.parametrize(
+    ("die_area", "expected"),
+    [
+        (DIE, True),
+        ([[0, 0], [9, 0], [9, 9], [0, 9]], False),
+        ([0, 0, 9, 9], False),
+        (None, False),
+    ],
+)
+def test_a_resolved_block_knows_an_outline_die_from_its_manifest(die_area, expected):
+    floorplan = {} if die_area is None else {"die_area": die_area}
+    block = pnr_abstract.ResolvedBlock(
+        ref=None,
+        abstract_dir="",
+        manifest_path="",
+        manifest={"config": {"floorplan": floorplan}},
+        lef="",
+        lib="",
+        gds=None,
+    )
+    assert block.outline_die is expected
 
 
 # --- outline.tcl under a bare interpreter -----------------------------------------
@@ -334,24 +395,58 @@ def test_holds_a_box_only_inside_the_outline(box, expected):
 
 
 @pytest.mark.parametrize(
-    ("point", "orientation", "expected"),
+    ("point", "expected"),
     [
-        ("12960 15000", "", "vertical 12960 10800 21600 -1"),
-        ("12500 16300", "", "vertical 12960 10800 21600 -1"),
-        ("20000 10800", "", "horizontal 10800 12960 25920 -1"),
-        ("25920 5000", "", "vertical 25920 0 10800 -1"),
-        ("100 5000", "", "vertical 0 0 21600 1"),
-        ("13000 11000", "horizontal", "horizontal 10800 12960 25920 -1"),
-        ("13000 11000", "vertical", "vertical 12960 10800 21600 -1"),
+        ("12960 15000", "vertical 12960 10800 21600 -1"),
+        ("12500 16300", "vertical 12960 10800 21600 -1"),
+        ("20000 10800", "horizontal 10800 12960 25920 -1"),
+        ("25920 5000", "vertical 25920 0 10800 -1"),
+        ("100 5000", "vertical 0 0 21600 1"),
+        ("13000 11000", "vertical 12960 10800 21600 -1"),
+        ("14000 10900", "horizontal 10800 12960 25920 -1"),
     ],
 )
-def test_nearest_edge_follows_the_outline_and_points_inward(
-    point, orientation, expected
-):
-    script = (
-        f"set result [rb::outline::nearest_edge {_DIE_DBU} {point} {{{orientation}}}]"
+def test_nearest_edge_follows_the_outline_and_points_inward(point, expected):
+    assert (
+        _tcl(f"set result [rb::outline::nearest_edge {_DIE_DBU} {point}]") == expected
     )
-    assert _tcl(script) == expected
+
+
+def _windings(outline: str) -> list[str]:
+    """The outline from every starting vertex, in both directions."""
+    points = [tuple(p) for p in zip(*[iter(outline.strip("{}").split())] * 2)]
+    turns = []
+    for ordered in (points, points[::-1]):
+        for k in range(len(ordered)):
+            turned = ordered[k:] + ordered[:k]
+            turns.append("{" + " ".join(v for p in turned for v in p) + "}")
+    return turns
+
+
+@pytest.mark.parametrize(
+    ("point", "expected"),
+    [
+        # The inner corner: equally near the inner vertical and horizontal edges.
+        ("12960 10800", "vertical 12960 10800 21600 -1"),
+        # Inside the notch, equally near both inner edges.
+        ("13960 11800", "vertical 12960 10800 21600 -1"),
+        # The lower-left corner: the left edge, not the bottom.
+        ("0 0", "vertical 0 0 21600 1"),
+        # Midway between the left and the inner vertical edge: the lower coordinate.
+        ("6480 15000", "vertical 0 0 21600 1"),
+        # Midway between the bottom and the inner horizontal edge.
+        ("20000 5400", "horizontal 0 0 25920 1"),
+    ],
+)
+def test_nearest_edge_breaks_ties_the_same_whatever_the_winding(point, expected):
+    script = (
+        "set result [lsort -unique [list "
+        + " ".join(
+            f"[rb::outline::nearest_edge {w} {point}]" for w in _windings(_DIE_DBU)
+        )
+        + "]]"
+    )
+    assert _tcl(script) == "{" + expected + "}"
 
 
 def test_area_of_the_outline():
@@ -396,6 +491,292 @@ def test_place_box_applies_opendb_orientations(orient):
         f"set result [rb::outline::place_box {{100 200 400 300}} {orient} 1000 600 50 70]"
     )
     assert [int(v) for v in result.split()] == _placed(box, orient, 1000, 600, 50, 70)
+
+
+# --- database procedures against stubs ------------------------------------------
+
+# A stub database at 1000 DBU/um with a 4 DBU manufacturing grid. Layer M4 is
+# horizontal and M5 vertical, both with tracks every 48 DBU from 12; PAD has no
+# preferred direction and no tracks. `place_pin` records its arguments in
+# `calls` and sizes a pin 88 x 24 DBU along its layer, as OpenROAD does to an
+# even number of grid steps. `::die` is the rectangular die box. `puts` is
+# silenced, so the result is all the script writes.
+_DB = r"""
+rename puts rb_puts
+proc puts {args} {}
+namespace eval ord {}
+namespace eval sta {}
+set calls {}
+set PIN_LAYER_H M4
+set PIN_LAYER_V M5
+set pin {0 0 0 0}
+set pin_layer M4
+proc ord::get_db_block {} { return block }
+proc ord::microns_to_dbu {v} { return [expr {round($v * 1000)}] }
+proc get_ports {args} { return port }
+proc sta::sta_to_db_port {port} { return bterm }
+proc bterm {method args} {
+    switch $method { getName { return din } getBPins { return bpin } }
+}
+proc bpin {method args} { return pinbox }
+proc pinbox {method args} {
+    lassign $::pin x0 y0 x1 y1
+    switch $method {
+        xMin { return $x0 } yMin { return $y0 } xMax { return $x1 } yMax { return $y1 }
+        getTechLayer { return layer_$::pin_layer }
+    }
+}
+proc place_pin {args} {
+    lappend ::calls $args
+    set ::pin_layer [lindex $args [expr {[lsearch $args -layer] + 1}]]
+    lassign [lindex $args [expr {[lsearch $args -location] + 1}]] x y
+    set cx [expr {round($x * 1000)}]
+    set cy [expr {round($y * 1000)}]
+    lassign [dict get {M4 {44 12} M5 {12 44} PAD {12 12}} $::pin_layer] hw hh
+    set ::pin [list [expr {$cx - $hw}] [expr {$cy - $hh}] [expr {$cx + $hw}] [expr {$cy + $hh}]]
+}
+proc block {method args} {
+    switch $method {
+        getTech { return tech }
+        getDbUnitsPerMicron { return 1000 }
+        getDieArea { return diebox }
+        findTrackGrid {
+            return [dict get {layer_M4 grid_y layer_M5 grid_x layer_PAD NULL} [lindex $args 0]]
+        }
+    }
+}
+proc diebox {method} {
+    lassign $::die x0 y0 x1 y1
+    return [dict get [list xMin $x0 yMin $y0 xMax $x1 yMax $y1] $method]
+}
+proc tech {method args} {
+    switch $method {
+        findLayer { return layer_[lindex $args 0] }
+        hasManufacturingGrid { return 1 }
+        getManufacturingGrid { return 4 }
+    }
+}
+foreach {name direction} {M4 HORIZONTAL M5 VERTICAL PAD NONE} {
+    proc layer_$name {method args} [format {
+        switch $method { getName { return %s } getDirection { return %s } }
+    } $name $direction]
+}
+proc grid_y {method args} { if {$method eq "getGridPatternY"} { return {12 1000 48} } }
+proc grid_x {method args} { if {$method eq "getGridPatternX"} { return {12 1000 48} } }
+"""
+
+#: An L in DBU: the notch is (10000, 10000)-(20000, 20000).
+_L_DBU = "{0 0 20000 0 20000 10000 10000 10000 10000 20000 0 20000}"
+
+
+def _place(x, y, layer="", *, outline=None, snap=1):
+    """Run `rb::pins::place` for port din at (x, y) um; return lines: the error or "", the final box, then each `place_pin` call."""
+    source = "".join(
+        files("rtl_buddy.pnr").joinpath(f).read_text()
+        for f in ("outline.tcl", "pins.tcl")
+    )
+    setup = f"set RB_DIE_OUTLINE {outline}\n" if outline else ""
+    return _tcl_eval(
+        _DB
+        + source
+        + "\nset die {0 0 100000 100000}\n"
+        + setup
+        + f"set failed [catch {{rb::pins::place floorplan.pins\\[0\\] din {x} {y} {{{layer}}} {{}} {snap}}} message]\n"
+        + 'set result [join [list [expr {$failed ? $message : ""}] $pin {*}$calls] "\n"]'
+    )
+
+
+def _parts(result: str) -> tuple:
+    error, pin, *calls = result.split("\n")
+    return error, calls, tuple(int(v) for v in pin.split())
+
+
+def test_a_pin_on_a_rectangular_die_is_forced_to_the_boundary_by_openroad():
+    error, calls, _ = _parts(_place(0, 50))
+    assert error == ""
+    assert calls == ["-pin_name din -layer M4 -location {0 50} -force_to_die_boundary"]
+
+
+def test_a_pin_with_a_layer_on_a_rectangular_die_is_left_to_openroad():
+    error, calls, _ = _parts(_place(0, 50, "M5"))
+    assert error == ""
+    assert calls == ["-pin_name din -layer M5 -location {0 50} -force_to_die_boundary"]
+
+
+def test_a_pin_on_an_inner_vertical_edge_snaps_onto_it_from_inside():
+    error, calls, pin = _parts(_place(10.03, 15, outline=_L_DBU))
+    assert error == ""
+    assert calls == [
+        "-pin_name din -layer M4 -location {10.03 15}",
+        "-pin_name din -layer M4 -location {9.956000 14.988000}",
+    ]
+    assert pin == (9912, 14976, 10000, 15000)
+
+
+def test_a_pin_on_an_inner_horizontal_edge_takes_the_vertical_layer():
+    error, calls, pin = _parts(_place(15, 9.9, outline=_L_DBU))
+    assert error == ""
+    assert calls[-1] == "-pin_name din -layer M5 -location {14.988000 9.956000}"
+    assert pin == (14976, 9912, 15000, 10000)
+
+
+def test_a_layer_that_runs_along_the_nearest_outline_edge_fails():
+    error, calls, _ = _parts(_place(10, 15, "M5", outline=_L_DBU))
+    assert error == (
+        "floorplan.pins[0]: layer M5 runs vertical, along the nearest outline edge "
+        "(x = 10 um), so pin din cannot leave the block there; give a horizontal "
+        "layer, leave the layer to rb, or move the location (floorplan.pins)"
+    )
+    assert calls == []
+
+
+def test_a_layer_across_the_nearest_outline_edge_or_without_a_direction_is_kept():
+    for layer in ("M4", "PAD"):
+        error, calls, _ = _parts(_place(10, 15, layer, outline=_L_DBU))
+        assert error == ""
+        assert [c.split()[3] for c in calls] == [layer, layer]
+
+
+def test_pin_snap_off_keeps_the_centre_on_an_outline_die():
+    for layer, expected in (("", "M4"), ("M5", "M5")):
+        error, calls, _ = _parts(_place(10.5, 15, layer, outline=_L_DBU, snap=0))
+        assert error == ""
+        assert calls == [f"-pin_name din -layer {expected} -location {{10.5 15}}"]
+
+
+def test_a_snapped_pin_without_tracks_stays_on_the_manufacturing_grid():
+    error, calls, pin = _parts(_place(10, 15.0071, "PAD", outline=_L_DBU))
+    assert error == ""
+    assert calls[-1] == "-pin_name din -layer PAD -location {9.988000 15.008000}"
+    assert all(v % 4 == 0 for v in pin)
+
+
+@pytest.mark.parametrize(
+    ("args", "expected"),
+    [
+        ("layer_M4 15000 10012 19988", "14988"),
+        ("layer_M4 19990 10012 19975", "19932"),
+        ("layer_M4 10000 10012 19988", "10044"),
+        ("layer_M4 15000 15001 15010", "15000"),
+        ("layer_PAD 15003 0 20000", "15003"),
+    ],
+)
+def test_track_snaps_within_the_edge_and_keeps_the_value_without_a_track(
+    args, expected
+):
+    source = files("rtl_buddy.pnr").joinpath("pins.tcl").read_text()
+    assert (
+        _tcl_eval(_DB + source + f"\nset result [rb::pins::track block {args}]")
+        == expected
+    )
+
+
+# A database polygon `poly` answering getPoints, and a block whose die and core are polygons.
+_POLYGONS = r"""
+proc stub_polygon {name flat} {
+    set points {}
+    foreach {x y} $flat {
+        set p ${name}_p[llength $points]
+        proc $p {method} [format {return [dict get {x %s y %s} $method]} $x $y]
+        lappend points $p
+    }
+    proc ${name}_vec {method args} [format {
+        set points {%s}
+        if {$method eq "size"} { return [llength $points] }
+        return [lindex $points [lindex $args 0]]
+    } $points]
+    proc $name {method} [format {return %s_vec} $name]
+    return $name
+}
+proc block {method} {
+    return [dict get {getDieAreaPolygon die_poly getCoreAreaPolygon core_poly} $method]
+}
+"""
+
+
+def test_die_and_core_read_the_database_polygons_without_redundant_vertices():
+    script = (
+        _POLYGONS
+        + "stub_polygon die_poly {0 0 20000 0 20000 10000 10000 10000 10000 20000 0 20000 0 0}\n"
+        # Rows' outline: a vertex per row edge, starting mid-edge, closing on itself.
+        + "stub_polygon core_poly {1000 5000 1000 1000 19000 1000 19000 5000 19000 9000"
+        + " 9000 9000 9000 19000 1000 19000 1000 9000 1000 5000}\n"
+        + "set result [list [rb::outline::die block] [rb::outline::core block]]"
+    )
+    assert _tcl(script) == (
+        "{0 0 20000 0 20000 10000 10000 10000 10000 20000 0 20000} "
+        "{1000 1000 19000 1000 19000 9000 9000 9000 9000 19000 1000 19000}"
+    )
+
+
+# A macro `m` at its stub box whose master `m_master` has an L outline on
+# OVERLAP and an M1 obstruction over its whole box.
+_MACRO = r"""
+proc stub_box {name x0 y0 x1 y1 layer} {
+    proc $name {method} [format {
+        return [dict get {xMin %s yMin %s xMax %s yMax %s getDX %s getDY %s getTechLayer %s} $method]
+    } $x0 $y0 $x1 $y1 [expr {$x1 - $x0}] [expr {$y1 - $y0}] $layer]
+}
+proc overlap_layer {method} { return OVERLAP }
+proc m1_layer {method} { return ROUTING }
+stub_box m_obs0 0 0 2000 1000 overlap_layer
+stub_box m_obs1 0 1000 1000 2000 overlap_layer
+stub_box m_obs2 0 0 2000 2000 m1_layer
+proc m_master {method} {
+    return [dict get {getName m_master getObstructions {m_obs0 m_obs1 m_obs2}
+        getWidth 2000 getHeight 2000} $method]
+}
+proc place_macro {x y} {
+    stub_box m_box $x $y [expr {$x + 2000}] [expr {$y + 2000}] NULL
+    proc m {method} {
+        return [dict get {getName m getBBox m_box getMaster m_master getOrient R0} $method]
+    }
+}
+place_macro 3000 3000
+"""
+
+
+@pytest.mark.parametrize(
+    ("masters", "expected"),
+    [
+        (None, "{3000 3000 5000 5000}"),
+        ("{other}", "{3000 3000 5000 5000}"),
+        ("{m_master}", "{3000 3000 5000 4000} {3000 4000 4000 5000}"),
+    ],
+)
+def test_a_footprint_is_the_bounding_box_unless_the_master_is_an_outline_block(
+    masters, expected
+):
+    setup = f"set RB_OUTLINE_MASTERS {masters}\n" if masters else ""
+    assert _tcl(_MACRO + setup + "set result [rb::outline::footprint m]") == expected
+    moved = _tcl(_MACRO + setup + "set result [rb::outline::footprint m 0 0]")
+    assert moved.split()[0] == "{0"
+
+
+@pytest.mark.parametrize(
+    ("at", "masters", "expected"),
+    [
+        ((1000, 1000), None, "0 "),
+        ((8500, 8500), "{m_master}", "0 "),
+        (
+            (8500, 8500),
+            None,
+            "1 macro m reaches outside the core outline: its footprint box "
+            "(8.5, 8.5)-(10.5, 10.5) um is not inside floorplan.core-area; fix the "
+            "macro with a floorplan.macros location or reshape the core",
+        ),
+    ],
+)
+def test_check_macros_fails_a_footprint_outside_the_core_outline(at, masters, expected):
+    setup = f"set RB_OUTLINE_MASTERS {masters}\n" if masters else ""
+    script = (
+        _MACRO
+        + setup
+        + f"place_macro {at[0]} {at[1]}\n"
+        + f"set failed [catch {{rb::outline::check_macros m {_L_DBU} 1000}} message]\n"
+        + 'set result "$failed $message"'
+    )
+    assert _tcl(script) == expected
 
 
 # --- abstract ---------------------------------------------------------------------
@@ -523,6 +904,7 @@ foreach name {o0 o1 o2 i0} {
   set b [lindex [[lindex [[$block findBTerm $name] getBPins] 0] getBoxes] 0]
   puts "RB-PIN $name [[$b getTechLayer] getName] [$b xMin] [$b yMin] [$b xMax] [$b yMax]"
 }
+puts "RB-CORE $RB_CORE_OUTLINE"
 report_design_area
 write_abstract_lef -bloat_occupied_layers top.lef
 """
@@ -635,6 +1017,64 @@ def test_exact_pins_snap_onto_the_outline_edges_inner_ones_included(l_block):
 
 
 @needs_asap7
+def test_the_core_outline_is_the_one_openroad_built(l_block):
+    _, log = l_block
+    assert _core(log) == {(round(x * 1000), round(y * 1000)) for x, y in CORE}, log
+
+
+def _core(log: str) -> set:
+    """The vertices on the RB-CORE line, whose order follows OpenROAD's."""
+    line = next(
+        w for w in (x.split() for x in log.splitlines()) if w[:1] == ["RB-CORE"]
+    )
+    values = [int(v) for v in line[1:]]
+    assert len(values) == 12
+    return set(zip(values[::2], values[1::2]))
+
+
+#: Every exact pin's box, on RB-PIN lines.
+_GRID_PINS = """\
+foreach name {o0 o1 o2 i0} {
+  set b [lindex [[lindex [[$block findBTerm $name] getBPins] 0] getBoxes] 0]
+  puts "RB-PIN $name [[$b getTechLayer] getName] [$b xMin] [$b yMin] [$b xMax] [$b yMax]"
+}
+"""
+
+
+@needs_asap7
+def test_snapped_pins_stay_on_a_coarse_manufacturing_grid(tmp_path):
+    (tmp_path / "blk.lef").write_text(_BLOCK_LEF)
+    (tmp_path / "top.v").write_text(_NETLIST)
+    fp = _floorplan(
+        die_area=_outline(DIE),
+        core_area=_outline(CORE),
+        pins=[
+            PnrPin(names=("o0",), location=(12.96, 15.0)),
+            PnrPin(names=("o1",), location=(20.0, 10.8)),
+            PnrPin(names=("o2",), location=(12.5, 16.3)),
+            PnrPin(names=("i0",), location=(25.92, 5.0)),
+        ],
+    )
+    log = _openroad(
+        tmp_path,
+        _READ
+        + "[[ord::get_db] getTech] setManufacturingGrid 4\n"
+        + "read_lef blk.lef\nread_verilog top.v\nlink_design top\n"
+        + pnr_openroad._initialize_floorplan_tcl(fp)
+        + "\nsource $p/openRoad/make_tracks.tcl\n"
+        + _DESIGN
+        + pnr_openroad._floorplan_pins_block(fp)
+        + _GRID_PINS,
+    )
+    pins = _pins(log)
+    assert sorted(pins) == ["i0", "o0", "o1", "o2"], log
+    assert all(v % 4 == 0 for _, box in pins.values() for v in box), pins
+    assert pins["o0"][1][2] == pins["o2"][1][2] == 12960, pins
+    assert pins["o1"][1][3] == 10800, pins
+    assert pins["i0"][1][2] == 25920, pins
+
+
+@needs_asap7
 def test_a_macro_in_the_notch_fails_both_checks(l_block):
     _, log = l_block
     assert "RB-FLOORPLAN-MACRO: 3024 2970 R0 u_blk" in log, log
@@ -671,6 +1111,71 @@ def test_the_abstract_carries_the_outline_on_overlap(l_block):
     )
 
 
+#: A rectangular die around the L core inset by 1 um, off the 0.27 um row grid.
+_OFF_GRID_CORE = [[1, 1], [24.9, 1], [24.9, 9.7], [11.9, 9.7], [11.9, 20.5], [1, 20.5]]
+
+#: Rows outside the core outline, the core outline, every pin's box, and the abstract.
+_RECT_DIE_REPORT = """\
+set out 0
+foreach row [$block getRows] {
+  set b [$row getBBox]
+  incr out [expr {![rb::outline::holds $RB_CORE_OUTLINE [list [$b xMin] [$b yMin] [$b xMax] [$b yMax]]]}]
+}
+puts "RB-ROWS-OUT $out of [llength [$block getRows]]"
+puts "RB-CORE $RB_CORE_OUTLINE"
+puts "RB-DIE-OUTLINE [info exists RB_DIE_OUTLINE]"
+write_abstract_lef -bloat_occupied_layers top.lef
+"""
+
+
+@needs_asap7
+def test_a_rectangular_die_around_an_outline_core_keeps_side_rules_on_openroad(
+    tmp_path,
+):
+    (tmp_path / "blk.lef").write_text(_BLOCK_LEF)
+    (tmp_path / "top.v").write_text(_NETLIST)
+    fp = _floorplan(
+        die_area=(0.0, 0.0, 25.92, 21.6),
+        core_area=_outline(_OFF_GRID_CORE),
+        pins=[
+            PnrPin(names=("i0",), location=(0.0, 5.0)),
+            PnrPin(names=("o*",), side=PinSide.RIGHT),
+        ],
+    )
+    log = _openroad(
+        tmp_path,
+        _READ
+        + "read_lef blk.lef\nread_verilog top.v\nlink_design top\n"
+        + pnr_openroad._initialize_floorplan_tcl(fp)
+        + "\nsource $p/openRoad/make_tracks.tcl\n"
+        + _DESIGN
+        + "foreach m {u_blk u_notch} xy {{3024 2970} {3024 12150}} {\n"
+        + "  [$block findInst $m] setLocation {*}$xy\n"
+        + "  [$block findInst $m] setPlacementStatus FIRM\n}\n"
+        + pnr_openroad._floorplan_pins_block(fp)
+        + "place_pins -hor_layers M4 -ver_layers M5\n"
+        + _GRID_PINS
+        + _RECT_DIE_REPORT,
+    )
+    # OpenROAD's own snapping moved the pin onto the edge and the track.
+    assert "PPL-0070] Pin i0 placed at (0.04um, 5.00um)" in log, log
+    pins = _pins(log)
+    assert pins["i0"] == ("M4", (0, 4992, 84, 5016)), log
+    assert all(pins[n][1][2] == 25920 for n in ("o0", "o1", "o2")), log
+    assert "RB-ROWS-OUT 0 of " in log, log
+    # The rows end at the site and row grid inside the requested core.
+    assert _core(log) == {
+        (1026, 1080),
+        (24894, 1080),
+        (24894, 9720),
+        (11880, 9720),
+        (11880, 20250),
+        (1026, 20250),
+    }, log
+    assert "RB-DIE-OUTLINE 0" in log, log
+    assert "OVERLAP" not in (tmp_path / "top.lef").read_text()
+
+
 _PARENT_NETLIST = """\
 module parent ();
   top u_l ();
@@ -679,8 +1184,10 @@ endmodule
 """
 
 
-def _parent(tmp: Path, orient: str, rect_at: tuple[float, float]) -> str:
-    """Place the L block at (4, 4) with `orient` and the small block at `rect_at`, through `rb::macros::apply`."""
+def _parent(
+    tmp: Path, orient: str, rect_at: tuple[float, float], masters=("top",)
+) -> str:
+    """Place the L block at (4, 4) with `orient` and the small block at `rect_at`, through `rb::macros::apply`; `masters` are the outline blocks."""
     fp = _floorplan(
         die_area=(0.0, 0.0, 60.0, 50.0),
         core_area=(1.08, 1.08, 58.86, 48.6),
@@ -693,7 +1200,7 @@ def _parent(tmp: Path, orient: str, rect_at: tuple[float, float]) -> str:
     script = (
         _READ
         + "read_lef blk.lef\nread_lef top.lef\nread_verilog parent.v\nlink_design parent\n"
-        + pnr_openroad._initialize_floorplan_tcl(fp)
+        + pnr_openroad._initialize_floorplan_tcl(fp, masters)
         + "\n"
         + _DESIGN
         + "set macros [list [$block findInst u_l] [$block findInst u_r]]\n"
@@ -730,9 +1237,29 @@ def test_a_parent_places_a_block_in_an_l_block_s_notch(l_block, tmp_path, orient
     assert "overlaps fixed macro u_l (floorplan.macros)" in log, log
 
 
-@pytest.mark.parametrize("overlap", [False, True])
-def test_hardening_an_outline_block_warns_without_an_overlap_layer(
-    tmp_path, monkeypatch, caplog, overlap
+@needs_asap7
+def test_a_parent_treats_a_master_that_is_no_outline_block_as_its_box(
+    l_block, tmp_path
+):
+    tmp, _ = l_block
+    for name in ("blk.lef", "top.lef"):
+        shutil.copy(tmp / name, tmp_path / name)
+    notch, _ = _notch_and_arm("R0")
+
+    log = _parent(tmp_path, "R0", notch, masters=())
+    assert "overlaps fixed macro u_l (floorplan.macros)" in log, log
+
+
+@pytest.mark.parametrize(
+    ("die_area", "overlap", "warnings"),
+    [
+        (_outline(DIE), False, 1),
+        (_outline(DIE), True, 0),
+        ((0.0, 0.0, 25.92, 21.6), False, 0),
+    ],
+)
+def test_hardening_an_outline_die_warns_without_an_overlap_layer(
+    tmp_path, monkeypatch, caplog, die_area, overlap, warnings
 ):
     import logging
 
@@ -740,9 +1267,8 @@ def test_hardening_an_outline_block_warns_without_an_overlap_layer(
 
     from rtl_buddy.runner.pnr_results import PnrPassResults
 
-    backend = _backend(
-        tmp_path, monkeypatch, pnr_overrides={"floorplan": _outline_floorplan()}
-    )
+    floorplan = _floorplan(die_area=die_area, core_area=_outline(CORE))
+    backend = _backend(tmp_path, monkeypatch, pnr_overrides={"floorplan": floorplan})
     _fake_tools(backend, monkeypatch)
     if overlap:
         (tmp_path / "pdk/lef/tech.lef").write_text(
@@ -758,4 +1284,4 @@ def test_hardening_an_outline_block_warns_without_an_overlap_layer(
         for r in caplog.records
         if getattr(r, "rtl_event", None) == "pnr.abstract_no_overlap_layer"
     ]
-    assert len(events) == (0 if overlap else 1)
+    assert len(events) == warnings

@@ -1783,8 +1783,7 @@ def _blockages_block(fp: PnrFloorplan) -> tuple[str, str]:
         blockages_block = "\n" + "\n".join(header + lines) + "\n"
     if fp.is_polygon():
         keepout_check += (
-            "  rb::outline::check_macros $macros "
-            "[rb::outline::to_dbu $RB_CORE_OUTLINE $block] $dbu_per_micron\n"
+            "  rb::outline::check_macros $macros $RB_CORE_OUTLINE $dbu_per_micron\n"
         )
     return blockages_block, keepout_check
 
@@ -1810,23 +1809,30 @@ def _outline_tcl(outline) -> str:
     return "{" + " ".join(_tcl_microns(v) for point in outline for v in point) + "}"
 
 
-def _initialize_floorplan_tcl(fp: PnrFloorplan) -> str:
+def _initialize_floorplan_tcl(fp: PnrFloorplan, outline_masters=()) -> str:
     """Return the `initialize_floorplan` command: explicit die and core areas, or utilization sizing.
 
-    An outline die or core makes OpenROAD build a polygon floorplan, which needs both as vertex lists. The outline procedures follow it when a later floorplan check needs them: on an outline floorplan, which also records the die outline (`RB_DIE_OUTLINE`, DBU) and the core outline (`RB_CORE_OUTLINE`, microns), and for macro directives and hard blockages, which compare macro footprints.
+    An outline die or core makes OpenROAD build a polygon floorplan, which needs both as vertex lists. The outline procedures follow it when a later floorplan check needs them: on an outline floorplan, which also records the core outline OpenROAD built (`RB_CORE_OUTLINE`) and, on an outline die, the die outline (`RB_DIE_OUTLINE`), both in DBU; and for macro directives and hard blockages, which compare macro footprints. `outline_masters` names the `blocks:` hardened on an outline die (`RB_OUTLINE_MASTERS`), the only macros whose footprint is not their bounding box.
     """
     procs = ""
     if fp.is_polygon() or fp.macros or _has_hard_blockages(fp):
         procs = "\n" + files(_TEMPLATE_PACKAGE).joinpath(_OUTLINE_FILE).read_text()
+        if outline_masters:
+            procs += f"set RB_OUTLINE_MASTERS {{{' '.join(sorted(outline_masters))}}}\n"
     if fp.is_polygon():
+        die_outline = (
+            "set RB_DIE_OUTLINE [rb::outline::die [ord::get_db_block]]\n"
+            if fp.is_outline_die()
+            else ""
+        )
         return (
             "initialize_floorplan \\\n"
             "    -site      $SITE \\\n"
             f"    -die_area  {_outline_tcl(fp.die_outline())} \\\n"
             f"    -core_area {_outline_tcl(fp.core_outline())}"
             f"{procs}"
-            "set RB_DIE_OUTLINE [rb::outline::die [ord::get_db_block]]\n"
-            f"set RB_CORE_OUTLINE {_outline_tcl(fp.core_outline())}"
+            f"{die_outline}"
+            "set RB_CORE_OUTLINE [rb::outline::core [ord::get_db_block]]"
         )
     if fp.die_area is not None and fp.core_area is not None:
         die = " ".join(_tcl_microns(v) for v in fp.die_area)
@@ -4083,7 +4089,9 @@ class OpenRoadPnr:
             "routability_options": _routability_options(platform),
             "timing_driven_option": _timing_driven_option(platform),
             "macro_directives_block": _macro_directives_block(fp),
-            "initialize_floorplan": _initialize_floorplan_tcl(fp),
+            "initialize_floorplan": _initialize_floorplan_tcl(
+                fp, [b.ref.name for b in self._blocks if b.outline_die]
+            ),
             "outline_area_report": _outline_area_tcl(fp),
             # A `macro-placement` hook replaces RTL-MP inside the macro branch.
             "macro_place_block": (
@@ -6997,7 +7005,7 @@ class OpenRoadPnr:
             forwarded = self._forward_clocks(staging, design)
             if isinstance(forwarded, str):
                 problem = forwarded
-        if problem is None and self.pnr_cfg.get_floorplan().is_polygon():
+        if problem is None and self.pnr_cfg.get_floorplan().is_outline_die():
             tech_lef = platform.get_pdk().get_tech_lef()
             if not pnr_abstract.overlap_layers(tech_lef):
                 log_event(

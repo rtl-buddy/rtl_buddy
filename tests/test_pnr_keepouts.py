@@ -20,7 +20,7 @@ def _source() -> str:
     )
 
 
-# A stub instance is a command answering `getName`, `getBBox` and `getMaster`; a box answers xMin/yMin/xMax/yMax and getDX/getDY. A master with an OVERLAP outline answers its obstructions.
+# A stub instance is a command answering `getName`, `getBBox` and `getMaster`; a box answers xMin/yMin/xMax/yMax and getDX/getDY. A master answers its name and its OVERLAP obstructions.
 _STUBS = r"""
 proc stub_box {x0 y0 x1 y1 {layer NULL}} {
   set name stub_box[incr ::stub_boxes]
@@ -32,7 +32,7 @@ proc stub_box {x0 y0 x1 y1 {layer NULL}} {
 proc overlap_layer {method} { return OVERLAP }
 proc stub_master {name width height obs} {
   set boxes [lmap b $obs { stub_box {*}$b overlap_layer }]
-  proc $name {method} "switch \$method { getObstructions { return [list $boxes] } getWidth { return $width } getHeight { return $height } }"
+  proc $name {method} "switch \$method { getName { return $name } getObstructions { return [list $boxes] } getWidth { return $width } getHeight { return $height } }"
   return $name
 }
 proc stub_inst {name x0 y0 x1 y1 {obs {}}} {
@@ -44,17 +44,23 @@ proc stub_inst {name x0 y0 x1 y1 {obs {}}} {
 """
 
 
-def _check(macros, boxes, labels="{}", outline=()) -> str:
-    """Run the check; `outline` gives the first macro OVERLAP boxes in master coordinates."""
+def _check(macros, boxes, labels="{}", outline=(), outline_block=True) -> str:
+    """Run the check; `outline` gives the first macro OVERLAP boxes in master coordinates, and `outline_block` names its master in `RB_OUTLINE_MASTERS`."""
     obs = "{" + " ".join(f"{{{' '.join(map(str, b))}}}" for b in outline) + "}"
     insts = " ".join(
         f"[stub_inst {n} {x0} {y0} {x1} {y1} {obs if i == 0 else '{}'}]"
         for i, (n, x0, y0, x1, y1) in enumerate(macros)
     )
     spans = " ".join(f"{{{x0} {y0} {x1} {y1}}}" for x0, y0, x1, y1 in boxes)
+    masters = (
+        f"set RB_OUTLINE_MASTERS {macros[0][0]}_master\n"
+        if outline and outline_block
+        else ""
+    )
     return _tcl_eval(
         _STUBS
         + _source()
+        + masters
         + f"\nset result [catch {{rb::keepouts::check [list {insts}] {{{spans}}} {{{labels}}} 1000}} message]"
         + '\nset result "$result $message"'
     )
@@ -106,6 +112,17 @@ _L_OUTLINE = [(0, 0, 100, 50), (0, 50, 50, 100)]
 def test_a_blockage_in_an_outlined_macro_s_notch_passes():
     result = _check([("blk", 0, 0, 100, 100)], [(60, 60, 90, 90)], "k", _L_OUTLINE)
     assert result == "0 "
+
+
+def test_a_blockage_in_the_notch_of_a_macro_that_is_no_outline_block_fails():
+    result = _check(
+        [("blk", 0, 0, 100, 100)],
+        [(60, 60, 90, 90)],
+        "k",
+        _L_OUTLINE,
+        outline_block=False,
+    )
+    assert result.startswith("1 macro blk at (0, 0)-(0.1, 0.1) um overlaps k ")
 
 
 def test_a_blockage_over_an_outlined_macro_s_arm_fails():

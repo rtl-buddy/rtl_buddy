@@ -15,7 +15,6 @@ Use `rb --machine`. Field definitions: `rb --machine docs show reference/yaml#pn
 - Process files and defaults live on the `cfg-pdks` entry (`pdn-config`, `rcx-rules`, `layer-rc-tcl`, `placement.*`, `dont-use-cells`, `match-cell-footprint`); the platform picks `corner` or `corners` and overrides knobs; the run overrides `placement:`, the repair blocks and the routing, CTS and tap-cell knobs.
 - Copy an existing run in the project before writing one from scratch. Find names with `rb --machine pnr --list -c <pnr.yaml>`.
 - Put extra Tcl in `hooks:` (fixed flow points) or `pin-constraints`, never in an edited `pnr.tcl` or the SDC.
-- L/T-shaped block: outline areas, exact pins, `OVERLAP` tech layer (`concepts/pnr#build-a-rectilinear-block`).
 - List files a hook or the SDC `source`s under `inputs:`, so `--resume` and hardened-block staleness see edits to them.
 - Multi-corner (`corners:`): each corner is timed in its own SDC mode (OpenROAD 26Q4+). `constraints:` may map each corner to its SDC. An SDC command in a hook constrains only the primary (first) corner; put per-corner constraints in the SDCs.
 
@@ -67,6 +66,7 @@ Frequent cases:
 - Post-route setup fails on paths post-CTS hold buffers padded: `post-cts-repair.setup-margin`.
 - Slow output pins with 0 max-slew violators: ports have no limit unless the SDC sets `set_max_transition`, and `repair_design` never repairs a port's slew. Set it and `buffer-ports: {outputs: true, hold-outputs-at-pins: true}` (`concepts/pnr#check-and-repair-slew-at-output-ports`).
 - `RB-DONT-USE-VIOLATION`: the netlist uses an excluded cell; fix synthesis, not P&R.
+- Change one knob per rerun and compare the same fields.
 
 ## Hierarchical designs
 
@@ -75,5 +75,5 @@ Frequent cases:
 - `rb pnr -c <pnr.yaml> --synth` with no run name builds blocks, then their consumers. `fail_stage: blocked` with `blocked_by` means fix the block, not the top.
 - A stale abstract fails naming what changed. Re-harden the block instead of passing `--accept-stale`.
 - A block's supply pins must line up with the parent's top-layer straps (`block power: ...` errors). Parameter overrides on a block instance must match its hardened `params:`.
-- `rb power` counts a block as 0 W in its parent.
+- A parent's `rb power` counts each block as 0 W; run `rb power` on the block.
 - Blocks that forward a clock in a chain: `concepts/pnr#forward-a-clock-through-a-hardened-block`.

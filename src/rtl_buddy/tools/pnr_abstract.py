@@ -860,6 +860,13 @@ class ResolvedBlock:
     def stale(self) -> bool:
         return bool(self.changes)
 
+    @property
+    def outline_die(self) -> bool:
+        """Whether the block was hardened on an outline die, which its abstract carries on the OVERLAP layer when the technology has one."""
+        config = self.manifest.get("config") or {}
+        die = (config.get("floorplan") or {}).get("die_area") or []
+        return len(die) > 4 and all(isinstance(v, list) for v in die)
+
     def rerun_hint(self) -> str:
         return rerun_command(self.ref, self.run_tag)
 
