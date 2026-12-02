@@ -1,6 +1,6 @@
 ## Select a parser and annotations
 
-Pass `--frontend slang` for SystemVerilog the default parser cannot elaborate. `--frontend kythe` is the default parser plus the cross-reference index; with `rb hier --format json` it adds an `xref` block to the output. The renderer validates frontend names.
+Pass `--frontend slang` for SystemVerilog the default parser cannot elaborate. The renderer validates frontend names.
 
 Domain overlays are JSON maps keyed by hierarchical instance path:
 

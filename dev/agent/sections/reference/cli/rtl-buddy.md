@@ -55,7 +55,6 @@ Usage: rtl-buddy [OPTIONS] COMMAND [ARGS]...
 │ hier-query         query the module hierarchy via rtl-buddy-view (find-module,       │
 │                    subtree, instances-of, port-connections, source-snippet); JSON on │
 │                    stdout                                                            │
-│ hier-regression    render the hierarchy views of a regression                        │
 │ mcp                serve the knowledge graph, test status, coverage, physical        │
 │                    metrics and hierarchy queries (plus the live session when a hub   │
 │                    runs) over MCP (stdio); needs the 'mcp' extra                     │

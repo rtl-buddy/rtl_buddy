@@ -413,7 +413,7 @@ cfg-tools:
 
 ### Regression manifest defaults
 
-`cfg-rtl-reg.reg-cfg-path` is the fallback when `regression.yaml` is absent from the current directory. Optional flow fallbacks are `elab-reg-cfg-path`, `synth-reg-cfg-path`, `power-reg-cfg-path`, `fpga-reg-cfg-path`, `cdc-reg-cfg-path`, `fpv-reg-cfg-path`, `lint-reg-cfg-path`, and `hier-reg-cfg-path`. Relative paths resolve from `root_config.yaml`. A root-local manifest takes precedence over its fallback.
+`cfg-rtl-reg.reg-cfg-path` is the fallback when `regression.yaml` is absent from the current directory. Optional flow fallbacks are `elab-reg-cfg-path`, `synth-reg-cfg-path`, `power-reg-cfg-path`, `fpga-reg-cfg-path`, `cdc-reg-cfg-path`, `fpv-reg-cfg-path`, and `lint-reg-cfg-path`. Relative paths resolve from `root_config.yaml`. A root-local manifest takes precedence over its fallback.
 
 `cfg-rtl-reg.shared-build-root` is optional and is not a manifest. It is the persistent directory that shared builds are cached under, replacing the in-tree `artefacts/.shared-builds/` so the cache survives a workspace wipe.
 
@@ -1280,53 +1280,6 @@ lint-configs: [lint/style/lint.yaml]
 ```
 
 Paths resolve from the manifest. `rb lint-regression` filters checks by `--reg-level`. Discovery checks `./lint_regression.yaml` before `cfg-rtl-reg.lint-reg-cfg-path`.
-
-## hier.yaml
-
-Required keys are `rtl-buddy-filetype: hier_config` and `views`. Each view is one `rb hier` render that `rb hier-regression` runs.
-
-```yaml
-rtl-buddy-filetype: hier_config
-views:
-  - name: demo_tree
-    desc: Demo hierarchy
-    model: demo_top
-    model_path: ../../design/demo/models.yaml
-  - name: demo_block_diagram
-    desc: Demo block diagram with clock domains
-    model: demo_top
-    model_path: ../../design/demo/models.yaml
-    format: dot
-    block_diagram: true
-    cdc_annotations: demo_top.domains.json
-    reglvl: 2
-```
-
-| Field | Requirement | Meaning |
-|---|---|---|
-| `name` | Required | View identifier and artefact directory; one path component |
-| `model` | Required | Model whose hierarchy is rendered |
-| `model_path` | Required | `models.yaml` relative to `hier.yaml` |
-| `desc` | Required | Human-readable description |
-| `format` | Default `tree` | `tree`, `dot`, `mermaid`, or `json` |
-| `frontend` | Optional | Parser frontend passed to the renderer |
-| `block_diagram`, `prune_flags`, `clock_legend` | Default false | The `rb hier` flags of the same name |
-| `params` | Optional | `all` or `none`, as `rb hier --params` |
-| `cdc_annotations`, `rdc_annotations`, `clock_colors` | Optional | Input JSON files relative to `hier.yaml` |
-| `reglvl` | Optional | Regression level |
-
-Option combinations follow `rb hier`; an invalid one fails that view. See [Hierarchy Rendering](../concepts/hier.md#render-a-set-of-views-in-ci) for outputs and the pass rule.
-
-## hier_regression.yaml
-
-Required keys are `rtl-buddy-filetype: hier_reg_config` and `hier-configs`:
-
-```yaml
-rtl-buddy-filetype: hier_reg_config
-hier-configs: [design/demo/hier.yaml]
-```
-
-Paths resolve from the manifest. `rb hier-regression` filters views by `--reg-level`. Discovery checks `./hier_regression.yaml` before `cfg-rtl-reg.hier-reg-cfg-path`.
 
 ## fpv.yaml
 

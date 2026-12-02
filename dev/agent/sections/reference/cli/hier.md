@@ -23,7 +23,7 @@ Usage: rtl-buddy hier [OPTIONS] NAME
 │ --format                   TEXT  output format: tree, dot, mermaid, json             │
 │                                  [default: tree]                                     │
 │ --output           -o      TEXT  write renderer output to file instead of stdout     │
-│ --frontend                 TEXT  parser frontend (verible|slang|kythe)               │
+│ --frontend                 TEXT  parser frontend (verible|slang)                     │
 │ --rdc-annotations          TEXT  reset-domain map JSON from `analysis-tool           │
 │                                  --emit-reset-domain-map`                            │
 │ --clock-legend                   dot format only: emit a side legend of clock colors │
