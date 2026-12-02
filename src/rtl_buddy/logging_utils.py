@@ -2639,6 +2639,32 @@ def _human_message(event: str, fields: Mapping[str, Any]) -> str:
                 f"for stage job(s) {ids}, so the results of {stages} are taken as "
                 "the jobs wrote them"
             )
+        case "signoff.check_running":
+            return f"signoff {fields.get('signoff')}: running {fields.get('check')}"
+        case "signoff.check_crashed":
+            return (
+                f"signoff {fields.get('signoff')}: {fields.get('check')} raised "
+                f"{fields.get('error')}; the other checks still run"
+            )
+        case "signoff.check_submitted":
+            return (
+                f"signoff {fields.get('signoff')}: {fields.get('check')} submitted "
+                f"as job {fields.get('job_id')} ({fields.get('cpus')} CPU(s), "
+                f"{fields.get('mem') or 'default'} memory, {fields.get('time')})"
+            )
+        case "signoff.dispatch_resources_default":
+            return (
+                f'Sign-off run "{fields.get("signoff")}" has no resources: block, '
+                "so every check job gets cfg-dispatch.resources and the defaults; "
+                "size the checks with resources.checks.<check>"
+            )
+        case "signoff.result_unwritten":
+            return (
+                f"Could not write the sign-off result {fields.get('path')}: "
+                f"{fields.get('error')}"
+            )
+        case "signoff_suite_config.load_failed":
+            return f"Failed to load {fields.get('path')}: {fields.get('error')}"
         case "pnr.dispatch_resources_default":
             return (
                 f'P&R "{fields.get("pnr")}" has no resources: block, so every stage '

@@ -251,6 +251,25 @@ RUN_DIE = {
     "mode": "probe",
     "post-route-repair": {"repair-design": {"wire-rc": {"layer": "m5"}}},
 }
+RUN_PADS = {
+    "name": "c",
+    "desc": "pad ring",
+    "synth": "s",
+    "synth-path": "synth.yaml",
+    "platform": "p",
+    "floorplan": {
+        "die-area": [0, 0, 1000, 1000],
+        "core-area": [400, 400, 600, 600],
+        "pad-ring": {
+            "south": ["p0", "p1"],
+            "east": ["p2"],
+            "north": ["p3"],
+            "west": [],
+        },
+    },
+    "seal-ring": True,
+    "metal-fill": False,
+}
 
 PDK_ALL = {
     "name": "pdk1",
@@ -274,6 +293,43 @@ PDK_ALL = {
     "layer-rc-tcl": "rc.tcl",
     "tapcell-tcl": "tap.tcl",
     "platform-tcl": "plat.tcl",
+    "pad-ring": {
+        "io-site": "IO",
+        "corner-site": "COR",
+        "fake-sites": {"IO": [0.1, 355]},
+        "corner": "cor",
+        "fill-cells": ["fill1"],
+        "bond-terminals": ["bi/PAD"],
+        "edge-spacing": 26,
+        "spacing-step": 1,
+    },
+    "seal-ring": {"script": "seal.py"},
+    "metal-fill": {"script": "fill.rb", "defines": {"Metal2_ignore_active": True}},
+    "klayout-layer-map": "layers.map",
+    "signoff-tools": {
+        "env": {"PDK_ROOT": "/pdk"},
+        "klayout": {"drc": {"runset": "drc.drc", "defines": {"decks": "all"}}},
+        "magic": {
+            "rcfile": "magicrc",
+            "tech": "tech.tech",
+            "drc-style": "drc(full)",
+            "flatglob": ["*_CDNS_*"],
+        },
+        "lvs": {
+            "setup": "setup.tcl",
+            "spice": ["cells.spice"],
+            "extract-unique": "notopports",
+            "abstract-cells": ["sram*"],
+            "flatten-cells": ["via*"],
+            "ignore-cells": ["fill*"],
+            "short-resistor": True,
+        },
+    },
+    "sim-models": {
+        "files": ["cells.v"],
+        "defines": {"FUNCTIONAL": None},
+        "power-defines": {"USE_POWER_PINS": None},
+    },
 }
 PLATFORM_ONE_CORNER = {
     "name": "pl1",
@@ -377,10 +433,10 @@ def _with_root_blocks(project: Path, pdks: list, platforms: list) -> None:
 
 
 def test_a_run_with_every_valid_key_loads(tmp_path):
-    suite = PnrSuiteConfig(_write_pnr(tmp_path, RUN_SIZED, RUN_DIE))
+    suite = PnrSuiteConfig(_write_pnr(tmp_path, RUN_SIZED, RUN_DIE, RUN_PADS))
 
-    assert suite.get_run_names() == ["a", "b"]
-    _assert_every_valid_key_is_used([RUN_SIZED, RUN_DIE], PNR_RUN_SPEC)
+    assert suite.get_run_names() == ["a", "b", "c"]
+    _assert_every_valid_key_is_used([RUN_SIZED, RUN_DIE, RUN_PADS], PNR_RUN_SPEC)
 
 
 @pytest.mark.parametrize(
@@ -391,7 +447,8 @@ def test_a_run_with_every_valid_key_loads(tmp_path):
             (),
             "name, desc, tool, synth, synth-path, constraints, pin-constraints, "
             "pdn-config, pdn, platform, floorplan, lef-paths, lib-paths, gds-paths, "
-            "gds-mode, gds-allow-empty, checkpoints, stages, hooks, inputs, harden, "
+            "gds-mode, gds-allow-empty, seal-ring, metal-fill, checkpoints, stages, "
+            "hooks, inputs, harden, "
             "abstract, buffer-ports, fail-on-electrical, blocks, placement, "
             "post-cts-repair, global-route-repair, post-route-repair, routing-layers, "
             "routing-layer-adjustment, cts-buffer, cts-latency-balancing, "
@@ -410,7 +467,7 @@ def test_a_run_with_every_valid_key_loads(tmp_path):
             ("floorplan",),
             "utilization, aspect, core-margin, die-area, core-area, core-cutouts, "
             "blockages, pins, macros, macros-file, "
-            "macro-snap, pins-file, pin-snap, pins-complete",
+            "macro-snap, pins-file, pin-snap, pins-complete, pad-ring",
         ),
         (
             "pnr run 'a': floorplan.blockages[2]",
@@ -800,7 +857,9 @@ cfg-pnr-platforms:
             "name, site, corners, tech-lef, macro-lef, cell-gds, klayout-tech, "
             "klayout-props, tie-hi, tie-lo, fill-cells, pin-layers, placement, "
             "dont-use-cells, match-cell-footprint, pdn-config, rcx-rules, "
-            "tracks-tcl, layer-rc-tcl, tapcell-tcl, platform-tcl",
+            "tracks-tcl, layer-rc-tcl, tapcell-tcl, platform-tcl, signoff-tools, "
+            "sim-models, pad-ring, "
+            "seal-ring, metal-fill, klayout-layer-map",
         ),
         (
             "pdk",

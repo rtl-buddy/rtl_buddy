@@ -7,7 +7,7 @@
 
 `rtl_buddy` is a Python CLI for Verilog and SystemVerilog RTL design and verification. It drives the tools your project already uses from YAML configuration, with a consistent interface for humans, CI, and AI agents.
 
-It covers simulation and randomized regressions, filelist generation, synthesis, place-and-route, power analysis, formal property verification, mutation testing, waveform viewing, hierarchy rendering, AXI profiling, and spec traceability.
+It covers simulation and randomized regressions, filelist generation, synthesis, place-and-route, sign-off, power analysis, formal property verification, mutation testing, waveform viewing, hierarchy rendering, AXI profiling, and spec traceability.
 
 To see what each of those produces before installing anything, take the **[Tour](https://rtl-buddy.github.io/rtl_buddy/latest/tour/)**: every command on it ran unchanged against the [project template](https://github.com/rtl-buddy/rtl-buddy-project-template), and every table and image is that run's real output.
 
@@ -37,7 +37,8 @@ uv run rb tool-check
 - **Configuration**: suites, regressions, platforms, builders, and models in YAML. `rb filelist` generates simulator-ready filelists from `models.yaml`.
 - **Elaboration** (`rb elab`, `rb elab-regression`): parse, type-check, and elaborate `models.yaml` filelists with pyslang, without building a simulator.
 - **Synthesis** (`rb synth`): Yosys from `synth.yaml`, with optional Liberty mapping, effort levels, synthesis regressions, and the yosys-slang frontend. OpenROAD is an alternative backend.
-- **Place-and-route** (`rb pnr`): OpenROAD flow from the post-synthesis netlist to routed DEF, netlist, SDC, and timing/DRC reports.
+- **Place-and-route** (`rb pnr`): OpenROAD flow from the post-synthesis netlist to routed DEF, netlist, SDC, and timing/DRC reports, with pad rings and GDS stream-out with seal ring and metal fill.
+- **Sign-off** (`rb signoff`): KLayout DRC, antenna and density decks, Magic DRC, Magic-and-Netgen LVS, and external acceptance checks on a routed layout.
 - **Power analysis** (`rb power`, `rb power-regression`): OpenROAD `report_power` with static, synthetic, or SAIF/VCD activity. `rb saif` converts FST/VCD to SAIF.
 - **Formal verification** (`rb fpv`, `rb fpv-regression`): SymbiYosys proofs with pinned solvers. `rb wave-fpv` opens a failed proof's counterexample.
 - **Mutation testing** (`rb mut`): scores a verification suite by mutating a design and checking whether an FPV proof or simulation oracle kills each mutant. Uses the optional [rtl-buddy-xeno](https://github.com/rtl-buddy/rtl-buddy-xeno) engine.
@@ -61,7 +62,7 @@ uv run rb tool-check
 uv add rtl_buddy
 ```
 
-External tools depend on the commands you use. `rb test` needs a simulator, `rb synth` needs the [rtl-buddy/yosys fork](https://github.com/rtl-buddy/yosys), `rb pnr` and `rb power` need OpenROAD, `rb fpv` needs [SymbiYosys](https://github.com/YosysHQ/sby) and an SMT solver, `rb hier` needs [rtl-buddy-view](https://github.com/rtl-buddy/rtl-buddy-view), and `rb wave` needs the [rtl-buddy/surfer fork](https://github.com/rtl-buddy/surfer). The [installation page](https://rtl-buddy.github.io/rtl_buddy/latest/install/) has the full feature-to-tool matrix.
+External tools depend on the commands you use. `rb test` needs a simulator, `rb synth` needs the [rtl-buddy/yosys fork](https://github.com/rtl-buddy/yosys), `rb pnr` and `rb power` need OpenROAD, `rb signoff` needs KLayout, Magic and Netgen, `rb fpv` needs [SymbiYosys](https://github.com/YosysHQ/sby) and an SMT solver, `rb hier` needs [rtl-buddy-view](https://github.com/rtl-buddy/rtl-buddy-view), and `rb wave` needs the [rtl-buddy/surfer fork](https://github.com/rtl-buddy/surfer). The [installation page](https://rtl-buddy.github.io/rtl_buddy/latest/install/) has the full feature-to-tool matrix.
 
 To develop `rtl_buddy` itself, install the `dev` group:
 

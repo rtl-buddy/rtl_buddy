@@ -508,14 +508,51 @@ def _builtin_manifest() -> list[ToolSpec]:
                 "linux": "apt install klayout (Debian) or download from "
                 "https://www.klayout.de",
             },
-            used_by=("pnr", "pnr-export"),
+            used_by=("pnr", "pnr-export", "signoff"),
             optional=True,
             description=(
-                "GDS viewer (optional, used by rb pnr and rb pnr-export to "
-                "stream out and render layout)"
+                "Layout tool: rb pnr and rb pnr-export stream out and render "
+                "layout with it, rb signoff runs the PDK's DRC, antenna and "
+                "density decks"
             ),
-            # Optional for `rb pnr`, required for `rb pnr-export`.
-            required_by=("pnr-export",),
+            notes="A PDK's Ruby DRC decks may need a KLayout built against a "
+            "newer Ruby than the system one; a deck that fails to load is a "
+            "check ERROR in rb signoff.",
+            # Optional for `rb pnr`, required for `rb pnr-export` and `rb signoff`.
+            required_by=("pnr-export", "signoff"),
+        ),
+        ToolSpec(
+            name="magic",
+            binaries=("magic",),
+            version_cmd=("magic", "--version"),
+            version_regex=r"(\d+\.\d+\.\d+)",
+            minimum_version=None,
+            detection=(PathDetector(),),
+            install_hint={
+                "source": "https://github.com/RTimothyEdwards/magic",
+                "linux": "build from source with Tcl/Tk; distribution packages "
+                "are often too old for open PDKs",
+            },
+            used_by=("signoff",),
+            optional=True,
+            required_by=("signoff",),
+            description="Magic VLSI layout tool: DRC and LVS extraction in rb signoff",
+        ),
+        ToolSpec(
+            name="netgen",
+            binaries=("netgen",),
+            version_cmd=("netgen", "-batch", "quit"),
+            version_regex=r"Netgen\s+(\d+\.\d+\.\d+)",
+            minimum_version=None,
+            detection=(PathDetector(),),
+            install_hint={
+                "source": "https://github.com/RTimothyEdwards/netgen",
+                "linux": "build from source with Tcl",
+            },
+            used_by=("signoff",),
+            optional=True,
+            required_by=("signoff",),
+            description="Netgen netlist comparison: the LVS compare in rb signoff",
         ),
         ToolSpec(
             name="vivado",

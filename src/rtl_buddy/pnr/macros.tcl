@@ -97,10 +97,12 @@ proc rb::macros::match {block where pattern} {
 # A macro matched by several entries takes each key from the one entry that
 # sets it; two entries setting the same key on one macro is an error. Every
 # orientation is applied before any location, so `location` is the lower-left
-# corner of the oriented macro whichever entry orients it. A located macro is
-# snapped to the site grid from the core's lower-left corner (`grid` is
-# {site_width row_height} in DBU) unless `snap` is 0, must lie inside the core
-# and clear of every other fixed macro, and is LOCKED. Its cell halo goes into
+# corner of the oriented macro whichever entry orients it. A located macro
+# inside the core is snapped to the site grid from the core's lower-left corner
+# (`grid` is {site_width row_height} in DBU) unless `snap` is 0. One wholly
+# outside the core, such as a marker cell beside a pad ring, stays where it is
+# put and must lie inside the die; one that straddles the core edge is an
+# error. Each must be clear of every other fixed macro, and is LOCKED. Its cell halo goes into
 # the global MACRO_CELL_HALOS. Each fixed macro is reported on a
 # `RB-FLOORPLAN-MACRO: x y orientation name` line in DBU, which rb compares
 # with the routed DEF.
@@ -109,6 +111,8 @@ proc rb::macros::apply {block macros entries grid dbu_per_micron {snap 1}} {
     set core [$block getCoreArea]
     set core_box [list [$core xMin] [$core yMin] [$core xMax] [$core yMax]]
     lassign $core_box cx0 cy0 cx1 cy1
+    set die [$block getDieArea]
+    lassign [list [$die xMin] [$die yMin] [$die xMax] [$die yMax]] dx0 dy0 dx1 dy1
     lassign $grid grid_x grid_y
     if {!$snap} {
         set grid_x 1
@@ -155,16 +159,25 @@ proc rb::macros::apply {block macros entries grid dbu_per_micron {snap 1}} {
         set bbox [$inst getBBox]
         set width [$bbox getDX]
         set height [$bbox getDY]
-        set x [snap [expr {int(round([ord::microns_to_dbu $x_um]))}] $grid_x $cx0 $cx0 $cx1 $width]
-        set y [snap [expr {int(round([ord::microns_to_dbu $y_um]))}] $grid_y $cy0 $cy0 $cy1 $height]
-        set box [list $x $y [expr {$x + $width}] [expr {$y + $height}]]
-        if {$x < $cx0 || $y < $cy0 || $x + $width > $cx1 || $y + $height > $cy1} {
+        set x [expr {int(round([ord::microns_to_dbu $x_um]))}]
+        set y [expr {int(round([ord::microns_to_dbu $y_um]))}]
+        if {$x >= $cx0 && $y >= $cy0 && $x + $width <= $cx1 && $y + $height <= $cy1} {
+            set x [snap $x $grid_x $cx0 $cx0 $cx1 $width]
+            set y [snap $y $grid_y $cy0 $cy0 $cy1 $height]
+        } elseif {[overlaps [list $x $y [expr {$x + $width}] [expr {$y + $height}]] $core_box]} {
             error [format "%s: macro %s at (%s, %s) um, %s x %s um, does not fit inside the core (%s, %s)-(%s, %s) um (floorplan.macros)" \
                 $where $name $x_um $y_um \
                 [um $width $dbu_per_micron] [um $height $dbu_per_micron] \
                 [um $cx0 $dbu_per_micron] [um $cy0 $dbu_per_micron] \
                 [um $cx1 $dbu_per_micron] [um $cy1 $dbu_per_micron]]
+        } elseif {$x < $dx0 || $y < $dy0 || $x + $width > $dx1 || $y + $height > $dy1} {
+            error [format "%s: macro %s at (%s, %s) um, %s x %s um, does not fit inside the die (%s, %s)-(%s, %s) um (floorplan.macros)" \
+                $where $name $x_um $y_um \
+                [um $width $dbu_per_micron] [um $height $dbu_per_micron] \
+                [um $dx0 $dbu_per_micron] [um $dy0 $dbu_per_micron] \
+                [um $dx1 $dbu_per_micron] [um $dy1 $dbu_per_micron]]
         }
+        set box [list $x $y [expr {$x + $width}] [expr {$y + $height}]]
         foreach other $fixed {
             lassign $other other_name other_box
             if {[overlaps $box $other_box]} {

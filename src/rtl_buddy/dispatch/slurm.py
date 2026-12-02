@@ -37,6 +37,7 @@ from .argv import (
     coverage_job_argv,
     elab_job_argv,
     pnr_stage_job_argv,
+    signoff_check_job_argv,
     test_job_argv,
 )
 from .base import (
@@ -49,6 +50,7 @@ from .base import (
     JobHandle,
     PnrStageJobSpec,
     RunnableJobSpec,
+    SignoffCheckJobSpec,
     SubmissionAbandoned,
     TestJobSpec,
     telemetry_key,
@@ -90,6 +92,8 @@ _TIMED_OUT = 124
 def _runnable_job_argv(spec: RunnableJobSpec) -> list[str]:
     if isinstance(spec, TestJobSpec):
         return test_job_argv(spec)
+    if isinstance(spec, SignoffCheckJobSpec):
+        return signoff_check_job_argv(spec)
     return elab_job_argv(spec)
 
 
@@ -1551,7 +1555,13 @@ class SlurmDispatchBackend(DispatchBackend):
         delay_sec: float = 0.0,
     ) -> JobHandle:
         argv = self._sbatch_argv(spec, dependency, delay_sec)
-        kind = "sim job" if isinstance(spec, TestJobSpec) else "elab job"
+        kind = (
+            "sim job"
+            if isinstance(spec, TestJobSpec)
+            else "signoff check job"
+            if isinstance(spec, SignoffCheckJobSpec)
+            else "elab job"
+        )
         what = f"{kind} {spec.display_name()}"
         outcome = self._run_sbatch(argv, cwd=spec.suite_dir, what=what)
         proc = outcome.proc
@@ -1575,6 +1585,8 @@ class SlurmDispatchBackend(DispatchBackend):
         }
         if isinstance(spec, TestJobSpec):
             fields.update(test=spec.test_name, run_id=spec.run_id)
+        elif isinstance(spec, SignoffCheckJobSpec):
+            fields.update(signoff=spec.run_name, check=spec.check)
         else:
             fields.update(model=spec.model_name, profile=spec.profile_name)
         log_event(logger, logging.INFO, "dispatch.submitted", **fields)

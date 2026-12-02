@@ -3754,6 +3754,7 @@ def test_pnr_flow_without_rcx_rules_keeps_the_estimated_final_reports(tmp_path):
         line for line in text.splitlines() if not line.lstrip().startswith("#")
     )
     for absent in (
+        "rb::rcx_wires",
         "define_process_corner",
         "extract_parasitics",
         "write_spef",
@@ -3772,18 +3773,22 @@ def test_pnr_flow_extracts_writes_and_times_on_the_routed_spef(tmp_path):
 
     rules = tmp_path / "pdk/rcx.rules"
     block = (
-        'puts ">>> Parasitic extraction (OpenRCX)"\n'
+        "rb::rcx_wires::keep\n"
         "define_process_corner -ext_model_index 0 X\n"
         f"extract_parasitics -ext_model_file {rules}\n"
         "write_spef $OUT_DIR/${DESIGN}.routed.spef\n"
+        "rb::rcx_wires::restore\n"
     )
     assert block in text
+    assert "proc rb::rcx_wires::keep" in text
     order = [
         "detailed_route",
         "filler_placement",
-        "define_process_corner",
-        "extract_parasitics",
-        "write_spef",
+        'puts ">>> Parasitic extraction (OpenRCX)"',
+        "rb::rcx_wires::keep\n",
+        "\nextract_parasitics",
+        "\nwrite_spef",
+        "rb::rcx_wires::restore\n",
         'puts ">>> Final reports"',
         "read_spef $OUT_DIR/${DESIGN}.routed.spef",
         "report_worst_slack -max",
@@ -3795,6 +3800,65 @@ def test_pnr_flow_extracts_writes_and_times_on_the_routed_spef(tmp_path):
     # The final reports' estimate is gone, not layered under.
     assert "estimate_parasitics -global_routing" not in text[text.index(">>> Fill") :]
     assert "{{" not in text
+
+
+_FAKE_WIRES = """
+namespace eval odb {}
+namespace eval ord {}
+# Nets a, b and c: a is routed, b is routed and already has a global wire, c has no wire.
+array set ::wire {a wa b wb c NULL}
+array set ::global {a NULL b gb c NULL}
+array set ::shapes {wa {patch path} wb {path} gb {guide}}
+set ::n 0
+proc ord::get_db_block {} { return block }
+proc block {cmd} { return {a b c} }
+foreach net {a b c} {
+    proc $net {cmd} "
+        switch \\$cmd {
+            getName { return $net }
+            getWire { return \\$::wire($net) }
+            getGlobalWire { return \\$::global($net) }
+        }
+    "
+}
+proc odb::dbWire_create {net global} {
+    set w w[incr ::n]
+    set ::shapes($w) {}
+    if {$global} { set ::global($net) $w } else { set ::wire($net) $w }
+    proc ::$w {cmd src} "lappend ::shapes($w) {*}\\$::shapes(\\$src)"
+    return $w
+}
+proc odb::dbWire_destroy {w} {
+    foreach net {a b c} {
+        if {$::wire($net) eq $w} { set ::wire($net) NULL }
+        if {$::global($net) eq $w} { set ::global($net) NULL }
+    }
+}
+"""
+
+
+def test_extraction_keeps_each_routed_wire_and_restores_it():
+    """`keep` copies a routed net's wire into its global wire; `restore` swaps it back.
+
+    Extraction stands in as a rewrite that drops the patch; a net that already had a
+    global wire, and one without a wire, are left alone.
+    """
+    from importlib.resources import files
+
+    from tcl_eval import _tcl_eval
+
+    script = (
+        files("rtl_buddy.pnr").joinpath("rcx_wires.tcl").read_text()
+        + _FAKE_WIRES
+        + """
+rb::rcx_wires::keep
+set kept [list $::global(a) $::global(b) $::global(c)]
+set ::shapes(wa) {path}
+rb::rcx_wires::restore
+set result [list $kept $::shapes($::wire(a)) $::global(a) $::wire(b) $::global(b) $::wire(c)]
+"""
+    )
+    assert _tcl_eval(script) == "{w1 gb NULL} {patch path} NULL wb gb NULL"
 
 
 def test_rtl_mp_reports_are_cleared_up_front_only(tmp_path):

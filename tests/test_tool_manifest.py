@@ -1430,3 +1430,16 @@ def test_release_tools_gate_only_rb_release():
         assert spec.binaries == (binary,)
         assert spec.used_by == ("release",)
         assert spec.optional and spec.required_by == ("release",)
+
+
+def test_signoff_tools_declared():
+    """`rb signoff` needs KLayout, Magic and Netgen; all three stay optional for the rest of rtl_buddy."""
+    by_name = {s.name: s for s in tm.get_manifest()}
+
+    for name in ("klayout", "magic", "netgen"):
+        assert by_name[name].optional
+        assert "signoff" in by_name[name].used_by
+        assert "signoff" in by_name[name].required_by
+    assert re.search(by_name["magic"].version_regex, "8.3.706").group(1) == "8.3.706"
+    banner = "Netgen 1.5.331 compiled on Mon Nov 30 2026"
+    assert re.search(by_name["netgen"].version_regex, banner).group(1) == "1.5.331"

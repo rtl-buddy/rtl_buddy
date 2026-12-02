@@ -17,7 +17,8 @@ from .dispatch import (
     DispatchResourcesFile,
     validate_resources_block,
 )
-from .unknown_keys import find_unknown_keys, reject_unknown_keys
+from .gate_level import ModelNetlistFile, validate_model_netlist
+from .unknown_keys import KeySpec, find_unknown_keys, reject_unknown_keys
 from ..errors import FatalRtlBuddyError
 from ..logging_utils import log_event
 
@@ -331,6 +332,7 @@ class ModelConfig:
       tests: Path to the tests.yaml for this model, with the same fragment syntax. No tool reads it yet.
       graph: ``False`` opts a model with no elaborable root out of the ``rb graph build`` design tier; the config tier still emits its node.
       top: Root module of the filelist when it is not named after the model. Defaults to ``name`` and is the default top for cdc, synth, lint and fpga runs.
+      netlist: A synthesis or P&R run whose netlist the model simulates, with its PDK's cell models; see :mod:`rtl_buddy.config.gate_level`.
       path: Path to the models.yaml file, set by the loader.
     """
 
@@ -345,6 +347,7 @@ class ModelConfig:
     tests: str | None = None
     graph: bool = True
     top: str | None = None
+    netlist: ModelNetlistFile | None = None
     path: str | None = None
     elaborations: list[ElaborationProfile] = field(default_factory=list)
 
@@ -407,11 +410,17 @@ class ModelConfigFile:
 
 
 def _reject_unknown_elaboration_resources_keys(raw, path) -> None:
-    """Reject unknown keys in each elaboration profile's ``resources:`` block."""
+    """Reject unknown keys in each elaboration profile's ``resources:`` block and each model's ``netlist:`` block."""
     if not isinstance(raw, dict) or not isinstance(raw.get("models"), list):
         return
     found = []
     for model in raw["models"]:
+        if isinstance(model, dict):
+            found += find_unknown_keys(
+                model.get("netlist"),
+                KeySpec(ModelNetlistFile),
+                label=f"model {model.get('name')!r} netlist",
+            )
         if not isinstance(model, dict) or not isinstance(
             model.get("elaborations"), list
         ):
@@ -438,6 +447,8 @@ def _validate_models(models: list["ModelConfig"], path: str) -> None:
         validate_model_name(model.name, path)
         if model.top is not None:
             validate_model_top(model.top, model.name, path)
+        if model.netlist is not None:
+            validate_model_netlist(model.netlist, model.name, path)
         if model.name in seen:
             log_event(
                 logger,
