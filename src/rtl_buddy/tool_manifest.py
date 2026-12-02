@@ -723,7 +723,7 @@ def _builtin_manifest() -> list[ToolSpec]:
             install_hint={
                 "any": "uv tool install rtl-buddy-sch  (or pip install rtl-buddy-sch)",
             },
-            used_by=("hier", "hier-query", "graph", "hub"),
+            used_by=("hier", "hier-query", "hier-regression", "graph", "hub"),
             optional=False,
             description="Hierarchy viewer + JSON exporter for rtl_buddy",
             # `rtl-buddy-sch` is the name users install, so accept it as input; output keeps `rtl-buddy-view`.

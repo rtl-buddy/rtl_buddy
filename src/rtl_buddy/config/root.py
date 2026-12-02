@@ -152,6 +152,7 @@ class RootRtlField:
     fpv_path: str | None = field(rename="fpv-reg-cfg-path", default=None)
     lint_path: str | None = field(rename="lint-reg-cfg-path", default=None)
     elab_path: str | None = field(rename="elab-reg-cfg-path", default=None)
+    hier_path: str | None = field(rename="hier-reg-cfg-path", default=None)
     shared_build_root: str | None = field(rename="shared-build-root", default=None)
     shared_build_prune: bool = field(rename="shared-build-prune", default=False)
 
@@ -169,6 +170,7 @@ REG_CFG_PATH_KEYS: dict[str, tuple[str, str]] = {
     "fpv": ("fpv-reg-cfg-path", "fpv_path"),
     "lint": ("lint-reg-cfg-path", "lint_path"),
     "elab": ("elab-reg-cfg-path", "elab_path"),
+    "hier": ("hier-reg-cfg-path", "hier_path"),
 }
 
 

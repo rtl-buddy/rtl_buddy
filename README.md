@@ -43,7 +43,7 @@ uv run rb tool-check
 - **Formal verification** (`rb fpv`, `rb fpv-regression`): SymbiYosys proofs with pinned solvers. `rb wave-fpv` opens a failed proof's counterexample.
 - **Mutation testing** (`rb mut`): scores a verification suite by mutating a design and checking whether an FPV proof or simulation oracle kills each mutant. Uses the optional [rtl-buddy-xeno](https://github.com/rtl-buddy/rtl-buddy-xeno) engine.
 - **Waveforms** (`rb wave`): opens [Surfer](https://surfer-project.org/) with live signal values annotated in your editor over WCP.
-- **Hierarchy** (`rb hier`, `rb hier-query`): module hierarchy diagrams and queries through [rtl-buddy-view](https://github.com/rtl-buddy/rtl-buddy-view), with optional clock-domain annotations.
+- **Hierarchy** (`rb hier`, `rb hier-query`, `rb hier-regression`): module hierarchy diagrams and queries through [rtl-buddy-view](https://github.com/rtl-buddy/rtl-buddy-view), with optional clock-domain annotations.
 - **AXI profiling** (`rb axi-profile`): discover AXI bundles, emit a bind-style monitor, turn a test's FST into `axi-perf.json` and per-transaction Parquet, and open a marimo notebook.
 - **Coordination hub** (`rb hub`): a broker between the rtl-buddy-view SPA, Surfer, and editor adapters. Serves graph (`/gph`), coverage (`/cov`), and physical-metrics (`/phy`) panes.
 - **Physical metrics** (`rb phys`): per-module gate count and area, per-instance power, and a run listing from the merged synthesis and power model.

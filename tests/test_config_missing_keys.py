@@ -8,6 +8,7 @@ from serde import field, serde
 from rtl_buddy.config.cdc import CdcSuiteConfig
 from rtl_buddy.config.fpga import FpgaSuiteConfig
 from rtl_buddy.config.fpv import FpvSuiteConfig
+from rtl_buddy.config.hier import HierSuiteConfig
 from rtl_buddy.config.lint import LintSuiteConfig
 from rtl_buddy.config.pnr import PnrSuiteConfig
 from rtl_buddy.config.power import PowerSuiteConfig
@@ -93,6 +94,7 @@ _SUITES = [
     ),
     (FpgaSuiteConfig, "fpga_config", "runs", "model: m\n    model_path: m.yaml"),
     (LintSuiteConfig, "lint_config", "checks", "model: m\n    model_path: m.yaml"),
+    (HierSuiteConfig, "hier_config", "views", "model: m\n    model_path: m.yaml"),
     (
         CdcSuiteConfig,
         "cdc_config",

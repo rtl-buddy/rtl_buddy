@@ -22,6 +22,7 @@ SUBCOMMANDS = [
     "filelist",
     "hier",
     "hier-query",
+    "hier-regression",
     "mcp",
     "wave",
     "wave-fpv",

@@ -42,6 +42,7 @@ from .config.root import (
 )
 from .config.cdc import CdcRegConfig, CdcSuiteConfig
 from .config.lint import LintRegConfig, LintSuiteConfig
+from .config.hier import HierRegConfig
 from .config.elab import ElabConfig, ElabRegConfig
 from .config.fpga import FpgaRegConfig, FpgaSuiteConfig
 from .config.fpv import FpvRegConfig, FpvSuiteConfig
@@ -65,7 +66,7 @@ from .phys import manifest as phys_manifest_mod
 from .phys import query as phys_query_mod
 from .mcp import toolset as mcp_toolset_mod
 from .artifact_lock import ArtifactLocks, acquire_in_order, tree_lock
-from .errors import FatalRtlBuddyError, FilelistError
+from .errors import FatalRtlBuddyError, FilelistError, RtlBuddyError
 from .exec_context import ExecutionContext
 from .hooks import exec_hook_script, report_hook_failure
 from .logging_utils import (
@@ -625,6 +626,7 @@ class RtlBuddy:
         "fpv-regression",
         "hier",
         "hier-query",
+        "hier-regression",
         "elab",
         "elab-regression",
     }
@@ -740,6 +742,9 @@ class RtlBuddy:
             "(find-module, subtree, instances-of, port-connections, "
             "source-snippet); JSON on stdout",
         )(self.do_cmd_hier_query)
+        self.app.command(
+            "hier-regression", help="render the hierarchy views of a regression"
+        )(self.do_hier_regression)
         self.app.command(
             "mcp",
             help=(
@@ -9415,6 +9420,170 @@ class RtlBuddy:
             executable=tool,
         )
         raise typer.Exit(runner.run())
+
+    def _do_hier_suite(self, suite_cfg, *, reg_level: int, tool: str) -> list[dict]:
+        """Render every view of one `hier.yaml`; a failing view does not stop the rest."""
+        suite_dir = Path(suite_cfg.get_path()).resolve().parent
+        results = []
+        for view in suite_cfg.get_views():
+            row = {
+                "name": view.get_name(),
+                "model": view.get_model().name,
+                "format": view.format,
+            }
+            v_lvl = view.get_reglvl()
+            if v_lvl > reg_level:
+                log_event(
+                    logger,
+                    logging.INFO,
+                    "hier_suite.skip",
+                    view=view.get_name(),
+                    reason="above_regression_level",
+                    view_level=v_lvl,
+                    reg_level=reg_level,
+                )
+                row.update(
+                    result="SKIP", desc=f"lvl {v_lvl} > cmd reg_level {reg_level}"
+                )
+                results.append(row)
+                continue
+
+            artefact_dir = suite_dir / "artefacts" / "hier-regression" / view.get_name()
+            output = artefact_dir / view.get_output_filename()
+            log_path = artefact_dir / "hier.log"
+            # A render left by an earlier run must not pass for this one.
+            output.unlink(missing_ok=True)
+            runner = RtlBuddyView(
+                name=self.name + "/hier-regression",
+                model_cfg=view.get_model(),
+                suite_dir=str(suite_dir),
+                format=view.format,
+                output=str(output),
+                frontend=view.frontend,
+                cdc_annotations=view.cdc_annotations,
+                rdc_annotations=view.rdc_annotations,
+                clock_legend=view.clock_legend,
+                block_diagram=view.block_diagram,
+                params=view.params,
+                prune_flags=view.prune_flags,
+                clock_colors=view.clock_colors,
+                executable=tool,
+                artefact_dir=str(artefact_dir),
+            )
+            try:
+                returncode = runner.run()
+            except RtlBuddyError as e:
+                # Setup errors (bad options, a missing input, an unresolvable filelist) are per view: report them and keep rendering the others.
+                row.update(result="FAIL", desc=str(e).splitlines()[0])
+            else:
+                if returncode != 0:
+                    row.update(
+                        result="FAIL",
+                        desc=f"renderer exited {returncode}; see {log_path}",
+                    )
+                elif not output.is_file() or output.stat().st_size == 0:
+                    row.update(
+                        result="FAIL",
+                        desc=f"renderer wrote no output; see {log_path}",
+                    )
+                else:
+                    row.update(result="PASS", desc=view.get_desc())
+                    row["output"] = str(output)
+            if row["result"] == "FAIL":
+                row["log"] = str(log_path)
+                log_event(
+                    logger,
+                    logging.ERROR,
+                    "hier_suite.view_failed",
+                    view=view.get_name(),
+                    path=suite_cfg.get_path(),
+                    desc=row["desc"],
+                )
+            results.append(row)
+        return results
+
+    def do_hier_regression(
+        self,
+        reg_config: Annotated[
+            str,
+            typer.Option(
+                "-c",
+                "--reg-config",
+                help="path to hier_regression.yaml",
+                show_default="Use ./hier_regression.yaml if present, "
+                "otherwise root_config.yaml hier-reg-cfg-path",
+            ),
+        ] = None,
+        reg_level: Annotated[
+            int,
+            typer.Option("-l", "--reg-level", help="hier regression level to stop at"),
+        ] = 0,
+        tool: Annotated[
+            str,
+            typer.Option("--tool", help="path to the rtl-buddy-view binary"),
+        ] = "rtl-buddy-view",
+    ):
+        """
+        render the hierarchy views of a regression
+
+        Batch form of `rb hier`: renders every view listed by the `hier.yaml` suites
+        of `hier_regression.yaml` into `artefacts/hier-regression/<view>/` beside
+        each suite. A view passes when the renderer exits 0 and writes a non-empty
+        file; any failing view makes the exit code 1.
+        """
+        log_event(
+            logger,
+            logging.INFO,
+            "command.hier_regression",
+            reg_config=reg_config,
+            reg_level=reg_level,
+        )
+
+        reg_cfg_path = self._resolve_flow_reg_cfg_path(
+            reg_config, "hier_regression.yaml", "hier"
+        )
+
+        orchestration_ctx = self._enter_command_context(primary_config=reg_cfg_path)
+        hier_reg = HierRegConfig(name=self.name + "/hier_reg_config", path=reg_cfg_path)
+        emit_console_text(
+            f"Running hier regression from {orchestration_ctx.command_root}",
+            style="cyan",
+        )
+        if os.sep in tool or (os.altsep and os.altsep in tool):
+            # Each suite re-anchors the command root, so pin a relative path first.
+            tool = str(orchestration_ctx.resolve_input(tool))
+
+        all_results = []
+        for suite_cfg in hier_reg.get_suite_configs():
+            log_event(
+                logger,
+                logging.INFO,
+                "hier_regression.suite_start",
+                suite=suite_cfg.get_path(),
+            )
+            self._enter_command_context(primary_config=suite_cfg.get_path())
+            for row in self._do_hier_suite(suite_cfg, reg_level=reg_level, tool=tool):
+                all_results.append({**row, "suite": suite_cfg.get_path()})
+        self._enter_command_context(command_root=orchestration_ctx.command_root)
+
+        exit_code = 1 if any(r["result"] == "FAIL" for r in all_results) else 0
+        if self.machine:
+            self._emit_machine_result("hier-regression", exit_code, results=all_results)
+        else:
+            render_summary(
+                title="Hier Regression Summary",
+                columns=[
+                    ("name", "View"),
+                    ("result", "Result"),
+                    ("desc", "Description"),
+                    ("model", "Model"),
+                    ("format", "Format"),
+                ],
+                rows=all_results,
+                logger=logger,
+                metadata=[f"Reg Level: {reg_level}"],
+            )
+        raise typer.Exit(exit_code)
 
     def _graph_models(
         self,

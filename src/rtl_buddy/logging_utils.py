@@ -1885,6 +1885,23 @@ def _human_message(event: str, fields: Mapping[str, Any]) -> str:
                 f"failed to load lint regression config at {fields.get('path')}: "
                 f"{fields.get('error')}"
             )
+        case "hier_suite_config.load_failed":
+            return f"failed to load hier.yaml at {fields.get('path')}: {fields.get('error')}"
+        case "hier_suite_config.duplicate_view":
+            return (
+                f'{fields.get("path")}: duplicate hier view name "{fields.get("name")}"'
+            )
+        case "hier_suite_config.views_malformed":
+            return (
+                f"{fields.get('path')}: views section malformed: {fields.get('error')}"
+            )
+        case "hier_reg_config.load_failed":
+            return (
+                f"failed to load hier regression config at {fields.get('path')}: "
+                f"{fields.get('error')}"
+            )
+        case "hier_suite.view_failed":
+            return f'hier view "{fields.get("view")}" failed: {fields.get("desc")}'
         case "verible.exclude_without_model":
             return "--exclude only filters --model expansion; no --model given, so it has no effect"
         case "wave.nvim_plugin_missing":
