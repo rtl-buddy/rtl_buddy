@@ -1548,6 +1548,92 @@ def test_query_wrapper_propagates_exit_code(tmp_path: Path):
     assert view.run() == 1
 
 
+@pytest.mark.parametrize("verb", ["find-definition", "find-references", "callers-of"])
+def test_query_wrapper_forwards_xref_verbs(tmp_path: Path, verb: str):
+    from rtl_buddy.tools.hier_rtl_buddy_view import RtlBuddyViewQuery
+
+    script, record = _make_fake_view(tmp_path)
+    view = RtlBuddyViewQuery(
+        name="t",
+        model_cfg=_query_model(tmp_path),
+        suite_dir=str(tmp_path),
+        verb=verb,
+        arg="example.clk",
+        executable=str(script),
+    )
+    assert view.run() == 0
+    assert json.loads(record.read_text())[:3] == ["query", verb, "example.clk"]
+
+
+def test_query_wrapper_names_the_release_an_xref_verb_needs(tmp_path: Path):
+    """A viewer that predates the cross-reference verbs gets an upgrade message, not its usage error."""
+    from rtl_buddy.errors import FatalRtlBuddyError
+    from rtl_buddy.tools.hier_rtl_buddy_view import (
+        VIEW_XREF_MIN_VERSION,
+        RtlBuddyViewQuery,
+    )
+
+    script = _make_old_view(
+        tmp_path, version="0.15.0", stderr="No such command 'find-definition'."
+    )
+    view = RtlBuddyViewQuery(
+        name="t",
+        model_cfg=_query_model(tmp_path),
+        suite_dir=str(tmp_path),
+        verb="find-definition",
+        arg="clk",
+        executable=str(script),
+    )
+    with pytest.raises(FatalRtlBuddyError) as exc:
+        view.run()
+    assert f"rtl-buddy-sch >= {VIEW_XREF_MIN_VERSION}" in str(exc.value)
+    assert "0.15.0" in str(exc.value)
+
+
+@pytest.mark.parametrize(
+    "version, exit_code",
+    [
+        ("0.16.0", 2),
+        ("0.16.1.dev3+gabc", 2),
+        (None, 2),
+        # A lookup miss is never read as a missing verb, whatever version is reported.
+        ("0.15.0", 1),
+    ],
+)
+def test_query_wrapper_keeps_the_viewers_own_xref_failure(
+    tmp_path: Path, version: str | None, exit_code: int
+):
+    from rtl_buddy.tools.hier_rtl_buddy_view import RtlBuddyViewQuery
+
+    script = _make_old_view(
+        tmp_path, version=version, stderr="query: no definition", exit_code=exit_code
+    )
+    view = RtlBuddyViewQuery(
+        name="t",
+        model_cfg=_query_model(tmp_path),
+        suite_dir=str(tmp_path),
+        verb="find-references",
+        arg="nope",
+        executable=str(script),
+    )
+    assert view.run() == exit_code
+
+
+def test_query_wrapper_does_not_probe_for_the_older_verbs(tmp_path: Path):
+    from rtl_buddy.tools.hier_rtl_buddy_view import RtlBuddyViewQuery
+
+    script = _make_old_view(tmp_path, version="0.2.0", exit_code=1)
+    view = RtlBuddyViewQuery(
+        name="t",
+        model_cfg=_query_model(tmp_path),
+        suite_dir=str(tmp_path),
+        verb="subtree",
+        arg="example.nope",
+        executable=str(script),
+    )
+    assert view.run() == 1
+
+
 # rb hier-query command (integration through Typer)
 
 

@@ -3417,6 +3417,11 @@ def _human_message(event: str, fields: Mapping[str, Any]) -> str:
                 f"hier: {fields.get('option')} requires rtl-buddy-sch >= "
                 f"{fields.get('required')}, and {installed} is installed"
             )
+        case "hier_query.tool_too_old":
+            return (
+                f"hier-query: {fields.get('option')} requires rtl-buddy-sch >= "
+                f"{fields.get('required')}, and {fields.get('installed')} is installed"
+            )
         case "graph_config.suite_load_failed":
             return (
                 f"graph: could not load {fields.get('path')} — its tests, "
