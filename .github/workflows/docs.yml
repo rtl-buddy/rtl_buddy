@@ -139,6 +139,9 @@ jobs:
           elif [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
             npm run build:all
           else
+            DOCS_STABLE_PATHS="$(git ls-tree -r --name-only origin/gh-pages:latest |
+              jq -Rsc 'split("\n") | map(select(endswith("/index.html")) | rtrimstr("/index.html"))')"
+            export DOCS_STABLE_PATHS
             npm run build
             mkdir builds
             mv build "builds/${{ steps.target.outputs.version }}"
