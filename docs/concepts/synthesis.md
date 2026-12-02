@@ -379,6 +379,23 @@ cfg-synth-efforts:
 - It applies only to ICGs `clockgate` inserted, not to clock-gating cells instantiated in the RTL.
 - Without `clock-gating-min-flops`, nothing is gated, so the limit is ignored and the run warns `synth.clock_gating_max_ignored`.
 
+## Map latches with the platform's latch map
+
+A level-sensitive latch, such as the enable latch of a clock gate written in RTL, is a Yosys `$_DLATCH_P_` or `$_DLATCH_N_` cell after `synth`. From Yosys 0.69, `dfflibmap` maps it to a latch cell of the Liberty, and stops with `D latches are not supported` when the Liberty has none it can use. Before 0.69, `dfflibmap` maps flops only: `write_verilog` prints the latch as an `always @*` block, and OpenROAD's `read_verilog` rejects the netlist with `STA-0171 ... syntax error`. Name a Yosys techmap file for the library's latches on the synth platform:
+
+```yaml
+cfg-synth-platforms:
+  - name: asap7_rvt_tt
+    pdk: asap7
+    latch-map: pdk/asap7/yoSys/cells_latch_R.v
+```
+
+- The map runs before `dfflibmap`, so it also chooses the latch cell where `dfflibmap` would pick one, as in ORFS.
+- A relative path resolves against `root_config.yaml`. ORFS platforms ship the file and name it `LATCH_MAP_FILE` in their `config.mk`; rtl_buddy does not read `config.mk`, so name it here.
+- Mapped runs on both backends write `techmap -map <file>` after `synth`, `chformal -remove` and any clock gating, and before `dfflibmap`, as ORFS's synth script does.
+- A `latch-map` that does not exist stops the run before Yosys starts.
+- The file's sha256 joins the run's options fingerprint only when set, so editing the map re-runs synthesis.
+
 ## Run ABC in batch mode
 
 Yosys 0.64 on Linux keeps one `yosys-abc` process alive and sends it each ABC script over a pipe. It waits for `yosys-abc` to echo the `source <TMPDIR>/.../abc.script` line after its prompt. With `TERM` unset, readline assumes an 80-column screen and echoes a long line scrolled sideways, so the prompt never arrives and both processes block. Since rtl_buddy 6.81.0, every Yosys launch gets `COLUMNS=100000`, which keeps the echo on one line.
@@ -482,6 +499,7 @@ Each entry is a console message and the action it calls for.
 - **`tool_overrides.yosys` unknown key ignored:** override keys are snake case; the message lists the accepted ones.
 - **`cfg-synth-tools` openroad opts ignored:** a `yosys` entry exists, so the Yosys stage reads its opts. Move the named options to the `yosys` entry.
 - **`tool_overrides` key ignored, or `tool_overrides.yosys.strategy` ignored:** a run reads only its own `tool:` key and `yosys`; set `strategy` under `tool_overrides.openroad`.
+- **OpenROAD `read_verilog` fails with `STA-0171 ... syntax error`, or `dfflibmap` stops with `D latches are not supported`, on a design with latches:** Yosys could not map a latch to a library cell. Set `latch-map` on the synth platform; see [Map latches with the platform's latch map](#map-latches-with-the-platforms-latch-map).
 - **OpenROAD synthesis requires LEF files:** set `tech-lef` and `macro-lef` on the `cfg-pdks` entry, or `lef-paths` on the run.
 - **OpenROAD synthesis requires a mapped library:** set `platform:` on the run and define the matching `cfg-synth-platforms` entry.
 - **`phys-model.json` has no per-module breakdown:** Yosys wrote no readable `stat -json`. The run still passes, but `rb phys module` has no rows for it.

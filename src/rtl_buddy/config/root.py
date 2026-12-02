@@ -489,7 +489,7 @@ class RootConfig:
 
             # Populate synth platform configs (referencing PDKs by name)
             self.synth_platform_cfgs = {
-                cfg.name: SynthPlatformConfig(cfg, _pdk_lookup)
+                cfg.name: SynthPlatformConfig(cfg, _pdk_lookup, cfg_dir)
                 for cfg in data.synth_platforms
             }
 

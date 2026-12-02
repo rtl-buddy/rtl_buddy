@@ -57,6 +57,9 @@ from .synth_yosys import (
     resolve_abc_constr,
     resolve_abc_period_ps,
     resolve_clock_gating,
+    resolve_latch_map,
+    latch_map_cmds,
+    latch_map_sha256,
     resolve_dont_use_cells,
     slang_handles_params,
     validate_frontend,
@@ -319,6 +322,9 @@ class OpenRoadSynth:
         )
 
         if lib_paths:
+            lines.extend(
+                latch_map_cmds(resolve_latch_map(self.synth_cfg, self.root_cfg))
+            )
             lines.append(f"dfflibmap{dont_use}{cell_libs}")
             abc_script = mapped_abc_script(opts)
             # The SDC's shortest period becomes ABC's `-D`, which `{D}` in the script takes (#788).
@@ -887,7 +893,8 @@ class OpenRoadSynth:
           `synth_args`. `abc-args` is ignored on this backend, so it is not digested.
         - `abc_script`: the stage 1 ABC script (:func:`mapped_abc_script`), and `abc_period_ps`, its
           `-D` delay target (null when the SDC names no clock), plus `abc_constr` when the platform
-          sets an ABC driving cell or output load, and `clock_gating` when stage 1 gates clocks.
+          sets an ABC driving cell or output load, `clock_gating` when stage 1 gates clocks, and
+          `latch_map_sha256` when the platform names a `latch-map`.
         - `abc_persistent: false` when stage 1 runs ABC in batch mode (:func:`abc_batch_cmds`);
           absent at the default.
         - `map`: `resynth` (from `_resynth_cmd`), the sha256 of the effort's pre-STA Tcl (stripped as
@@ -932,6 +939,12 @@ class OpenRoadSynth:
                         self._resolve_yosys_opts(), self.synth_cfg, self.root_cfg
                     )
                 )
+                else {}
+            ),
+            # Absent without a latch map, so such a run keeps its digest.
+            **(
+                {"latch_map_sha256": latch_sha}
+                if (latch_sha := latch_map_sha256(self.synth_cfg, self.root_cfg))
                 else {}
             ),
             # Absent at the default, so runs that keep persistent ABC keep their digest.
@@ -1112,6 +1125,8 @@ class OpenRoadSynth:
         resolve_conflicting_drivers_mode(opts)
         # An unknown frontend or missing slang plugin is a config error too; stage 1's gates return before _write_yosys_script() would check.
         validate_frontend(opts, self.root_cfg)
+        # And a latch map that is not there (#1116).
+        resolve_latch_map(self.synth_cfg, self.root_cfg)
 
         lib_paths = self._resolve_lib_paths()
         lef_paths = self._resolve_lef_paths()

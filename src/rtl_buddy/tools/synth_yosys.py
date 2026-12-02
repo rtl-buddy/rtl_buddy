@@ -723,6 +723,46 @@ def resolve_abc_constr(synth_cfg, root_cfg) -> dict | None:
     return {"driving_cell": cell or None, "output_load": load}
 
 
+def resolve_latch_map(synth_cfg, root_cfg) -> str:
+    """Return the platform's ``latch-map`` file, or ``""`` when it names none (#1116).
+
+    `dfflibmap` maps flops only, so without the map a ``$_DLATCH_P_``/``$_DLATCH_N_`` reaches
+    `write_verilog` as an ``always @*`` block that OpenROAD's `read_verilog` rejects. Raises
+    FatalRtlBuddyError when the named file does not exist.
+    """
+    platform = synth_cfg.get_platform()
+    if not platform or root_cfg is None:
+        return ""
+    get_map = getattr(root_cfg.get_synth_platform_cfg(platform), "get_latch_map", None)
+    path = get_map() if get_map is not None else ""
+    if path and not os.path.isfile(path):
+        raise FatalRtlBuddyError(
+            f"synth platform '{platform}': latch-map {path} does not exist"
+        )
+    return path
+
+
+def latch_map_sha256(synth_cfg, root_cfg) -> str | None:
+    """The sha256 of the platform's ``latch-map`` for the config fingerprint, or None without one.
+
+    Never raises: a missing file digests as None, and `run()` fails on it first.
+    """
+    platform = synth_cfg.get_platform()
+    if not platform or root_cfg is None:
+        return None
+    get_map = getattr(root_cfg.get_synth_platform_cfg(platform), "get_latch_map", None)
+    path = get_map() if get_map is not None else ""
+    return sha256_of(path) if path else None
+
+
+def latch_map_cmds(path: str) -> list[str]:
+    """The `techmap` line a mapped run adds between `synth` and `dfflibmap` for ``path``, or ``[]``.
+
+    As ORFS's synth script runs its platform's ``LATCH_MAP_FILE``.
+    """
+    return [f"techmap -map {path}"] if path else []
+
+
 def abc_constr_arg(constr: dict | None, artefact_dir: str) -> str:
     """Write ``abc.constr`` for `constr` and return the `` -constr <file>`` argument, or ``""`` for None.
 
@@ -1425,6 +1465,9 @@ class YosysSynth:
         )
 
         if mapped:
+            lines.extend(
+                latch_map_cmds(resolve_latch_map(self.synth_cfg, self.root_cfg))
+            )
             lines.append(f"dfflibmap{dont_use}{cell_libs}")
 
             abc_script = mapped_abc_script(opts)
@@ -1576,6 +1619,8 @@ class YosysSynth:
         interfaces_mode = resolve_unresolved_interfaces_mode(opts)
         # Same for frontend errors: the gates below return before `_write_script()` checks.
         validate_frontend(opts, self.root_cfg)
+        # And a latch map that is not there (#1116).
+        resolve_latch_map(self.synth_cfg, self.root_cfg)
 
         try:
             self._time_unit_ps()
@@ -1810,8 +1855,9 @@ class YosysSynth:
         - `mapped` branch: `abc_script` (:func:`mapped_abc_script`),
           `abc_period_ps` (null when the SDC names no clock),
           `libs` (:func:`library_fingerprint`), `dont_use`, `abc_constr`
-          (:func:`resolve_abc_constr`) when the platform sets one, and
-          `clock_gating` (:func:`resolve_clock_gating`) when it is on.
+          (:func:`resolve_abc_constr`) when the platform sets one,
+          `clock_gating` (:func:`resolve_clock_gating`) when it is on, and
+          `latch_map_sha256` (:func:`latch_map_sha256`) when the platform names a latch map.
         - unmapped branch: `abc_args`. Mapped runs ignore `abc_args`.
         - `abc_persistent: false` when batch ABC is on (:func:`abc_batch_cmds`); absent otherwise.
 
@@ -1838,6 +1884,10 @@ class YosysSynth:
             gating = resolve_clock_gating(opts, self.synth_cfg, self.root_cfg)
             if gating is not None:
                 fed["clock_gating"] = gating
+            # Absent without a latch map, so such a run keeps its digest.
+            latch_map = latch_map_sha256(self.synth_cfg, self.root_cfg)
+            if latch_map is not None:
+                fed["latch_map_sha256"] = latch_map
         else:
             fed["abc_args"] = opts.abc_args
         # Absent at the default, so runs that keep persistent ABC keep their digest.
