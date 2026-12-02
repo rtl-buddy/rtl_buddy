@@ -34,6 +34,7 @@ External tools stay optional until you run the workflow that uses them.
 | `verible` | Verible | macOS: `brew tap chipsalliance/verible && brew install verible`. |
 | `synth`, `synth-regression` | [rtl-buddy Yosys fork](https://github.com/rtl-buddy/yosys); OpenROAD for `tool: openroad` | See [Synthesis](concepts/synthesis.md#install-the-tools). |
 | `pnr`, `power` | OpenROAD 25Q1 or newer | KLayout is optional for P&R GDS and PNG output. |
+| `signoff` | KLayout for `klayout-*` checks, Magic for `magic-drc`, Magic and Netgen for `lvs` | A run needs only the tools of the checks it runs. See [Sign-off](concepts/signoff.md#install-the-sign-off-tools). |
 | `phys` | None | Reads the `phys-model.json` and `phys-manifest.json` written by `rb synth` and `rb power`. See [Physical Metrics](concepts/phys.md). |
 | `fpv`, `fpv-regression` | SymbiYosys 0.40 or newer and at least one SMT solver | Yosys is used for COI analysis; yosys-slang is optional. |
 | `wave` | Surfer from the [rtl-buddy fork and branch](https://github.com/rtl-buddy/surfer/tree/rtl-buddy) | Mainline Surfer opens traces but has no live editor annotation. `rb nvim-install` also needs Git and network access. |

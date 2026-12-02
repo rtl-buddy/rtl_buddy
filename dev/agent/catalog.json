@@ -1153,7 +1153,7 @@
       "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/concepts/plugins.md"
     },
     {
-      "description": "Run OpenROAD place-and-route on a synthesised netlist with rb pnr, read and debug the result, and control the floorplan, timing repair, long runs, GDS export and hardened blocks.",
+      "description": "Run OpenROAD place-and-route on a synthesised netlist with rb pnr, read and debug the result, and control the floorplan, pad ring, timing repair, long runs, GDS export and hardened blocks.",
       "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/",
       "sections": [
         {
@@ -1275,6 +1275,12 @@
           "slug": "place-io-pins",
           "title": "Place IO pins",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr/place-io-pins.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#place-a-pad-ring",
+          "slug": "place-a-pad-ring",
+          "title": "Place a pad ring",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr/place-a-pad-ring.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#plan-the-power-grid",
@@ -1636,6 +1642,69 @@
       "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/concepts/root-config.md"
     },
     {
+      "description": "Check a finished layout with `rb signoff`, running the PDK's KLayout DRC decks, Magic DRC, Magic-and-Netgen LVS and external acceptance commands, locally or on Slurm.",
+      "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/signoff/",
+      "sections": [
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/signoff/#install-the-sign-off-tools",
+          "slug": "install-the-sign-off-tools",
+          "title": "Install the sign-off tools",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/signoff/install-the-sign-off-tools.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/signoff/#configure-the-pdk",
+          "slug": "configure-the-pdk",
+          "title": "Configure the PDK",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/signoff/configure-the-pdk.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/signoff/#write-a-sign-off-run",
+          "slug": "write-a-sign-off-run",
+          "title": "Write a sign-off run",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/signoff/write-a-sign-off-run.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/signoff/#choose-the-checks",
+          "slug": "choose-the-checks",
+          "title": "Choose the checks",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/signoff/choose-the-checks.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/signoff/#adjust-a-check-for-one-run",
+          "slug": "adjust-a-check-for-one-run",
+          "title": "Adjust a check for one run",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/signoff/adjust-a-check-for-one-run.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/signoff/#add-an-external-acceptance-check",
+          "slug": "add-an-external-acceptance-check",
+          "title": "Add an external acceptance check",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/signoff/add-an-external-acceptance-check.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/signoff/#read-the-results",
+          "slug": "read-the-results",
+          "title": "Read the results",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/signoff/read-the-results.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/signoff/#run-the-checks-on-slurm",
+          "slug": "run-the-checks-on-slurm",
+          "title": "Run the checks on Slurm",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/signoff/run-the-checks-on-slurm.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/signoff/#simulate-the-signed-off-netlist",
+          "slug": "simulate-the-signed-off-netlist",
+          "title": "Simulate the signed-off netlist",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/signoff/simulate-the-signed-off-netlist.md"
+        }
+      ],
+      "slug": "concepts/signoff",
+      "title": "Sign-off",
+      "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/concepts/signoff.md"
+    },
+    {
       "description": "Choose between Verilator, Icarus Verilog and xezim simulation backends and understand their coverage and waveform differences.",
       "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/simulators/",
       "sections": [
@@ -1875,6 +1944,12 @@
           "slug": "set-simulation-timeouts",
           "title": "Set simulation timeouts",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/tests/set-simulation-timeouts.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/tests/#simulate-a-gate-level-netlist",
+          "slug": "simulate-a-gate-level-netlist",
+          "title": "Simulate a gate-level netlist",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/tests/simulate-a-gate-level-netlist.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/tests/#produce-a-verdict",
@@ -2753,6 +2828,18 @@
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/known-issues/an-overridden-blackbox-needs-a-lef-and-liberty-master-under-openroad.md"
         },
         {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/known-issues/#openroad-drops-constant-assigns-inside-submodules",
+          "slug": "openroad-drops-constant-assigns-inside-submodules",
+          "title": "OpenROAD drops constant assigns inside submodules",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/known-issues/openroad-drops-constant-assigns-inside-submodules.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/known-issues/#an-antenna-violation-left-after-repair-does-not-fail-rb-pnr",
+          "slug": "an-antenna-violation-left-after-repair-does-not-fail-rb-pnr",
+          "title": "An antenna violation left after repair does not fail `rb pnr`",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/known-issues/an-antenna-violation-left-after-repair-does-not-fail-rb-pnr.md"
+        },
+        {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/known-issues/#unknown-synthesis-overrides-are-ignored-after-a-warning",
           "slug": "unknown-synthesis-overrides-are-ignored-after-a-warning",
           "title": "Unknown synthesis overrides are ignored after a warning",
@@ -3216,6 +3303,12 @@
           "slug": "power-regression",
           "title": "power-regression",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/reference/cli/power-regression.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/reference/cli/#signoff",
+          "slug": "signoff",
+          "title": "signoff",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/reference/cli/signoff.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/reference/cli/#fpga",
@@ -3911,6 +4004,12 @@
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/reference/yaml/powerregressionyaml.md"
         },
         {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/reference/yaml/#signoffyaml",
+          "slug": "signoffyaml",
+          "title": "signoff.yaml",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/reference/yaml/signoffyaml.md"
+        },
+        {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/reference/yaml/#fpgayaml",
           "slug": "fpgayaml",
           "title": "fpga.yaml",
@@ -4085,6 +4184,57 @@
       "slug": "tour",
       "title": "Tour",
       "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/tour.md"
+    },
+    {
+      "description": "Take a chip from RTL to a GDS that wafer.space's GF180MCU shuttle accepts, using rtl_buddy alone and the project template's wafer.space example chip, through synthesis, pad ring P&R, seal ring and fill, sign-off with wafer.space's precheck, and gate-level simulation.",
+      "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/wafer-space/",
+      "sections": [
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/wafer-space/#what-waferspace-accepts",
+          "slug": "what-waferspace-accepts",
+          "title": "What wafer.space accepts",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/wafer-space/what-waferspace-accepts.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/wafer-space/#where-the-waferspace-facts-live",
+          "slug": "where-the-waferspace-facts-live",
+          "title": "Where the wafer.space facts live",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/wafer-space/where-the-waferspace-facts-live.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/wafer-space/#set-up",
+          "slug": "set-up",
+          "title": "Set up",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/wafer-space/set-up.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/wafer-space/#run-the-flow",
+          "slug": "run-the-flow",
+          "title": "Run the flow",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/wafer-space/run-the-flow.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/wafer-space/#what-done-looks-like",
+          "slug": "what-done-looks-like",
+          "title": "What done looks like",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/wafer-space/what-done-looks-like.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/wafer-space/#fix-an-antenna-violation",
+          "slug": "fix-an-antenna-violation",
+          "title": "Fix an antenna violation",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/wafer-space/fix-an-antenna-violation.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/wafer-space/#make-it-your-own-design",
+          "slug": "make-it-your-own-design",
+          "title": "Make it your own design",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/wafer-space/make-it-your-own-design.md"
+        }
+      ],
+      "slug": "wafer-space",
+      "title": "Tape Out on wafer.space",
+      "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/wafer-space.md"
     }
   ],
   "rtl_buddy_version": "dev",

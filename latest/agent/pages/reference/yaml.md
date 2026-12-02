@@ -157,14 +157,14 @@ cfg-pnr-platforms:
 | Block | Fields and behavior |
 |---|---|
 | `cfg-synth-tools` | `name`, `tool`, and `opts`. Yosys options are `synth-args`, `abc-args`, `abc-script`, `frontend`, `plugin-path`, `single-unit`, `best-effort-hierarchy`, `static-functions`, `conflicting-drivers`, `unresolved-interfaces`, `clock-gating-min-flops`, `clock-gating-max-flops`, and `abc-persistent`. OpenROAD also accepts `strategy` |
-| `cfg-pdks` | `name`, `site`, `corners`; optional `tech-lef`, `macro-lef`, `cell-gds`, `klayout-tech`, `klayout-props`, `tie-hi`, `tie-lo`, `fill-cells`, `pin-layers.horizontal` / `pin-layers.vertical` (both required by `rb pnr`: `place_pins` has no default layers), `placement.*`, `dont-use-cells`, `match-cell-footprint`, `pdn-config`, `rcx-rules`, `tracks-tcl`, `layer-rc-tcl`, `tapcell-tcl`, and `platform-tcl`. `corners` maps a corner name to its standard-cell Liberty: one path, or a list for cells split across files. `macro-lef` and `cell-gds` each take one path or a list, read in order. Each path resolves on its own from `root_config.yaml` |
+| `cfg-pdks` | `name`, `site`, `corners`; optional `tech-lef`, `macro-lef`, `cell-gds`, `klayout-tech`, `klayout-props`, `tie-hi`, `tie-lo`, `fill-cells`, `pin-layers.horizontal` / `pin-layers.vertical` (both required by `rb pnr` unless the run has a pad ring: `place_pins` has no default layers), `placement.*`, `dont-use-cells`, `match-cell-footprint`, `pdn-config`, `rcx-rules`, `tracks-tcl`, `layer-rc-tcl`, `tapcell-tcl`, `platform-tcl`, `klayout-layer-map`, `pad-ring.*`, `seal-ring.*`, `metal-fill.*`, and `signoff-tools` and `sim-models` (see [PDK sign-off and simulation models](#pdk-sign-off-and-simulation-models)). `corners` maps a corner name to its standard-cell Liberty: one path, or a list for cells split across files. `macro-lef` and `cell-gds` each take one path or a list, read in order. Each path resolves on its own from `root_config.yaml` |
 | `cfg-synth-platforms` | `name`, `pdk`; optional `corner` (the first declared corner by default), `dont-use-cells`, `abc-driving-cell` (the Liberty cell ABC assumes drives every primary input), `abc-output-load` (femtofarads on every primary output) and `clock-gating-cell` (`'<cell> <enable>:<clock>:<gated clock>'`, the ICG `clockgate` uses instead of choosing one from the Liberty). The two `abc-*` keys are written to `abc.constr` and passed as `abc -constr` on mapped runs; see [Synthesis](../concepts/synthesis.md#give-abc-a-driving-cell-and-output-load) and [clock gating](../concepts/synthesis.md#gate-enable-flops-with-clock-gating-cells) |
 | `cfg-pnr-platforms` | `name`, `pdk`; optional `corner` or `corners` (a list, first is primary, excludes `corner`), `routing-layers.signal` / `.clock`, `placement.*`, `dont-use-cells`, and the P&R keys below. See [Place-and-Route](../concepts/pnr.md#configure-the-physical-platform) |
 | `cfg-synth-efforts` | Named `yosys.synth-args`, `yosys.abc-args`, `yosys.abc-script`, `yosys.clock-gating-min-flops`, `yosys.clock-gating-max-flops`, `openroad.run`, `openroad.pre-sta-tcl`, and `openroad.repair` settings. `openroad.repair` (default `false`) runs `repair_design` (`-pre_placement` when no instance is placed) and `repair_timing -setup` before the synthesis STA reports. The built-in default is `standard`. Precedence is per-run override, then effort, then tool config |
 | `cfg-pnr-tools` | `name`, `tool` |
 | `cfg-power-tools` | `name`, `tool` |
 
-An unknown key in a `cfg-pdks` or `cfg-pnr-platforms` entry, including its `pin-layers`, `routing-layers` and `placement` blocks, is a config error that names the key, the entry and the valid keys. It stops every command that loads `root_config.yaml`. A `corners` mapping takes any corner name.
+An unknown key in a `cfg-pdks` or `cfg-pnr-platforms` entry, including its `pin-layers`, `routing-layers`, `placement`, `pad-ring`, `seal-ring`, `metal-fill`, `signoff-tools` and `sim-models` blocks, is a config error that names the key, the entry and the valid keys. It stops every command that loads `root_config.yaml`. A `corners` mapping takes any corner name.
 
 `placement.*` stands for every `placement.` key in the table below.
 
@@ -196,6 +196,15 @@ P&R keys, all optional. A key set at more than one level takes its value from th
 | `platform-tcl` | PDK | Sourced before the Liberty reads of `rb pnr` and `rb power` |
 | `tracks-tcl` | PDK | `make_tracks` script, replacing the bare `make_tracks` |
 | `tapcell-tcl` | PDK, platform, run | Tap and endcap insertion, after macro placement. Unset runs `cut_rows`, which cuts the rows 2 µm around each placed macro, as ORFS does |
+| `klayout-layer-map` | PDK | LEF/DEF layer map file for stream-out, passed to KLayout's DEF reader. Unset uses the map the `klayout-tech` file names; without one, KLayout numbers the layers itself. See [Stream out GDS and PNG](../concepts/pnr.md#stream-out-gds-and-png) |
+| `pad-ring.io-site`, `pad-ring.corner-site`, `pad-ring.corner` | PDK | Required in a `pad-ring` block: the pads' site, the corner site and the corner cell. These names and those in `fake-sites`, `fill-cells` and `bond-terminals` have no whitespace, braces, quotes, `$`, `;` or backslashes. See [Place a pad ring](../concepts/pnr.md#place-a-pad-ring) |
+| `pad-ring.fake-sites` | PDK | Map of site name to `[width, height]` in µm, created with `make_fake_io_site` after the technology LEF, for sites the pad LEFs name and it lacks |
+| `pad-ring.fill-cells` | PDK | Pad fill cells, in the order `place_io_fill` tries them. Default none |
+| `pad-ring.bond-terminals` | PDK | `'<master>/<pin>'` entries, one per pad master: the pin that becomes the terminal of its net's top-level port. Default none |
+| `pad-ring.edge-spacing` | PDK | µm from the die edge to the pads' outer edge, at least 0. Default `0` |
+| `pad-ring.spacing-step` | PDK | Positive µm the gaps between pads are rounded down to. Default the IO site width |
+| `seal-ring.script`, `metal-fill.script` | PDK | KLayout script that a run with `seal-ring: true` or `metal-fill: true` runs on the streamed GDS as `klayout -b -r <script>`, with `-rd` variables `input`, `output`, `die_width` and `die_height`. Required in its block |
+| `seal-ring.defines`, `metal-fill.defines` | PDK | Map of script variable to a string, number or boolean (`true` / `false`), passed as more `-rd` variables. It cannot set the four rb sets |
 | `routing-layers.signal`, `routing-layers.clock` | platform, run | Layer ranges for `set_routing_layers -signal` / `-clock`. Each is passed only when set; with neither, the router keeps the technology's routing layers, as without `set_routing_layers` |
 | `cts-buffer` | platform, run | One cell or a list, passed as `-buf_list`; CTS picks the root buffer from it unless `cts-root-buffer` is set. Unset passes no `-buf_list`, and CTS picks its buffers from the libraries |
 | `cts-root-buffer` | platform, run | One cell, passed as `-root_buf`; `cts-buffer` is then the branch list alone. Not checked against `cts-dont-use-cells` or `dont-use-cells` before the run; a `dont-use-cells` match that CTS places fails the routed-design check. Unset passes no `-root_buf`, and CTS picks the root from the buffer list |
@@ -291,6 +300,57 @@ The `static-functions` scan follows the same macro and include rules Yosys does.
 - A run whose `defines:` override a filelist entry logs one `synth.filelist_defines_overridden` warning naming both values.
 - The macro table is reset per source by default and shared across sources when `single-unit` makes slang read them as one compilation unit.
 - `` `undefineall `` follows the frontend: slang re-applies the command-line macros, `read_verilog` does not.
+
+### PDK sign-off and simulation models
+
+A `cfg-pdks` entry's `signoff-tools:` block configures the checks `rb signoff` runs, and its `sim-models:` block the cell models a gate-level model compiles with. Paths resolve from `root_config.yaml`.
+
+```yaml
+cfg-pdks:
+  - name: mypdk
+    # ...
+    signoff-tools:
+      env: {PDK_ROOT: /opt/pdks}
+      klayout:
+        drc:
+          runset: /opt/pdks/mypdk/libs.tech/klayout/drc/mypdk.drc
+          defines: {feol: true, beol: true}
+          cpus-define: threads
+      magic:
+        rcfile: /opt/pdks/mypdk/libs.tech/magic/mypdk.magicrc
+        flatglob: ["*_CDNS_*"]
+      lvs:
+        setup: /opt/pdks/mypdk/libs.tech/netgen/mypdk_setup.tcl
+        spice: [/opt/pdks/mypdk/libs.ref/cells/spice/cells.spice]
+    sim-models:
+      files: [/opt/pdks/mypdk/libs.ref/cells/verilog/primitives.v, /opt/pdks/mypdk/libs.ref/cells/verilog/cells.v]
+      defines: {FUNCTIONAL: null}
+      power-defines: {USE_POWER_PINS: null}
+```
+
+| Key | Behavior |
+|---|---|
+| `signoff-tools.env` | Environment variables set for every sign-off tool and external check |
+| `signoff-tools.klayout.<deck>` | One KLayout rule deck, run as the check `klayout-<deck>`. `<deck>` is letters, digits, `_`, `.` and `-` |
+| `signoff-tools.klayout.<deck>.runset` | Required. The deck, run as `klayout -b -zz -r <runset> -rd input=<gds> -rd topcell=<top> -rd report=<lyrdb>` |
+| `signoff-tools.klayout.<deck>.defines` | Further `-rd name=value` pairs. A `null` value passes `-rd name` alone. Values are strings, numbers or booleans |
+| `signoff-tools.klayout.<deck>.cpus-define` | The define that receives the check's CPU count |
+| `signoff-tools.magic.rcfile` | Required for `magic-drc` and `lvs`. Magic's rc file, passed with `-rcfile` |
+| `signoff-tools.magic.tech` | Tech file passed with `-T`. Unset leaves the rc file to load it |
+| `signoff-tools.magic.drc-style` | DRC style for `magic-drc`. Default `drc(full)` |
+| `signoff-tools.magic.flatglob` | `gds flatglob` patterns applied before `magic-drc` reads the GDS |
+| `signoff-tools.lvs.setup` | Required for `lvs`. Netgen's setup file for the process |
+| `signoff-tools.lvs.spice` | Cell SPICE netlists, one path or a list. Magic reads them for port order; Netgen reads them before the layout's netlist |
+| `signoff-tools.lvs.extract-unique` | Option of Magic's `extract unique`, which renames disconnected nets that share a label: `all` (default), `notopports` or `noports`. `none` skips the command |
+| `signoff-tools.lvs.abstract-cells` | Regular expressions; Magic extracts the matching cells as black boxes, from their LEF view |
+| `signoff-tools.lvs.flatten-cells` | Cells Netgen flattens in both netlists before comparing |
+| `signoff-tools.lvs.ignore-cells` | Cells Netgen leaves out of both netlists, such as fill and tap cells |
+| `signoff-tools.lvs.short-resistor` | `true` runs `ext2spice short resistor`: ports shorted together in the layout keep their names, joined by a zero-ohm resistor. Default `false` |
+| `sim-models.files` | Required. Cell models, one path or a list, compiled before the netlist |
+| `sim-models.defines` | `+define+` macros for the models, held to the name and value rules of an [elaboration profile's `defines`](#elaboration-profiles); a `null` value defines the name alone |
+| `sim-models.power-defines` | Further defines for a netlist with supply pins (`netlist.power-pins: true`) |
+
+See [Sign-off](../concepts/signoff.md) and [Simulate a gate-level netlist](../concepts/tests.md#simulate-a-gate-level-netlist).
 
 ### FPGA tools and platforms
 
@@ -563,6 +623,7 @@ models:
 | `tests` | Optional | Test-suite ownership pointer, optionally with `#entry`; no current runtime consumer |
 | `graph` | Optional | `false` opts the model out of the `rb graph build` design tier. Default `true` |
 | `top` | Optional | Root module of the filelist when it is not named after the model. Default `name`. See [Model top](#model-top) |
+| `netlist` | Optional | Makes the model gate-level: `synth` or `pnr` names a run, `config` the `synth.yaml` or `pnr.yaml` that defines it, relative to `models.yaml`, and `power-pins: true` (P&R only) selects `<top>.routed.pwr.v`. The run's netlist and its PDK's `sim-models` come before `filelist`. See [Simulate a gate-level netlist](../concepts/tests.md#simulate-a-gate-level-netlist) |
 | `elaborations` | Optional, default empty | Named pyslang profile deltas used by `rb elab --profile` and `rb elab-regression`. The model stays directly elaborable without them |
 
 ### Model names
@@ -897,6 +958,7 @@ runs:
 | `gds-paths` | — | Macro layouts for stream-out |
 | `gds-mode` | `preview` | `strict` fails the run when a requested export is incomplete. `--gds-mode` overrides. See [Stream out GDS and PNG](../concepts/pnr.md#stream-out-gds-and-png) |
 | `gds-allow-empty` | — | Cell names or case-sensitive globs that have no layout on purpose |
+| `seal-ring`, `metal-fill` | `false` | `true` runs the PDK's `seal-ring` or `metal-fill` script on the streamed GDS, seal ring first. A PDK without the entry fails setup. See [Stream out GDS and PNG](../concepts/pnr.md#stream-out-gds-and-png) |
 | `pin-constraints` | — | Tcl sourced just before pin placement |
 | `hooks` | — | Map of hook point to a Tcl path or list. Points, in flow order: `session`, `after-floorplan`, `macro-placement`, `after-pdn`, `after-pins`, `after-global-placement`, `after-repair-design`, `before-cts`, `before-repair-clock-nets`, `after-cts`, `after-timing-repair`, `after-cts-repair`, `after-global-route`, `after-global-route-repair`, `before-detailed-route`, `after-extraction`, `before-reports`, `after-reports`, and `stage-end` at the end of every stage. See [Run Tcl hooks](../concepts/pnr.md#run-tcl-hooks) |
 | `inputs` | — | Files the SDC or hooks `source`, relative to `pnr.yaml`. Fingerprinted for `--resume` and hardened-block staleness. See [Run Tcl hooks](../concepts/pnr.md#run-tcl-hooks) |
@@ -933,6 +995,7 @@ runs:
 | `floorplan.pins`, `floorplan.pins-file` | — | Pin constraints, inline or from a YAML or JSON file; see below |
 | `floorplan.pin-snap` | `true` | `false` keeps exact pin centres instead of moving them to the die edge and a track |
 | `floorplan.pins-complete` | `false` | `true` fails the run when a signal port has no entry, more than one exact pin, or no exact pin and several side or group rules |
+| `floorplan.pad-ring` | — | `south`, `east`, `north`, `west`: each a list of pad instance names along that die edge, in order of increasing x (south, north) or y (east, west), named as the netlist names them without backslashes. Every pad of the netlist must be listed exactly once. Needs `die-area`, `core-area` and the PDK's `pad-ring`; excludes `floorplan.pins`, `pins-file`, `pins-complete`, `pin-constraints`, `buffer-ports` and `harden`. See [Place a pad ring](../concepts/pnr.md#place-a-pad-ring) |
 | `reglvl` | 0 | Regression level: an integer, or a map of tool name to level with an optional `default` |
 | `xfail`, `xfail_strict`, `xfail_match` | — | [Expected failures](../concepts/expected-failures.md) |
 | `tool_overrides` | — | Accepted, unused |
@@ -947,7 +1010,7 @@ Blockages need OpenROAD 26Q1.
 
 Each `floorplan.macros` entry has `instance` (the netlist's instance name, such as `g_bank[0].u_ram`, or a glob where `*` crosses `/`; brackets are literal and `*` and `?` the only wildcards, see [Place macros](../concepts/pnr.md#place-macros)) and at least one of:
 
-- `location: [x, y]`: lower-left corner after orientation, die µm. Must match one macro.
+- `location: [x, y]`: lower-left corner after orientation, die µm. Must match one macro. Inside the core it is snapped to the grid unless `macro-snap: false`; a macro wholly outside the core must be inside the die and is not snapped, and one straddling the core edge is an error.
 - `orientation`: `R0`, `R90`, `R180`, `R270`, `MX`, `MY`, `MXR90` or `MYR90`. It needs a `location`, unless a `macro-placement` hook places the macros.
 - `halo: [x, y]`: standard-cell keep-out in µm, replacing `placement.macro-cell-halo`.
 
@@ -1030,6 +1093,55 @@ power-configs: [power/demo/power.yaml]
 ```
 
 Paths resolve from the manifest. Each suite keeps the command root of its `power.yaml`. `rb power-regression` filters entries by `--reg-level`.
+
+## signoff.yaml
+
+Required keys are `rtl-buddy-filetype: signoff_config` and `runs`.
+
+```yaml
+rtl-buddy-filetype: signoff_config
+runs:
+  - name: chip
+    desc: Sign-off of the routed chip
+    pnr: chip_pnr
+    pnr-path: ../pnr/pnr.yaml
+    advisory: [magic-drc]
+    klayout:
+      drc: {defines: {feol: false}}
+    external:
+      precheck:
+        command: [precheck, --input, "{gds}", --top, "{top}"]
+        cwd: /opt/precheck
+    resources:
+      cpus: 2
+      time: "01:00:00"
+      checks:
+        klayout-drc: {cpus: 16, mem: 32G, time: "06:00:00"}
+```
+
+| Field | Requirement | Meaning |
+|---|---|---|
+| `name` | Required | Run identifier and artefact directory: letters, digits, `_`, `.` and `-` |
+| `desc` | Optional | Human-readable description |
+| `pnr`, `pnr-path` | Together, or `gds` and `pdk` | The P&R run and its `pnr.yaml`. The run checks `artefacts/<pnr>/<top>.gds` and `<top>.routed.pwr.v` there, with the PDK of the run's platform |
+| `gds`, `pdk` | Together, or `pnr` and `pnr-path` | A layout to check, relative to `signoff.yaml`, and the `cfg-pdks` entry it uses |
+| `netlist` | Only with `gds` | Powered netlist for `lvs`, relative to `signoff.yaml` |
+| `top` | Only with `gds` | Top cell. Default the GDS file name without its extension |
+| `checks` | Optional | Checks to run, in order. Unset runs every check the PDK's `signoff-tools:` block configures (`klayout-<deck>`, `magic-drc`, `lvs`) and every `external` check |
+| `advisory` | Optional | Checks whose violations do not fail the run |
+| `klayout.<deck>.defines` | Optional | Merged over the PDK deck's `defines`, key by key. `<deck>` must be a deck the PDK configures |
+| `klayout.<deck>.cpus-define` | Optional | Replaces the PDK deck's `cpus-define` |
+| `magic.flatglob` | Optional | Added to the PDK's `gds flatglob` patterns |
+| `lvs.extract-unique`, `.abstract-cells`, `.flatten-cells`, `.ignore-cells`, `.short-resistor` | Optional | Replace the PDK's values |
+| `external.<name>.command` | Required per external check | Argument list, or one string run by `/bin/sh -c`. Exit 0 passes. `<name>` cannot be `lvs`, `magic-drc` or `dispatch`, or start with `klayout-` or `result.json` |
+| `external.<name>.cwd` | Optional | Working directory, relative to `signoff.yaml` after placeholders are filled. Default the check's artefact directory |
+| `external.<name>.env` | Optional | Environment variables added to the PDK's `signoff-tools.env` |
+| `resources` | Optional | `cpus`, `mem` and `time` for every check's job under `--dispatch slurm`, over `cfg-dispatch.resources` |
+| `resources.checks.<check>` | Optional | `cpus`, `mem` and `time` for one check's job, over `resources`. `<check>` must be a check the PDK or the run configures |
+| `reglvl` | Optional | Regression level for `--reg-level` |
+| `xfail` / `xfail_strict` / `xfail_match` | Optional | Expected-failure handling, as in `pnr.yaml`. Never excuses a check that could not run |
+
+`command`, `cwd` and `env` values may use the placeholders `{gds}`, `{netlist}`, `{top}`, `{check_dir}` and `{cpus}`; an unknown placeholder is a configuration error. In a string `command` each value is shell-quoted, so write the placeholder unquoted. An unknown key anywhere in a run is a configuration error that names it. See [Sign-off](../concepts/signoff.md).
 
 ## fpga.yaml
 

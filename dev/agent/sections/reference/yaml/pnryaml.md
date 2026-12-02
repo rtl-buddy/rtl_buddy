@@ -32,6 +32,7 @@ runs:
 | `gds-paths` | — | Macro layouts for stream-out |
 | `gds-mode` | `preview` | `strict` fails the run when a requested export is incomplete. `--gds-mode` overrides. See [Stream out GDS and PNG](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#stream-out-gds-and-png) |
 | `gds-allow-empty` | — | Cell names or case-sensitive globs that have no layout on purpose |
+| `seal-ring`, `metal-fill` | `false` | `true` runs the PDK's `seal-ring` or `metal-fill` script on the streamed GDS, seal ring first. A PDK without the entry fails setup. See [Stream out GDS and PNG](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#stream-out-gds-and-png) |
 | `pin-constraints` | — | Tcl sourced just before pin placement |
 | `hooks` | — | Map of hook point to a Tcl path or list. Points, in flow order: `session`, `after-floorplan`, `macro-placement`, `after-pdn`, `after-pins`, `after-global-placement`, `after-repair-design`, `before-cts`, `before-repair-clock-nets`, `after-cts`, `after-timing-repair`, `after-cts-repair`, `after-global-route`, `after-global-route-repair`, `before-detailed-route`, `after-extraction`, `before-reports`, `after-reports`, and `stage-end` at the end of every stage. See [Run Tcl hooks](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#run-tcl-hooks) |
 | `inputs` | — | Files the SDC or hooks `source`, relative to `pnr.yaml`. Fingerprinted for `--resume` and hardened-block staleness. See [Run Tcl hooks](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#run-tcl-hooks) |
@@ -68,6 +69,7 @@ runs:
 | `floorplan.pins`, `floorplan.pins-file` | — | Pin constraints, inline or from a YAML or JSON file; see below |
 | `floorplan.pin-snap` | `true` | `false` keeps exact pin centres instead of moving them to the die edge and a track |
 | `floorplan.pins-complete` | `false` | `true` fails the run when a signal port has no entry, more than one exact pin, or no exact pin and several side or group rules |
+| `floorplan.pad-ring` | — | `south`, `east`, `north`, `west`: each a list of pad instance names along that die edge, in order of increasing x (south, north) or y (east, west), named as the netlist names them without backslashes. Every pad of the netlist must be listed exactly once. Needs `die-area`, `core-area` and the PDK's `pad-ring`; excludes `floorplan.pins`, `pins-file`, `pins-complete`, `pin-constraints`, `buffer-ports` and `harden`. See [Place a pad ring](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#place-a-pad-ring) |
 | `reglvl` | 0 | Regression level: an integer, or a map of tool name to level with an optional `default` |
 | `xfail`, `xfail_strict`, `xfail_match` | — | [Expected failures](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/expected-failures/) |
 | `tool_overrides` | — | Accepted, unused |
@@ -82,7 +84,7 @@ Blockages need OpenROAD 26Q1.
 
 Each `floorplan.macros` entry has `instance` (the netlist's instance name, such as `g_bank[0].u_ram`, or a glob where `*` crosses `/`; brackets are literal and `*` and `?` the only wildcards, see [Place macros](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#place-macros)) and at least one of:
 
-- `location: [x, y]`: lower-left corner after orientation, die µm. Must match one macro.
+- `location: [x, y]`: lower-left corner after orientation, die µm. Must match one macro. Inside the core it is snapped to the grid unless `macro-snap: false`; a macro wholly outside the core must be inside the die and is not snapped, and one straddling the core edge is an error.
 - `orientation`: `R0`, `R90`, `R180`, `R270`, `MX`, `MY`, `MXR90` or `MYR90`. It needs a `location`, unless a `macro-placement` hook places the macros.
 - `halo: [x, y]`: standard-cell keep-out in µm, replacing `placement.macro-cell-halo`.
 

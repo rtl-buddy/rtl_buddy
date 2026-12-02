@@ -30,7 +30,7 @@ Check `routed` before treating a `PASS` as routed. A `PASS` does not mean the de
 | `signoff` | Each [signoff gate's](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#gate-signoff) values and verdict. |
 | `post_route_repair` | [Post-route repair](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#repair-timing-after-routing): `kept_round`, `rounds`, `repaired_rounds`, `stop`, `reason`, `passed_over_round`, and `electrical_round`, whose `unseen` lists the violators the kept electrical round's `repair_design` judged within limits on the placement estimate. |
 | `openroad_threads` | Requested and effective [thread counts](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#openroad-threads). |
-| `gds_status`, `gds_missing_cells` | [Stream-out](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#stream-out-gds-and-png) outcome. |
+| `gds_status`, `gds_missing_cells`, `gds_seal_ring`, `gds_metal_fill` | [Stream-out](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#stream-out-gds-and-png) outcome; the last two are `added` or `failed` when the run asks for the step. |
 | `checkpoint_dir`, `checkpoint_stages`, `last_step` | [Checkpoint](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#keep-stage-checkpoints) location, the stages checkpointed (never a failed global route) and the last step reached. |
 | `failed_global_route` | `<run-id>/global_route`, the checkpoint holding a failed global route, for `rb pnr-export --checkpoint`. |
 | `allow_congestion` | `true` on a [diagnosis run](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#tune-global-routing); `global_route_overflow` is then the final overflow. |

@@ -20,3 +20,5 @@
 | ORFS | OpenROAD-flow-scripts, the reference flow whose settings rb follows. |
 | Stage, session | A stage ends at a checkpoint: `floorplan`, `place`, `cts`, `global_route`, `detailed_route`, `post_route_repair`, `finish`. A session is one OpenROAD process. |
 | Abstract | The LEF, Liberty and GDS a hardened block publishes for a parent. |
+| Pad ring | The IO pads around the edge of a chip's die, with corner and fill cells between them. A pad's bond pin is the chip's port. |
+| Seal ring, metal fill | A guard ring of every layer around the die edge, and dummy shapes that bring each layer to the foundry's minimum density. |

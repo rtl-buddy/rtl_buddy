@@ -28,6 +28,7 @@ models:
 | `tests` | Optional | Test-suite ownership pointer, optionally with `#entry`; no current runtime consumer |
 | `graph` | Optional | `false` opts the model out of the `rb graph build` design tier. Default `true` |
 | `top` | Optional | Root module of the filelist when it is not named after the model. Default `name`. See [Model top](https://rtl-buddy.github.io/rtl_buddy/dev/reference/yaml/#model-top) |
+| `netlist` | Optional | Makes the model gate-level: `synth` or `pnr` names a run, `config` the `synth.yaml` or `pnr.yaml` that defines it, relative to `models.yaml`, and `power-pins: true` (P&R only) selects `<top>.routed.pwr.v`. The run's netlist and its PDK's `sim-models` come before `filelist`. See [Simulate a gate-level netlist](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/tests/#simulate-a-gate-level-netlist) |
 | `elaborations` | Optional, default empty | Named pyslang profile deltas used by `rb elab --profile` and `rb elab-regression`. The model stays directly elaborable without them |
 
 ### Model names

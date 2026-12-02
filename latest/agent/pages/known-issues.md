@@ -248,6 +248,14 @@ See [Synthesis](concepts/synthesis.md#gate-unbound-interface-instances).
 
 The OpenROAD synthesis backend passes a `(* blackbox *)` module that has no LEF or Liberty master to OpenROAD as a port-only stub. An instance that overrides its parameters keeps its `#(...)` list, which OpenROAD's `read_verilog` rejects (`STA-0171`). Give the module a LEF and Liberty, as `blocks:` does for a hardened block, or instance it with its defaults. See [Instance a parameterised block](concepts/pnr.md#instance-a-parameterised-block).
 
+## OpenROAD drops constant assigns inside submodules
+
+OpenROAD's `read_verilog` and `link_design` drop an `assign` of a constant inside a submodule of a hierarchical netlist, so the net it drives is left undriven and P&R ties nothing to it. A pad's output enable or a configuration input fed by such a constant floats in the routed netlist, and only gate-level simulation or LVS of the whole chip shows it. Flatten the netlist at synthesis, for example with `tool_overrides: {yosys: {synth_args: "-flatten"}}`, so the constant reaches the top level, where P&R ties it off. rtl_buddy#1132 tracks this.
+
+## An antenna violation left after repair does not fail `rb pnr`
+
+`rb pnr` repairs antennas after routing but passes when violations remain. They are in the run's `drt_antennas.rpt` as `VIOLATED` lines; a sign-off antenna deck or a shuttle's precheck fails on them. Reduce the routing layers' capacity with `routing-layer-adjustment` to spread the wires, or check the report before sign-off. rtl_buddy#1133 tracks this.
+
 ## Unknown synthesis overrides are ignored after a warning
 
 `synth.yaml` `tool_overrides` uses snake_case keys such as `plugin_path` and `single_unit`, unlike the kebab-case names under `cfg-synth-tools.opts`. An unknown key logs the warning `synth_tool_config.unknown_override` and the default is used. A non-mapping block, or a non-boolean `single_unit` or `best_effort_hierarchy`, is fatal. See [Synthesis](concepts/synthesis.md).

@@ -70,6 +70,7 @@ Usage: rtl-buddy [OPTIONS] COMMAND [ARGS]...
 │                    OpenROAD)                                                         │
 │ power              run power analysis                                                │
 │ power-regression   run power analysis regression                                     │
+│ signoff            run sign-off checks (DRC, LVS, acceptance) on a layout            │
 │ fpga               run FPGA implementation (synth + place + route)                   │
 │ fpga-regression    run FPGA implementation regression                                │
 │ saif               convert FST/VCD trace to SAIF v2.0                                │
