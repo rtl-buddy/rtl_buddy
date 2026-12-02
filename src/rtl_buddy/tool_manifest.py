@@ -281,6 +281,22 @@ def _builtin_manifest() -> list[ToolSpec]:
             description="Verible's lexical identifier obfuscator, used by rb release",
         ),
         ToolSpec(
+            name="verible-kythe-extractor",
+            binaries=("verible-verilog-kythe-extractor",),
+            version_cmd=("verible-verilog-kythe-extractor", "--version"),
+            version_regex=r"v\d+\.\d+-\d+",
+            minimum_version=None,
+            detection=(PathDetector(),),
+            install_hint={
+                "any": "ships in the Verible release tarball "
+                "(https://github.com/chipsalliance/verible/releases)",
+            },
+            used_by=("hier-query",),
+            optional=True,
+            description="Verible's Kythe indexer, used by the rb hier-query "
+            "cross-reference verbs",
+        ),
+        ToolSpec(
             name="vcs",
             binaries=("vcs",),
             version_cmd=("vcs", "-ID"),

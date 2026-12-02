@@ -42,6 +42,9 @@ STATELESS_TOOL_NAMES = (
     "phys_instance",
     "find_module",
     "instances_of",
+    "find_definition",
+    "find_references",
+    "callers_of",
     "port_connections",
     "source_snippet",
 )
@@ -561,6 +564,19 @@ class Toolset:
         return self._view_query(
             "instances-of", _req(args, "model"), _req(args, "module")
         )
+
+    def _h_find_definition(self, args: dict) -> dict:
+        return self._view_query(
+            "find-definition", _req(args, "model"), _req(args, "name")
+        )
+
+    def _h_find_references(self, args: dict) -> dict:
+        return self._view_query(
+            "find-references", _req(args, "model"), _req(args, "name")
+        )
+
+    def _h_callers_of(self, args: dict) -> dict:
+        return self._view_query("callers-of", _req(args, "model"), _req(args, "symbol"))
 
     def _h_port_connections(self, args: dict) -> dict:
         return self._view_query(
@@ -1336,6 +1352,55 @@ def build_toolset(
             handler=ts._h_instances_of,
         )
     )
+    for name, title, verb, arg, what in (
+        (
+            "find_definition",
+            "Find where a symbol is defined",
+            "find-definition",
+            "name",
+            "Declaration sites of a signal, parameter, typedef, function or module "
+            "in a model's sources, each with file and line.",
+        ),
+        (
+            "find_references",
+            "Find where a symbol is used",
+            "find-references",
+            "name",
+            "Every site that references a symbol, with file, line and the kind of "
+            "reference: the answer to 'where is this signal touched?'.",
+        ),
+        (
+            "callers_of",
+            "Find the call sites of a function or task",
+            "callers-of",
+            "symbol",
+            "Call sites of a function or task across a model's sources.",
+        ),
+    ):
+        register(
+            ToolSpec(
+                name=name,
+                title=title,
+                command=f"rb hier-query <model> {verb}",
+                description=(
+                    f"{what} Resolved from Kythe cross-reference data, so it needs "
+                    "verible-verilog-kythe-extractor on PATH and a renderer that "
+                    "has the verb. A bare name returns every match; qualify it "
+                    "with its scope to pick one."
+                ),
+                input_schema=_obj(
+                    {
+                        "model": {"type": "string", "description": "Model name."},
+                        arg: {
+                            "type": "string",
+                            "description": "Symbol name, bare or scope-qualified.",
+                        },
+                    },
+                    ["model", arg],
+                ),
+                handler=getattr(ts, f"_h_{name}"),
+            )
+        )
     register(
         ToolSpec(
             name="port_connections",

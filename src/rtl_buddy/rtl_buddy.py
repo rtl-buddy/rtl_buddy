@@ -9190,7 +9190,7 @@ class RtlBuddy:
         ] = None,
         frontend: Annotated[
             str | None,
-            typer.Option("--frontend", help="parser frontend (verible|slang)"),
+            typer.Option("--frontend", help="parser frontend (verible|slang|kythe)"),
         ] = None,
         cdc_annotations: Annotated[
             str | None,
@@ -9341,7 +9341,8 @@ class RtlBuddy:
             typer.Argument(
                 help=(
                     "query verb: find-module, subtree, instances-of, "
-                    "port-connections, or source-snippet"
+                    "port-connections, source-snippet, find-definition, "
+                    "find-references, or callers-of"
                 )
             ),
         ],
@@ -9350,9 +9351,10 @@ class RtlBuddy:
             typer.Argument(
                 help=(
                     "verb argument: a module name (find-module, "
-                    "instances-of) or a dot-separated instance path "
+                    "instances-of), a dot-separated instance path "
                     "rooted at the model (subtree, port-connections, "
-                    "source-snippet)"
+                    "source-snippet), or a symbol name (find-definition, "
+                    "find-references, callers-of)"
                 )
             ),
         ],
@@ -9361,7 +9363,7 @@ class RtlBuddy:
         ] = "models.yaml",
         frontend: Annotated[
             str | None,
-            typer.Option("--frontend", help="parser frontend (verible|slang)"),
+            typer.Option("--frontend", help="parser frontend (verible|slang|kythe)"),
         ] = None,
         fmt: Annotated[
             str | None,
@@ -9394,7 +9396,9 @@ class RtlBuddy:
         query the module hierarchy via rtl-buddy-view
 
         Machine-readable sibling of `rb hier`: prints JSON for shell pipelines and
-        agent tools; source-snippet prints line-numbered source text.
+        agent tools; source-snippet prints line-numbered source text. The
+        cross-reference verbs (find-definition, find-references, callers-of) need
+        verible-verilog-kythe-extractor and rtl-buddy-sch >= 0.16.0.
         """
         ctx = self._enter_command_context(primary_config=model_config)
         model_cfg = ModelConfigLoader(str(ctx.primary_config)).get_model(name)

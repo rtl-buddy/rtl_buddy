@@ -35,6 +35,9 @@ VIEW_BLOCK_DIAGRAM_MIN_VERSION = "0.8.0"
 #: First `rtl-buddy-sch` release with `--params`, `--prune-flags` and the `clock-colors` overlay.
 VIEW_PRESENTATION_MIN_VERSION = "0.12.0"
 
+#: First `rtl-buddy-sch` release with the cross-reference query verbs and the `kythe` frontend.
+VIEW_XREF_MIN_VERSION = "0.16.0"
+
 #: Values `--params` accepts.
 PARAMS_MODES = ("all", "none")
 
@@ -633,12 +636,20 @@ class RtlBuddyViewGraph(RtlBuddyView):
         return cmd
 
 
+#: Verbs answered from Kythe cross-reference data; the viewer runs `verible-verilog-kythe-extractor` for them.
+XREF_QUERY_VERBS = (
+    "find-definition",
+    "find-references",
+    "callers-of",
+)
+
 _QUERY_VERBS = (
     "find-module",
     "subtree",
     "instances-of",
     "port-connections",
     "source-snippet",
+    *XREF_QUERY_VERBS,
 )
 
 
@@ -692,6 +703,39 @@ class RtlBuddyViewQuery(RtlBuddyView):
 
     def _log_path(self) -> str:
         return os.path.join(self.artefact_dir, "query.log")
+
+    def run(self) -> int:
+        returncode = super().run()
+        # Exit 2 is the viewer's usage error, which is how an unknown verb fails; a lookup miss exits 1.
+        if returncode == 2 and self.verb in XREF_QUERY_VERBS:
+            self._check_xref_supported()
+        return returncode
+
+    def _check_xref_supported(self) -> None:
+        """Raise a clear error when a cross-reference verb failed on a viewer that predates it.
+
+        Probed only after a usage error, like the gated render options. An unprobeable or new-enough viewer keeps its own exit code and message.
+        """
+        version = probe_view_version(self.executable)
+        if version is None or _version_key(version) >= _version_key(
+            VIEW_XREF_MIN_VERSION
+        ):
+            return
+        log_event(
+            logger,
+            logging.ERROR,
+            f"{self._event_name}.tool_too_old",
+            model=self.model_cfg.name,
+            option=self.verb,
+            required=VIEW_XREF_MIN_VERSION,
+            installed=version,
+        )
+        raise FatalRtlBuddyError(
+            f"hier-query: {self.verb} needs rtl-buddy-sch >= "
+            f"{VIEW_XREF_MIN_VERSION} (rtl-buddy/rtl_buddy#199), but the installed "
+            f"viewer is {version}. Upgrade the renderer:\n"
+            f'    pip install -U "rtl-buddy-sch >= {VIEW_XREF_MIN_VERSION}"'
+        )
 
     def _build_cmd(self, fl_path: str) -> list[str]:
         cmd = [
