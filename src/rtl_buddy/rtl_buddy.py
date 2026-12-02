@@ -222,6 +222,9 @@ from .runner.pnr_runner import PnrExportRunner, PnrRunner
 from .runner.pnr_plan import OnceMap, PlannedRun, plan_pnr_runs, run_key, run_plan
 from .runner.pnr_results import PnrFailResults, PnrSkipResults
 from .runner.power_runner import PowerRunner
+from .runner import signoff_runner
+from .tools import signoff_checks
+from .config.signoff import SignoffSuiteConfig
 from .runner.power_results import PowerSkipResults
 from .runner.synth_runner import SynthRunner
 from .runner.synth_results import SynthSkipResults
@@ -919,6 +922,15 @@ class RtlBuddy:
             self.do_power_regression
         )
         self.app.command(
+            "signoff",
+            help="run sign-off checks (DRC, LVS, acceptance) on a layout",
+        )(self.do_cmd_signoff)
+        self.app.command(
+            "_signoff-check-job",
+            hidden=True,
+            help="internal: run one check of a dispatched sign-off run",
+        )(self.do_cmd_signoff_check_job)
+        self.app.command(
             "fpga", help="run FPGA implementation (synth + place + route)"
         )(self.do_cmd_fpga)
         self.app.command("fpga-regression", help="run FPGA implementation regression")(
@@ -1362,6 +1374,7 @@ class RtlBuddy:
                 "_elab-job",
                 "_cov-job",
                 "_pnr-stage-job",
+                "_signoff-check-job",
             )
         ):
             self._artifact_locks.acquire(
@@ -12011,6 +12024,8 @@ class RtlBuddy:
             "gds_missing_cells",
             "gds_missing_cell_count",
             "gds_allowed_empty_cells",
+            "gds_seal_ring",
+            "gds_metal_fill",
             "export_provenance",
             "openroad_threads",
             "routed",
@@ -13598,6 +13613,256 @@ class RtlBuddy:
 
     def _exit_code_from_power_results(self, power_results):
         return 0 if all(r["results"].is_pass() for r in power_results) else 1
+
+    def do_cmd_signoff(
+        self,
+        signoff_config: Annotated[
+            str,
+            typer.Option("-c", "--signoff-config", help="signoff.yaml to use"),
+        ] = "signoff.yaml",
+        signoff_name: Annotated[
+            str,
+            typer.Argument(
+                help="name of sign-off run",
+                show_default="run all entries in the suite",
+            ),
+        ] = None,
+        list_runs: Annotated[
+            bool,
+            typer.Option(
+                "--list", help="list sign-off runs in the selected config and exit"
+            ),
+        ] = False,
+        reg_level: Annotated[
+            int,
+            typer.Option(
+                "-l",
+                "--reg-level",
+                help="run only entries with reglvl at or below this value",
+            ),
+        ] = 0,
+        checks: Annotated[
+            list[str] | None,
+            typer.Option(
+                "--check",
+                metavar="CHECK",
+                help=(
+                    "run only CHECK of each selected run (klayout-<deck>, "
+                    "magic-drc, lvs or an external check's name); repeatable. "
+                    "Without a run name, a run with none of them is skipped. "
+                    "The result is marked partial"
+                ),
+                show_default="every check the run configures",
+            ),
+        ] = None,
+        dispatch: Annotated[
+            str,
+            typer.Option(
+                "--dispatch",
+                metavar="BACKEND",
+                help=(
+                    "slurm: run each check as its own job, sized by the run's "
+                    "resources: block (resources.checks.<check> over the run's "
+                    "own and cfg-dispatch.resources), and wait for all of them; "
+                    "Ctrl-C cancels the jobs. local runs the checks here, one "
+                    "after another"
+                ),
+                show_default="local",
+            ),
+        ] = None,
+    ):
+        """run sign-off checks (DRC, LVS, acceptance) on a layout"""
+        ctx = self._enter_command_context(
+            primary_config=signoff_config, list_only=list_runs
+        )
+        suite_cfg = SignoffSuiteConfig(str(ctx.primary_config))
+        log_event(
+            logger,
+            logging.INFO,
+            "command.signoff",
+            command="signoff",
+            signoff=signoff_name or "all",
+            signoff_config=signoff_config,
+            dispatch=dispatch,
+        )
+        if list_runs:
+            if self.machine:
+                self._emit_machine_result(
+                    "signoff --list", 0, names=suite_cfg.get_run_names()
+                )
+            else:
+                emit_console_text("  ".join(suite_cfg.get_run_names()), stream="stdout")
+            raise typer.Exit(0)
+        backend = self._signoff_dispatch_backend(dispatch)
+        suite_dir = str(Path(suite_cfg.get_path()).resolve().parent)
+        results = []
+        for run in suite_cfg.get_runs(signoff_name):
+            level = run.get_reglvl()
+            if reg_level is not None and level > reg_level:
+                log_event(
+                    logger,
+                    logging.INFO,
+                    "signoff_suite.skip",
+                    signoff=run.get_name(),
+                    reason="above_regression_level",
+                    signoff_level=level,
+                    reg_level=reg_level,
+                )
+                res = signoff_runner.skip_results(
+                    run.get_name(), f"reglvl {level} above {reg_level}"
+                )
+                results.append({"signoff_name": run.get_name(), "results": res})
+                continue
+            runner = signoff_runner.SignoffRunner(
+                run,
+                root_cfg=self.root_cfg,
+                suite_dir=suite_dir,
+                suite_path=str(Path(suite_cfg.get_path()).resolve()),
+                backend=backend,
+                only=tuple(checks or ()),
+                skip_unplanned=signoff_name is None,
+            )
+            res = runner.run()
+            if res.results["result"] == "SKIP":
+                results.append({"signoff_name": run.get_name(), "results": res})
+                continue
+            if run.is_xfail():
+                self._apply_xfail_logged(res, run, "signoff_suite.xfail")
+            signoff_runner.write_result(runner.artefact_dir, res)
+            results.append({"signoff_name": run.get_name(), "results": res})
+        exit_code = 0 if all(r["results"].is_pass() for r in results) else 1
+        if self.machine:
+            self._emit_machine_result(
+                "signoff",
+                exit_code,
+                results=[self._signoff_result_row(r) for r in results],
+            )
+        else:
+            self._render_signoff_summary("Sign-off Results Summary", results)
+        raise typer.Exit(exit_code)
+
+    def _signoff_dispatch_backend(self, name: str | None):
+        """The backend `rb signoff --dispatch` runs checks on, or None to run them here."""
+        if name is None or name == "local":
+            return None
+        if name != "slurm":
+            validate_backend_name(name)
+            raise FatalRtlBuddyError(
+                f"rb signoff --dispatch {name}: sign-off checks run on slurm "
+                "or here (local)"
+            )
+        return create_dispatch_backend(
+            name,
+            self.root_cfg.get_dispatch_cfg(),
+            config_path=getattr(self.root_cfg, "root_cfg_path", None),
+        )
+
+    def do_cmd_signoff_check_job(
+        self,
+        signoff_name: Annotated[str, typer.Argument(help="name of sign-off run")],
+        check: Annotated[str, typer.Option("--check", help="the check to run")],
+        signoff_config: Annotated[
+            str,
+            typer.Option("-c", "--signoff-config", help="signoff.yaml to use"),
+        ] = "signoff.yaml",
+    ):
+        """internal: run one check of a dispatched sign-off run"""
+        config_path = self._abs_invocation_path(signoff_config)
+        suite_dir = config_path.resolve().parent
+        directory = signoff_runner.artefact_dir(suite_dir, signoff_name)
+        ctx = self._enter_command_context(
+            primary_config=signoff_config,
+            log_path=directory
+            / signoff_runner.DISPATCH_DIRNAME
+            / f"{check}.rtl_buddy.log",
+        )
+        run = SignoffSuiteConfig(str(ctx.primary_config)).get_runs(signoff_name)[0]
+        runner = signoff_runner.SignoffRunner(
+            run,
+            root_cfg=self.root_cfg,
+            suite_dir=str(suite_dir),
+            suite_path=str(config_path),
+            only=(check,),
+        )
+        inputs, plans = runner.plan()
+        result = signoff_checks.run_check(
+            plans[0], inputs, directory, signoff_runner.available_cpus()
+        )
+        exit_code = 0 if result["result"] != signoff_checks.ERROR else 1
+        if self.machine:
+            self._emit_machine_result(
+                "_signoff-check-job", exit_code, check=check, result=result
+            )
+        raise typer.Exit(exit_code)
+
+    def _signoff_result_row(self, r) -> dict:
+        res = r["results"].results
+        row = {"name": r["signoff_name"], "result": res["result"], "desc": res["desc"]}
+        for k in (
+            "fail_stage",
+            "partial",
+            "selected_checks",
+            "pnr",
+            "top",
+            "pdk",
+            "gds_path",
+            "netlist_path",
+            "checks",
+            "failed_checks",
+            "error_checks",
+            "advisory_failed_checks",
+        ):
+            if k in res and res[k] is not None:
+                row[k] = res[k]
+        return row
+
+    def _render_signoff_summary(self, title, results):
+        """One table of every run's checks, then one row per run with its verdict."""
+        check_rows = []
+        for r in results:
+            for check in (r["results"].results.get("checks") or {}).values():
+                verdict = check["result"]
+                if check.get("advisory") and verdict == signoff_checks.FAIL:
+                    verdict = "FAIL (advisory)"
+                check_rows.append(
+                    {
+                        "run": r["signoff_name"],
+                        "check": check["name"],
+                        "result": verdict,
+                        "count": "-" if check.get("count") is None else check["count"],
+                        "desc": check["desc"],
+                    }
+                )
+        if check_rows:
+            render_summary(
+                title="Sign-off Checks",
+                columns=[
+                    ("run", "Sign-off Run"),
+                    ("check", "Check"),
+                    ("result", "Result"),
+                    ("count", "Count"),
+                    ("desc", "Description"),
+                ],
+                rows=check_rows,
+                logger=logger,
+            )
+        render_summary(
+            title=title,
+            columns=[
+                ("signoff_name", "Sign-off Run"),
+                ("result", "Result"),
+                ("desc", "Description"),
+            ],
+            rows=[
+                {
+                    "signoff_name": r["signoff_name"],
+                    "result": r["results"].results["result"],
+                    "desc": r["results"].results["desc"],
+                }
+                for r in results
+            ],
+            logger=logger,
+        )
 
     def do_cmd_fpga(
         self,

@@ -149,7 +149,30 @@ class ElabJobSpec:
         return f"{self.model_name}:{self.profile_name}"
 
 
-RunnableJobSpec = TestJobSpec | ElabJobSpec
+@dataclass
+class SignoffCheckJobSpec:
+    """One check of an ``rb signoff`` run, run as one job (``rb _signoff-check-job``).
+
+    ``suite_dir`` is the directory of ``signoff.yaml`` (``signoff_config_path``): the job's
+    working directory and where ``root_config.yaml`` is found from. The job writes the
+    check's ``check.json`` into the run's artefact directory, which the head reads.
+    """
+
+    suite_dir: str
+    signoff_config_path: str
+    run_name: str
+    check: str
+    resources: JobResources = field(default_factory=JobResources)
+    log_path: Path | None = None
+    builder_mode: str | None = None
+    builder_override: str | None = None
+    extra_sim_timeout: int | None = None
+
+    def display_name(self) -> str:
+        return f"signoff:{self.run_name}:{self.check}"
+
+
+RunnableJobSpec = TestJobSpec | ElabJobSpec | SignoffCheckJobSpec
 
 
 @dataclass

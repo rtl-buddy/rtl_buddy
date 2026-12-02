@@ -1,7 +1,8 @@
 # OpenROAD P&R flow — templated by rb pnr.
 #
 # Placeholders are substituted by Python before openroad runs. Stage order:
-#   read -> floorplan -> tie cells -> macros -> PDN -> pins -> port buffers ->
+#   read -> floorplan -> pad ring -> tie cells -> macros -> pad terminals ->
+#   PDN -> pins -> port buffers ->
 #   global place -> tie fanout -> resize -> legalize -> CTS -> detail place -> route ->
 #   fill -> reports.
 
@@ -80,7 +81,7 @@ proc rb::check_rows {} {
 puts ">>> Reading Liberty + LEF"
 {{ read_liberty }}
 read_lef     $TECH_LEF
-read_lef     $MACRO_LEF
+{{ pad_ring_sites }}read_lef     $MACRO_LEF
 {{ extra_libs_lefs }}{{ scenes_block }}
 
 {{ @load }}puts ">>> Reading netlist"
@@ -93,7 +94,7 @@ puts ">>> Reading SDC"
 {{ initialize_floorplan }}
 {{ make_tracks }}
 {{ blockages_block }}
-puts ">>> Tie cells"
+{{ pad_ring_block }}puts ">>> Tie cells"
 {{ tie_cells_block }}{{ floorplan_setup_repair }}{{ hook_after_floorplan_block }}
 puts ">>> Macro placement"
 {{ @design }}set block [ord::get_db_block]

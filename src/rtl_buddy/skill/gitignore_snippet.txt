@@ -13,6 +13,8 @@
 .agents/skills/rtl-buddy-implementation/
 .claude/skills/rtl-buddy-pnr/
 .agents/skills/rtl-buddy-pnr/
+.claude/skills/rtl-buddy-signoff/
+.agents/skills/rtl-buddy-signoff/
 
 # rtl_buddy project-local env defaults (machine-specific; never commit)
 .rtl-buddy/.env

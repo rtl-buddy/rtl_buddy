@@ -9,7 +9,8 @@ import contextlib
 import logging
 
 logger = logging.getLogger(__name__)
-from ..errors import FilelistError
+from ..config.gate_level import resolve_netlist
+from ..errors import FatalRtlBuddyError, FilelistError
 from ..logging_utils import log_event
 from .artifact_paths import atomic_tmp_name
 import fnmatch
@@ -346,6 +347,35 @@ class VlogFilelist:
         rel = os.path.relpath(resolved_path, project_root)
         return rel == os.pardir or rel.startswith(os.pardir + os.sep)
 
+    def _netlist_entries(self):
+        """A gate-level model's defines, PDK cell models and netlist, as filelist entries.
+
+        Simulation and elaboration filelists both start the model's sources with them.
+        """
+        block = getattr(self.model_cfg, "netlist", None)
+        if block is None:
+            return []
+        try:
+            source = resolve_netlist(
+                block, self.model_cfg.name, self.model_cfg.get_model_path()
+            )
+        except FatalRtlBuddyError as e:
+            self._fail("filelist.netlist_unresolved", str(e), model=self.model_cfg.name)
+        entries = [
+            (name if value is None else f"{name}={value}", _DEFINE_PREFIX)
+            for name, value in source.defines
+        ]
+        entries += [(path, None) for path in (*source.files, source.netlist)]
+        log_event(
+            logger,
+            logging.DEBUG,
+            "filelist.netlist",
+            model=self.model_cfg.name,
+            run=source.run,
+            netlist=source.netlist,
+        )
+        return entries
+
     def write_output(
         self,
         output_filepath=None,
@@ -367,7 +397,8 @@ class VlogFilelist:
         log_event(logger, logging.DEBUG, "filelist.write_start", output=output_filepath)
 
         model_filelist = self.model_cfg.get_filelist()
-        entries = self._extract(
+        entries = self._netlist_entries()
+        entries += self._extract(
             model_filelist, unroll, os.path.abspath(self.model_cfg.get_model_path())
         )
 
@@ -423,6 +454,7 @@ class VlogFilelist:
                 for path in profile.include_dirs
             )
             entries.extend(self._extract(profile.prepend_sources, True, anchor))
+        entries.extend(self._netlist_entries())
         entries.extend(self._extract(model.get_filelist(), True, anchor))
         if profile is not None:
             entries.extend(self._extract(profile.append_sources, True, anchor))

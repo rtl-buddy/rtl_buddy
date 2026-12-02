@@ -5,6 +5,7 @@ const sidebars = {
     'install',
     'quickstart',
     'tour',
+    'wafer-space',
     {
       type: 'category',
       label: 'Concepts',
@@ -28,6 +29,7 @@ const sidebars = {
         'concepts/synthesis',
         'concepts/pnr',
         'concepts/power',
+        'concepts/signoff',
         'concepts/phys',
         'concepts/fpga',
         'concepts/fpv',

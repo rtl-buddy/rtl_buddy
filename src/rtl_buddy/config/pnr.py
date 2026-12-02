@@ -29,6 +29,7 @@ from .pnr_cts import CTS_REPAIR_CLOCK_NETS_SPEC, CTS_SINK_CLUSTERING_SPEC
 from .pnr_global_route import GLOBAL_ROUTE_SPEC, PnrGlobalRouteFile
 from . import pnr_outline
 from .pnr_outline import Outline
+from .pnr_pad_ring import PNR_PAD_RING_SPEC, PnrPadRing, PnrPadRingFile, load_pad_ring
 from .pnr_platform import PnrRoutingLayersFile, PnrRunOverrides, read_run_overrides
 from .pnr_signoff import SIGNOFF_SPEC
 from .pnr_repair import (
@@ -229,6 +230,8 @@ class PnrFloorplanFile:
     pins_file: str | None = field(rename="pins-file", default=None)
     pin_snap: bool = field(rename="pin-snap", default=True)
     pins_complete: bool = field(rename="pins-complete", default=False)
+    # Pad instances along each die edge; the PDK's `pad-ring` places them.
+    pad_ring: PnrPadRingFile | None = field(rename="pad-ring", default=None)
 
 
 @dataclass
@@ -258,6 +261,8 @@ class PnrFloorplan:
     pins_complete: bool = False
     # A `macro-placement` hook places the macros instead of RTL-MP, so a `floorplan.macros` entry may orient a macro without locating it.
     macro_hook: bool = False
+    # The pads along each die edge; their bond pins are the top-level ports' terminals.
+    pad_ring: PnrPadRing | None = None
 
     def global_placement_blockages(self) -> list["PnrBlockage"]:
         """The blockages that exist only during `global_placement`."""
@@ -1568,6 +1573,9 @@ class PnrConfigFile:
     # `gds-allow-empty`: cells allowed to have no layout; names or case-sensitive fnmatch globs.
     gds_mode: str = field(rename="gds-mode", default=GdsMode.PREVIEW.value)
     gds_allow_empty: list[str] = field(rename="gds-allow-empty", default_factory=list)
+    # Run the PDK's `seal-ring` and `metal-fill` KLayout scripts on the streamed GDS. Typed loosely so `initialise` names a bad value.
+    seal_ring: Any = field(rename="seal-ring", default=False)
+    metal_fill: Any = field(rename="metal-fill", default=False)
     # `str` precedes the list so a single stage name is not read as characters.
     checkpoints: bool | str | list[str] = False
     # One OpenROAD session per stage, chained through the stage checkpoints.
@@ -1786,6 +1794,17 @@ class PnrConfigFile:
                 _refuse_side_on_outline(
                     f"pnr run '{self.name}': floorplan.pins[{i}]", pin
                 )
+        pad_ring = load_pad_ring(self.name, self.floorplan.pad_ring)
+        if pad_ring is not None:
+            self._check_pad_ring(shape)
+        for key, value in (
+            ("seal-ring", self.seal_ring),
+            ("metal-fill", self.metal_fill),
+        ):
+            if not isinstance(value, bool):
+                raise FatalRtlBuddyError(
+                    f"pnr run '{self.name}': {key} must be true or false, got {value!r}"
+                )
         if self.pdn_config is not None and not self.pdn_config:
             raise FatalRtlBuddyError(
                 f"pnr run '{self.name}': pdn-config must be a path to a Tcl file"
@@ -1868,6 +1887,7 @@ class PnrConfigFile:
                 pin_snap=self.floorplan.pin_snap,
                 pins_complete=self.floorplan.pins_complete,
                 macro_hook=macro_hook,
+                pad_ring=pad_ring,
             ),
             placement=placement,
             post_cts_repair=post_cts_repair,
@@ -1880,6 +1900,8 @@ class PnrConfigFile:
             gds_paths=gds_paths,
             gds_mode=gds_mode,
             gds_allow_empty=list(self.gds_allow_empty),
+            seal_ring=self.seal_ring,
+            metal_fill=self.metal_fill,
             checkpoints=CHECKPOINT_STAGES if self.stages else checkpoints,
             stages=bool(self.stages),
             hooks=hooks,
@@ -1903,6 +1925,40 @@ class PnrConfigFile:
             xfail_match=self.xfail_match,
         )
 
+    def _check_pad_ring(self, shape: dict) -> None:
+        """Reject what a pad ring replaces: the run's own port pins and port buffers, and a hardened abstract, whose ports would be pads."""
+        where = f"pnr run '{self.name}': floorplan.pad-ring"
+        if shape.get("die_area") is None:
+            raise FatalRtlBuddyError(
+                f"{where} needs floorplan.die-area and core-area; the pads sit "
+                "between the die edge and the core"
+            )
+        if _is_outline(shape["die_area"]) or _is_outline(shape["core_area"]):
+            raise FatalRtlBuddyError(
+                f"{where} needs a rectangular die-area and core-area; the pads "
+                "line the four die edges"
+            )
+        conflicts = [
+            key
+            for key, value in (
+                ("harden", self.harden),
+                ("floorplan.pins", self.floorplan.pins),
+                ("floorplan.pins-file", self.floorplan.pins_file),
+                ("floorplan.pins-complete", self.floorplan.pins_complete),
+                ("pin-constraints", self.pin_constraints),
+                (
+                    "buffer-ports",
+                    self.buffer_ports is not None and self.buffer_ports is not False,
+                ),
+            )
+            if value
+        ]
+        if conflicts:
+            raise FatalRtlBuddyError(
+                f"{where}: the pads' bond pins are the top-level ports, so the "
+                f"run cannot also set {', '.join(conflicts)}"
+            )
+
 
 #: The keys of one `pnr.yaml` run and its nested blocks, for the unknown-key check. `hooks` names its own points in `_normalise_hooks`.
 PNR_RUN_SPEC = KeySpec(
@@ -1914,6 +1970,7 @@ PNR_RUN_SPEC = KeySpec(
                 "blockages": KeySpec(PnrBlockageFile, many=True),
                 "pins": KeySpec(PnrPinFile, many=True),
                 "macros": KeySpec(PnrMacroFile, many=True),
+                "pad-ring": PNR_PAD_RING_SPEC,
             },
             removed={
                 "macro-placement": "rb places macros with RTL-MP; remove the "
@@ -1970,6 +2027,8 @@ class PnrConfig:
     gds_paths: list[str] = dc_field(default_factory=list)
     gds_mode: GdsMode = GdsMode.PREVIEW
     gds_allow_empty: list[str] = dc_field(default_factory=list)
+    seal_ring: bool = False
+    metal_fill: bool = False
     threads: int | str | None = None
     # The validated `resources:` block; None when unset.
     resources: PnrResources | None = None
@@ -2095,6 +2154,18 @@ class PnrConfig:
 
     def get_gds_allow_empty(self) -> list[str]:
         return list(self.gds_allow_empty)
+
+    def get_seal_ring(self) -> bool:
+        """Whether the PDK's seal ring script runs on the streamed GDS."""
+        return self.seal_ring
+
+    def get_metal_fill(self) -> bool:
+        """Whether the PDK's metal fill script runs on the streamed GDS."""
+        return self.metal_fill
+
+    def get_pad_ring(self) -> PnrPadRing | None:
+        """The run's `floorplan.pad-ring`, or None."""
+        return self.floorplan.pad_ring
 
     def get_threads(self) -> int | str | None:
         """Validated `threads:`: a positive int, `auto`, or None."""
