@@ -158,6 +158,7 @@ class RtlBuddyView:
         executable: str = "rtl-buddy-view",
         test_cfg: TestConfig | None = None,
         test_suite_dir: str | None = None,
+        artefact_dir: str | None = None,
     ):
         self.name = name
         self.model_cfg = model_cfg
@@ -187,10 +188,14 @@ class RtlBuddyView:
         self.stdout: str | None = None
         self.stderr: str | None = None
 
-        artefact_root = Path(suite_dir) / "artefacts" / "hier" / model_cfg.name
-        if test_cfg is not None:
-            # Keyed on (model, tb name): tests sharing a TB share the artefact.
-            artefact_root = artefact_root / "tb" / test_cfg.tb.name
+        if artefact_dir is not None:
+            # Caller-keyed, so runs that share a model keep separate filelists and logs.
+            artefact_root = Path(artefact_dir)
+        else:
+            artefact_root = Path(suite_dir) / "artefacts" / "hier" / model_cfg.name
+            if test_cfg is not None:
+                # Keyed on (model, tb name): tests sharing a TB share the artefact.
+                artefact_root = artefact_root / "tb" / test_cfg.tb.name
         artefact_root.mkdir(parents=True, exist_ok=True)
         self.artefact_dir = str(artefact_root)
 
