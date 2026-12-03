@@ -1,57 +1,26 @@
 ---
-description: Install the bundled agent skills, query version-matched local docs, and consume RTL Buddy's machine-readable command, graph, and log interfaces.
+description: Give a coding agent a hardware design brief and use RTL Buddy's bundled skills, local docs, and machine-readable results to follow the work from RTL to sign-off.
 ---
 
 # Agent use of rtl-buddy
 
-Use version-matched local docs and structured output to run RTL Buddy and interpret its results.
+Use RTL Buddy to give your coding agent a repeatable path from a design brief to a chip layout. Once the project has a manufacturing target, a process design kit (PDK), and the required tools, an agent can write the RTL and tests, run simulations, synthesize the design, place and route it, and run sign-off checks on the resulting GDS layout.
 
-## Find design context
+The agent can discover commands with `rb --help` and `rb <command> --help`, then read the [docs for the installed version](#local-docs-access). The [bundled skills](#bundled-agent-skills) guide it through each workflow, and [machine mode](#machine-mode) gives it structured results such as test verdicts and report paths. The project's YAML files describe the designs, tests, and flow settings. Keep them in version control alongside the RTL so you can review changes and rerun the same checks.
 
-Use the [design knowledge graph](concepts/graph.md) for relationships that need elaboration or cross config boundaries. Rebuild it after source or config changes, and refresh results after a regression:
+## Start from a design brief
 
-```bash
-rb --machine graph build
-rb --machine graph results
-rb --machine graph query "which tests cover SAND-FUNC-FLAG-C-ADD"
-rb --machine graph explain test:verif/demo_tiny_alu#flags
-rb --machine graph path cocotb_random module:demo_tiny_alu
-```
+If you’re new to RTL Buddy, ask your agent to walk you through creating a project from the template and running its first test. Give it [Quick Start](quickstart.md), or open your new repository in the agent if you’ve already created it.
 
-Use the graph to locate a source, then cite it with the returned `cite` information or:
+Tell the agent which target to use, what the design should do, and what you want to see when it finishes. Try this brief after setting up the wafer.space demo in the project template.
 
-```bash
-rb hier-query <model> source-snippet <instance-path>
-```
+> Use the wafer.space `0p5x0p5` slot and `5v` libraries. Make the counter advance by two and keep its existing pad wiring. Update the pad-level test to expect 198 on the 100th enabled clock edge. Run the RTL test, build the GDS, repeat the test on the routed netlist, and run all sign-off checks. Report the GDS path and each check's verdict.
 
-- A query exits 1 when nothing matches and 2 when no graph exists.
-- Request `--expand` only when the lean peer summaries are not enough; full node expansion costs more.
-- For a single-file question, or when the relevant config is smaller than a graph response, read the file directly.
-
-## Use the MCP server
-
-`rb mcp` exposes graph, coverage, physical-metrics, hierarchy, and live-hub operations as MCP tools over stdio. Install the optional SDK, then register the server:
-
-```bash
-uv add "rtl_buddy[mcp]"
-```
-
-```json
-{"mcpServers": {"rtl-buddy": {"command": "rb", "args": ["mcp"]}}}
-```
-
-Each response wraps the matching `--machine` payload as `{tool, ok, meta, payload}`. A command-level failure returns `ok: false` with an `error`; it is not a transport failure. The CLI offers the same operations when MCP is unavailable.
-
-The physical-metrics tools read the `phys-model.json` and `phys-manifest.json` that `rb synth` and `rb power` write. They run no EDA tool and need no hub.
-
-- `phys_runs` lists every run under the project, except `--run-tag` runs, with its power mode, activity, and configuration fingerprint. It supplies the `phys_dir` the other three tools take.
-- `phys_summary` limits both rankings to `limit`. `modules_limit` and `instances_limit` override it per ranking, and `"none"` omits a ranking.
-- `phys_module` and `phys_instance` return one module or instance. The model's `module` column holds RTL module names on the synthesis side and Liberty cell names on the power side; see [Physical Metrics](concepts/phys.md#what-the-module-join-can-answer) before attributing power to an RTL block.
-- `phys_focus` is available when a live hub is discovered.
+The local sign-off report records the outcome of the configured checks. wafer.space runs its own acceptance check after submission. [Tape Out on wafer.space](wafer-space.md)
 
 ## Bundled agent skills
 
-The wheel ships a version-matched skill family for Claude Code and Codex. The primary `rtl-buddy` skill routes advanced work to focused test, dispatch, graph, formal, and implementation skills.
+Use `rb skill install` to give Claude Code or Codex workflow guidance that matches your installed version of RTL Buddy. The main `rtl-buddy` skill helps the agent choose which commands to run. The companion skills cover testing, dispatch, design queries, formal verification, physical implementation, place-and-route, and sign-off.
 
 ```bash
 rb skill install
@@ -74,7 +43,7 @@ rb skill uninstall
 
 ## Local docs access
 
-The wheel includes the docs for its installed version, so they work offline and match the running release:
+`rb docs list` and `rb docs show` work offline and read the documentation shipped with the installed version of RTL Buddy.
 
 ```bash
 rb docs list
@@ -158,3 +127,46 @@ Each line of a machine-mode `rtl_buddy.log` is one JSON event:
 ```
 
 Switch on `event` and read its fields; do not parse `message`. For a test, `postproc.completed.result` and `.desc` are the verdict. A multi-suite run also writes a log in each suite directory.
+
+## Find design context
+
+Use the [design knowledge graph](concepts/graph.md) for relationships that need elaboration or cross config boundaries. Rebuild it after source or config changes, and refresh results after a regression:
+
+```bash
+rb --machine graph build
+rb --machine graph results
+rb --machine graph query "which tests cover SAND-FUNC-FLAG-C-ADD"
+rb --machine graph explain test:verif/demo_tiny_alu#flags
+rb --machine graph path cocotb_random module:demo_tiny_alu
+```
+
+Use the graph to locate a source, then cite it with the returned `cite` information or:
+
+```bash
+rb hier-query <model> source-snippet <instance-path>
+```
+
+- A query exits 1 when nothing matches and 2 when no graph exists.
+- Request `--expand` only when the lean peer summaries are not enough; full node expansion costs more.
+- For a single-file question, or when the relevant config is smaller than a graph response, read the file directly.
+
+## Use the MCP server
+
+`rb mcp` exposes graph, coverage, physical-metrics, hierarchy, and live-hub operations as MCP tools over stdio. Install the optional SDK, then register the server:
+
+```bash
+uv add "rtl_buddy[mcp]"
+```
+
+```json
+{"mcpServers": {"rtl-buddy": {"command": "rb", "args": ["mcp"]}}}
+```
+
+Each response wraps the matching `--machine` payload as `{tool, ok, meta, payload}`. A command-level failure returns `ok: false` with an `error`; it is not a transport failure. The CLI offers the same operations when MCP is unavailable.
+
+The physical-metrics tools read the `phys-model.json` and `phys-manifest.json` that `rb synth` and `rb power` write. They run no EDA tool and need no hub.
+
+- `phys_runs` lists every run under the project, except `--run-tag` runs, with its power mode, activity, and configuration fingerprint. It supplies the `phys_dir` the other three tools take.
+- `phys_summary` limits both rankings to `limit`. `modules_limit` and `instances_limit` override it per ranking, and `"none"` omits a ranking.
+- `phys_module` and `phys_instance` return one module or instance. The model's `module` column holds RTL module names on the synthesis side and Liberty cell names on the power side; see [Physical Metrics](concepts/phys.md#what-the-module-join-can-answer) before attributing power to an RTL block.
+- `phys_focus` is available when a live hub is discovered.

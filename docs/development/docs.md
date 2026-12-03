@@ -1,5 +1,5 @@
 ---
-description: Rules for concise, operational rtl_buddy documentation, including page types, content ownership, structure, review, and validation.
+description: Write RTL Buddy docs that help readers get started, complete a workflow, and look up exact behavior. Choose a page type, structure examples, and check the result.
 ---
 
 # Documentation Guidelines
@@ -8,42 +8,37 @@ These rules apply to `docs/`, the website and the local reference exposed by `rb
 
 ## Write Operational Documentation
 
-Help readers complete a task or make a decision with the current release.
+Lead with what the reader can do and why they would do it. Give enough context for someone new to RTL Buddy to take the first step.
 
-- Lead with what the feature does, when to use it, or the command to run.
-- Put prerequisites before the procedure and expected results after it.
-- Keep commands and their required context together.
-- Preserve constraints, defaults, failure behavior, and recovery steps.
-- Use present tense and describe current behavior only.
-- Remove origin stories, implementation chronology, release-by-release narration, and roadmap discussion. Put required upgrade history in `migrations.md`.
-- Delete commentary that does not change what a reader should do.
+- Give one tested path first. Put the starting directory, required tools and inputs, and any earlier results beside the commands that need them. Link to alternatives after the first path.
+- Explain unfamiliar terms where readers first need them. For example, “A regression runs tests from several suites and puts their results in one table.” Keep commands, YAML keys, filenames, and result labels exact. [Features Tour](../tour.md#run-a-regression)
+- Show how to tell the step worked. Name the output file, status, or change the reader should see. Give the first check or recovery action for failures the reader is likely to see. For the template’s first test, look for `PASS` beside `basic`. If the test cannot start, open `verif/demo_tiny_alu/rtl_buddy.log`. [Quick Start](../quickstart.md#run-your-first-test)
+- Keep constraints, defaults, and failure behavior where they affect the reader’s next step. Describe current behavior in the present tense. Put required upgrade history in `migrations.md`.
+- Write for whoever takes the next step. In instructions an agent will follow, address the agent directly. For example, “Read `rtl_buddy.log` and report the first error.”
 
-Prefer a short, complete page. Keep information required to use the feature safely.
+Keep the page short enough to scan and complete enough to use the feature safely.
 
 ## State Each Fact Once
 
 Give each rule, schema, or workflow one canonical home and link to it elsewhere.
 
-- Do not repeat CLI option reference already generated in `reference/cli.md`.
-- Do not copy YAML field definitions across concept pages; link to `reference/yaml.md`.
-- Fold new behavior into the section that owns it. Do not append a release note or correction to otherwise stale prose.
-- Merge overlapping sections. Delete superseded text instead of preserving both versions.
-- Keep page boundaries task-based. A page should answer one recognizable user need.
+- Link to `reference/cli.md` for command options and `reference/yaml.md` for YAML field definitions.
+- Fold new behavior into the section that owns it. Replace superseded text and merge overlapping sections.
 
 ## Structure for Retrieval
 
 Agents may fetch one section with `rb docs show slug#anchor`, so every H2 must make sense on its own.
 
-- Use descriptive headings based on tasks or decisions.
+- Name the reader’s task or decision in the heading. A heading such as “Find your simulation log” tells readers what they can do in that section.
 - Keep one topic per H2.
 - Start each section with its answer, then add commands, constraints, or examples.
-- Prefer short prose. Use lists for choices, procedures, and checklists; use tables only for comparison.
+- Prefer short prose. Use lists for choices, procedures, and checklists. Use tables for comparison.
 - Avoid H3 headings when separate H2 sections or tighter prose are clearer.
 - Keep examples minimal and runnable. Show only the fields or output relevant to the point.
 
 ## Frontmatter
 
-Every page except generated `reference/cli.md` starts with an accurate one- or two-sentence `description`:
+Start each page with an accurate one- or two-sentence `description`. The CLI reference generator supplies its own.
 
 ```markdown
 ---
@@ -53,32 +48,34 @@ description: One or two sentences describing what this page covers.
 # Page Title
 ```
 
-The description is the page summary in `rb docs list` and `rb docs show --machine`; agents use it to decide what to fetch. State what the page covers, not that it "explains" something. CI checks it with `scripts/check_docs_frontmatter.py --check`.
+`rb docs list` and `rb docs show --machine` use the description as the page summary. State what the reader will find on the page so people and agents can decide whether to open it. CI checks it with `scripts/check_docs_frontmatter.py --check`.
 
-Start content with one H1 and a sentence stating what the page helps the reader do. Use only necessary sections; do not add generic Overview, Background, or Conclusion sections.
+Start with one H1 and a sentence stating what the page helps the reader do. Include only sections the reader needs.
 
 ## Page Types
 
-Concept and guide pages under `concepts/`, plus `quickstart.md`, `install.md`, `agents.md`, and `migrations.md`, teach a reader how and why to use a feature. They must:
+Give each page one job.
 
-- Open with what the feature is and when or why to use it.
-- Build from motivation to mechanics.
-- Use scannable section headings.
-- Include runnable examples for non-trivial patterns.
-- Stay focused on one concept and avoid unexplained field enumeration.
+- The homepage tells readers what RTL Buddy helps them do and points them to a starting page for their goal.
+- Installation takes readers from prerequisites to a verified install. Keep tools for later workflows in the tool matrix.
+- Quick Start takes a new reader through one complete first result. Put paths for existing projects and later workflows after that result.
+- Features Tour and GUI Features show what real runs produce. Use a small excerpt or screenshot and point out what it shows. Put the setup needed to follow along near each example.
+- A task guide takes readers through one recognizable task. Name the file or setting to change and show how to check the result. A concept page explains when a feature helps and gives an example before covering its settings. Include runnable examples for non-trivial patterns.
 
-Reference pages are intentionally exhaustive. Evaluate `reference/cli.md` and `reference/yaml.md` for accuracy and completeness rather than narrative flow. Field tables, flag descriptions, and schema examples are appropriate there.
+The CLI and YAML references are exhaustive and organized for lookup. Use field tables, flag descriptions, and schema examples to document exact names, defaults, and constraints.
 
 ## Generated Pages
 
-`docs/reference/cli.md` is generated from CLI help by `scripts/gen_cli_reference.py`. Edit help strings in `src/rtl_buddy/rtl_buddy.py`, then regenerate; do not edit the page by hand. The generator owns its frontmatter, and CI auto-commits drift.
+`scripts/gen_cli_reference.py` generates `docs/reference/cli.md` from CLI help and supplies its frontmatter. Make edits in the help strings in `src/rtl_buddy/rtl_buddy.py`, then regenerate the page. CI auto-commits drift.
 
 ## Review Documentation
 
-For a repository-wide review:
+Read a guide from its stated starting point. Can you tell what you’ll get, what you need, where to start, and how to tell whether it worked? Check the changed example as written. If you rename a heading, check its website links and any `rb docs show slug#anchor` references.
+
+For a repository-wide review, check the full set of shipped pages.
 
 1. List the shipped pages with `uv run rb docs list`.
-2. Classify each page as a concept/guide or reference page.
+2. Identify each page’s job.
 3. Check each page against the authoring rules above.
 4. Compare `reference/cli.md` with `uv run rb --help` and relevant command help.
 5. Compare `reference/yaml.md` with `src/rtl_buddy/config/` for missing fields.
@@ -89,14 +86,14 @@ For a full review, report `Page | Type | Criterion | Status | Note`. For a targe
 
 ## Local Checks
 
-Run the docs checks before opening a PR that touches docs:
+Run both checks before opening a PR that touches docs.
 
 ```bash
 uv run python scripts/check_docs_frontmatter.py --check
 npm run build
 ```
 
-For CLI help changes, regenerate the CLI reference first:
+If you change CLI help, regenerate the reference before building.
 
 ```bash
 uv run python scripts/gen_cli_reference.py

@@ -5,6 +5,7 @@ const sidebars = {
     'install',
     'quickstart',
     'tour',
+    'gui-features',
     'wafer-space',
     {
       type: 'category',

@@ -6,6 +6,10 @@ This repository is the source of truth for the `rtl_buddy` Python CLI: implement
 
 This file is a stable orientation guide. Detailed rules live in the development documents below; update them there, not here.
 
+## Help users start a design project
+
+When a user wants to start their own RTL project, follow [Quick Start](docs/quickstart.md). Guide them through **Use this template** on the [RTL Buddy project template](https://github.com/rtl-buddy/rtl-buddy-project-template). Work in their new repository once it is cloned. Set up the locked Python environment, run the `basic` test, and report the verdict and the path to the simulation log. Use the [bundled skills](docs/agents.md#bundled-agent-skills) to guide later workflows.
+
 ## Read First
 
 - [Contributing](docs/CONTRIBUTING.md) — contributor entry point.
