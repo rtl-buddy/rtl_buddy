@@ -796,7 +796,7 @@ Testbench fields:
 
 ### Compile reservations
 
-Reservations inherit field by field from `cfg-dispatch.resources`, then `cfg-dispatch.compile`, then the suite's top-level `compile:`. A testbench can override that value for its own builds using `cpus`, `mem`, quoted `time`, `verilate:`, and [`modes:`](#per-mode-reservations). A simulation job that compiles its own inputs takes the greater of its simulation and compile values field by field.
+Reservations inherit field by field from `cfg-dispatch.resources`, then `cfg-dispatch.compile`, then the suite's top-level `compile:`. A testbench can override that value for its own builds using `cpus`, `mem`, quoted `time`, `verilate:`, and [`modes:`](#per-mode-reservations). A simulation job planned to compile its own inputs takes the greater of its simulation and compile values field by field. A fallback compile after a shared build goes missing uses the original simulation reservation.
 
 For a build job, aggregate only the builds for selected tests and apply the suite's reservation as the floor. Each phase of a split build aggregates separately.
 

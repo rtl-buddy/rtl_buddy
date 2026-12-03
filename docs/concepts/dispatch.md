@@ -139,7 +139,7 @@ Watch the console for submitted job IDs, progress, and cancellation or timeout m
 | What to inspect | Where to look |
 | --- | --- |
 | Submission and collection | Suite `rtl_buddy.log` |
-| Simulation worker and scheduler output | `artefacts/<test>/dispatch/rtl_buddy-<tag>.log` and `slurm-<tag>.log` |
+| Simulation worker and scheduler output | `artefacts/<test>/dispatch/rtl_buddy-<tag>.log` plus `slurm-<tag>.log` or `local-parallel-<tag>.log` |
 | Build or translation worker | `artefacts/.dispatch/build-rtl_buddy-*.log` or `verilate-rtl_buddy-*.log` |
 
 In the simulation paths, `<tag>` is the run ID or `single`. With [`--run-tag`](execution-context.md#namespace-concurrent-runs), look under `artefacts/.runs/<name>/`. Runs with several test configs in one directory can also have suite-specific subdirectories in `.dispatch/`.
@@ -160,7 +160,7 @@ An orphaned coverage job can still write to `cov_dir/`. Cancel it if you want to
 
 ## Retry license-queue timeouts
 
-Set `cfg-dispatch.retry.attempts` to retry simulation jobs that ran out of time waiting for a VCS license. The [retry settings](../reference/yaml.md#parallel-dispatch) control the delay. Read the per-attempt `slurm-<tag>-retry<N>.log`. Retries reuse the simulation log and get a separate `max-wait` window. For builds that wait on licenses, give `compile.time` headroom, lower `compile.parallel`, or request a license through Slurm if your cluster supports it.
+Set `cfg-dispatch.retry.attempts` to retry simulation jobs that ran out of time waiting for a VCS license. The [retry settings](../reference/yaml.md#parallel-dispatch) control the delay. Read the per-attempt scheduler log, such as `slurm-<tag>-retry<N>.log`. On `local-parallel`, the filename starts with `local-parallel-`. Retries reuse the simulation log and get a separate `max-wait` window. For builds that wait on licenses, give `compile.time` headroom, lower `compile.parallel`, or request a license through Slurm if your cluster supports it.
 
 ## Apply reservation advice
 
@@ -177,14 +177,15 @@ In machine output, read `payload.reservation_advice`. Each `edit_hint.file` is a
 | `OUT_OF_MEMORY` on Slurm or a local job exits 137 | On Slurm, raise the compile, translation, or test reservation named in the advice. For `local-parallel`, lower `-j`. |
 | Slurm refuses an array | Check the site limit and set [`max-array-size` or `max-array-tasks`](../reference/yaml.md#array-limits). |
 | `dispatch.submit_deferred` | The controller is temporarily refusing submissions. RTL Buddy retries for up to 30 minutes. Rerun after the controller accepts jobs if that window expires. |
-| `dispatch.submit_unanswered` | The controller may have queued the job. Use the printed `squeue` command and cancel the leftover job before rerunning. |
+| `dispatch.submit_unanswered` | The controller may have queued the job. Use the printed `squeue` command to check. If you find a leftover job, cancel it before rerunning. |
 | `dispatch.wait_poll_failed` | Check the submit host and cluster connection. The run still treats those jobs as outstanding. |
 | `dispatch.result_missing` | Inspect the job log and Slurm state for a kill, node failure, or failed dependency. A missing result counts as a failure. |
 
 ## Troubleshoot builds
 
 - **`dispatch.build_job_deduped` or `compile.build_lock_wait`** means another run is building for the same suite or directory. Check the job in `squeue` or `scontrol show job <id>`. If it's running or waiting for resources, let it finish and reuse its build.
-- **`build_job.group_input_drift` or `compile.build_stamp_rejected`** means tests sharing a build ended up with different inputs. Check for a hook that generates different bytes per test or host, and check for edits made during the run. Give tests that need different inputs their own builds.
+- **`build_job.group_input_drift`** means tests sharing a build ended up with different inputs. Check for a hook that generates different bytes per test or host. Give tests that need different inputs their own builds.
+- **`compile.build_stamp_rejected`** means the worker couldn't use the shared build it was assigned. Use the logged reason to check for a missing or invalid build record, changed inputs, or a path that differs across hosts.
 - **`compile.stamp_write_failed`** means the build could not save its result for the simulations. Check for a full or read-only filesystem and rerun.
 - **`build_job.released_build_changed` or `dispatch.binary_mismatch`** can mean another run rebuilt or removed files while simulations were using them. Rerun once the build directory is stable. Preserve compiled files while jobs still use them.
 - **`compile.prebuilt_stamp_invalid`** means the simulation job retried compilation with its own reservation. See its `compile.retry.log` for the result. Fix the changed inputs or give that job enough memory and time to compile.
