@@ -48,15 +48,7 @@ Open the PNG in `pnr/demo_tiny_alu_subsys/artefacts/demo_tiny_alu_subsys_pnr_nan
 
 ## Browse it live in the hub
 
-Open the hub to explore the design in a browser. Select a block in the schematic and the connected views can follow that selection. Put Verible's `verible-verilog-syntax` on `PATH` before starting. From the template root, build the design graph and start the hub. [Check the renderer setup](concepts/hier.md#install-the-renderer)
-
-```bash
-uv run rb graph build
-uv run rb hub start --serve-viewer --model demo_tiny_alu_subsys_top \
-    --models-file design/demo_tiny_alu_subsys/models.yaml
-```
-
-Open the local URL printed by `rb hub start`. The schematic and graph can use the design files you already have. To fill the coverage and area and power views, measure coverage and run synthesis and power analysis. Reload the landing page after the runs finish if a card is still disabled. [Measure coverage](tour.md#measure-coverage) · [Synthesize](tour.md#synthesize) · [Analyze power](tour.md#analyze-power)
+[Open the template schematic in the hub](concepts/hub.md#quick-start), then run `uv run rb graph build` from the template root to fill the graph. The other views use saved coverage, synthesis and power results. Run those steps and reload the hub landing page to enable their cards. [Measure coverage](tour.md#measure-coverage) · [Synthesize](tour.md#synthesize) · [Analyze power](tour.md#analyze-power)
 
 ![Hub start page with cards for the schematic, graph, coverage, and area and power](../static/img/tour/hub-index.png)
 

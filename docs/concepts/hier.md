@@ -4,7 +4,7 @@ description: See how instances are nested or connected in your design or testben
 
 # Hierarchy Rendering
 
-Use `rb hier` to see which instances sit inside a design or testbench. Start with a tree in the terminal, or draw a block diagram to follow connections. Use `rb hier-query` to find a specific instance, follow a port connection, or read the source lines for a block. [See a block diagram](../gui-features.md#draw-the-hierarchy)
+Use `rb hier` to see the instances in a design or testbench and how they connect. Use `rb hier-query` to look up a particular instance or a declaration. [See a block diagram](../gui-features.md#draw-the-hierarchy)
 
 ## Install the renderer
 
@@ -21,7 +21,7 @@ Use `--tool /absolute/path/to/rtl-buddy-view` to select a specific executable. I
 - Graphviz `dot`, to convert DOT to SVG or PNG.
 - `pyslang`, for `--frontend slang`.
 
-See [Installation](../install.md#external-tools-by-feature) for tool setup. If an older `rtl-buddy-view` package conflicts with `rtl-buddy-sch`, see [Known Issues](../known-issues.md#the-viewer-distribution-and-executable-have-different-names).
+If an older `rtl-buddy-view` package conflicts with `rtl-buddy-sch`, see [Known Issues](../known-issues.md#the-viewer-distribution-and-executable-have-different-names).
 
 ## Render a hierarchy
 
@@ -33,24 +33,7 @@ rb hier demo_top -c design/demo_top/models.yaml
 
 Look for a tree of instances under the model’s top module in the terminal. The command starts at the model’s `top:` setting, or uses the model name if `top:` is absent. If it cannot render the hierarchy, read `hier.log` in the [model’s artefact directory](#find-outputs-and-diagnose-failures).
 
-From the directory containing `models.yaml`, you can omit `-c`. Choose a format to save or process the result.
-
-```bash
-rb hier demo_top --format mermaid -o demo_top.mmd
-rb hier demo_top --format dot | dot -Tsvg -o demo_top.svg
-rb hier demo_top --format json -o demo_top.hier.json
-```
-
-RTL Buddy builds the renderer’s filelist from the model, stripping tool options and duplicate entries.
-
-| Format | Use |
-| --- | --- |
-| `tree` | Terminal inspection (default). |
-| `dot` | Graphviz input for diagrams. |
-| `mermaid` | Mermaid source for Markdown. |
-| `json` | Structured data for downstream tools. |
-
-Without `-o` the output goes to stdout and can be piped. With `-o` the renderer writes the file.
+From the directory containing `models.yaml`, you can omit `-c`. Use `--format` to choose `tree` (the default), `dot` for Graphviz, `mermaid` for Markdown, or `json` for scripts. Set `-o` to write a file or leave it out to use stdout. [CLI reference](../reference/cli.md#hier)
 
 ## Render a testbench hierarchy
 
@@ -95,13 +78,10 @@ These options need `rtl-buddy-sch >= 0.12.0`; older renderers fail with an upgra
 
 ## Query hierarchy data
 
-From the model directory, use `rb hier-query` to find where a module is instantiated, inspect one subtree, or follow its port connections. `source-snippet` prints the source lines for the named instance.
+From the model directory, find where a module is instantiated, then use an instance path from the result to see its source.
 
 ```bash
-rb hier-query demo_top find-module axi_arbiter
-rb hier-query demo_top subtree demo_top.u_fabric --format tree
 rb hier-query demo_top instances-of axi_arbiter
-rb hier-query demo_top port-connections demo_top.u_fabric.u_arb0
 rb hier-query demo_top source-snippet demo_top.u_fabric.u_arb0 --context 4
 ```
 
@@ -143,11 +123,10 @@ rtl_buddy resolves annotation paths from the current directory and checks that t
 
 ## Render a set of views in CI
 
-Run `rb hier-regression` from the project root to check that every view in your `hier.yaml` suites still renders. CI gets one verdict per view and a combined exit code.
+Run `rb hier-regression` from the project root to check that the views in your `hier.yaml` suites still render. Use `-c` and `-l` to select a regression file and level.
 
 ```bash
 rb hier-regression
-rb hier-regression -c ci/hier_regression.yaml -l 2
 ```
 
 `hier_regression.yaml` lists the `hier.yaml` suites, and each suite lists views: a model plus the render options to apply. See the [YAML reference](../reference/yaml.md#hieryaml) for both files.
