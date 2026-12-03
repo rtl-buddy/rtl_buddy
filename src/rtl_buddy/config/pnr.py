@@ -27,6 +27,8 @@ from .openroad_threads import validate_threads
 from .pdk import PLACEMENT_SPEC, PlacementFile, validate_placement
 from .pnr_cts import CTS_REPAIR_CLOCK_NETS_SPEC, CTS_SINK_CLUSTERING_SPEC
 from .pnr_global_route import GLOBAL_ROUTE_SPEC, PnrGlobalRouteFile
+from . import pnr_outline
+from .pnr_outline import Outline
 from .pnr_pad_ring import PNR_PAD_RING_SPEC, PnrPadRing, PnrPadRingFile, load_pad_ring
 from .pnr_platform import PnrRoutingLayersFile, PnrRunOverrides, read_run_overrides
 from .pnr_signoff import SIGNOFF_SPEC
@@ -213,8 +215,9 @@ class PnrFloorplanFile:
     utilization: float | int | None = None
     aspect: float | int | None = None
     core_margin: float | int | None = field(rename="core-margin", default=None)
-    die_area: list[float | int] | None = field(rename="die-area", default=None)
-    core_area: list[float | int] | None = field(rename="core-area", default=None)
+    # `[x0, y0, x1, y1]`, or a rectilinear outline `[[x, y], ...]`; `Any` so either reaches the check.
+    die_area: Any = field(rename="die-area", default=None)
+    core_area: Any = field(rename="core-area", default=None)
     core_cutouts: list[list[float | int]] = field(
         rename="core-cutouts", default_factory=list
     )
@@ -240,9 +243,9 @@ class PnrFloorplan:
     blockages: list[PnrBlockage] = dc_field(default_factory=list)
     pins: list[PnrPin] = dc_field(default_factory=list)
     macros: list[PnrMacro] = dc_field(default_factory=list)
-    # Explicit die and core rectangles in microns; when set, `utilization`, `aspect` and `core_margin` are unused.
-    die_area: tuple[float, float, float, float] | None = None
-    core_area: tuple[float, float, float, float] | None = None
+    # Explicit die and core areas in microns, each a rectangle `(x0, y0, x1, y1)` or an outline of `(x, y)` vertices; when set, `utilization`, `aspect` and `core_margin` are unused.
+    die_area: tuple[float, float, float, float] | Outline | None = None
+    core_area: tuple[float, float, float, float] | Outline | None = None
     # Rectangles carved out of the core: hard blockages with their rows cut.
     core_cutouts: list[tuple[float, float, float, float]] = dc_field(
         default_factory=list
@@ -267,13 +270,39 @@ class PnrFloorplan:
             b for b in self.blockages if b.lifetime is BlockageLifetime.GLOBAL_PLACEMENT
         ]
 
+    def is_polygon(self) -> bool:
+        """Whether the die or the core is an outline rather than a rectangle, so OpenROAD builds a polygon floorplan."""
+        return _is_outline(self.die_area) or _is_outline(self.core_area)
+
+    def is_outline_die(self) -> bool:
+        """Whether the die is an outline: pins snap to its edges, side rules are refused, and the abstract carries it on OVERLAP."""
+        return _is_outline(self.die_area)
+
+    def die_outline(self) -> Outline | None:
+        return _as_outline(self.die_area)
+
+    def core_outline(self) -> Outline | None:
+        return _as_outline(self.core_area)
+
     def ring_margin(self) -> float | None:
         """The narrowest core-to-die gap the floorplan asks for, in microns; None when only OpenROAD knows it."""
         if self.die_area is None or self.core_area is None:
             return self.core_margin
+        if self.is_polygon():
+            return pnr_outline.margin(self.core_outline(), self.die_outline())
         dx0, dy0, dx1, dy1 = self.die_area
         cx0, cy0, cx1, cy1 = self.core_area
         return min(cx0 - dx0, cy0 - dy0, dx1 - cx1, dy1 - cy1)
+
+
+def _is_outline(area) -> bool:
+    return area is not None and isinstance(area[0], tuple)
+
+
+def _as_outline(area) -> Outline | None:
+    if area is None:
+        return None
+    return area if _is_outline(area) else pnr_outline.from_rect(area)
 
 
 _MIN_BLOCKAGE_SPAN = 0.001 - 1e-9
@@ -639,8 +668,25 @@ def with_planner_files(run: str, fp: PnrFloorplan) -> PnrFloorplan:
     if fp.macros_file is not None:
         macros += _load_macros_file(run, fp.macros_file, fp.macro_hook)
     if fp.pins_file is not None:
-        pins += _load_pins_file(run, fp.pins_file)
+        loaded = _load_pins_file(run, fp.pins_file)
+        if _is_outline(fp.die_area):
+            for i, pin in enumerate(loaded):
+                _refuse_side_on_outline(
+                    f"pnr run '{run}': floorplan.pins-file {fp.pins_file} [{i}]", pin
+                )
+        pins += loaded
     return replace(fp, macros=macros, pins=pins)
+
+
+def _refuse_side_on_outline(where: str, pin: PnrPin) -> None:
+    """Refuse a side rule on an outline die: OpenROAD's `set_io_pin_constraint -region` fails on a polygon die, and its sides name only the bounding box."""
+    if pin.side is None:
+        return
+    raise FatalRtlBuddyError(
+        f"{where}: side {pin.side.value} needs a rectangular die; on an outline "
+        "die-area place each pin with a location, or keep a group together "
+        "with group: true and no side"
+    )
 
 
 #: The flow's stages in order. A staged run (`stages: true`) runs each in its own OpenROAD session; `--stop-after`, `--resume` and `--from` name them. `post_route_repair` runs only when `post-route-repair` is set.
@@ -1083,6 +1129,11 @@ class PnrPdnRing:
     spacing: float
     offset: float
 
+    @property
+    def extent(self) -> float:
+        """The µm the ring takes outside the core: offset + 2 x width + spacing."""
+        return self.offset + 2 * self.width + self.spacing
+
 
 @dataclass(frozen=True)
 class PnrPdnStripe:
@@ -1139,7 +1190,7 @@ def _load_pdn(run: str, entry: PnrPdnFile, ring_margin: float | None) -> PnrPdn:
             spacing=_positive(here, "spacing", entry.ring.spacing),
             offset=_positive(here, "offset", entry.ring.offset, zero=True),
         )
-        extent = ring.offset + 2 * ring.width + ring.spacing
+        extent = ring.extent
         if ring_margin is not None and extent > ring_margin + 1e-9:
             raise FatalRtlBuddyError(
                 f"{here}: the ring needs {extent:g} um outside the core "
@@ -1234,13 +1285,51 @@ def _load_rect(where: str, value) -> tuple[float, float, float, float]:
     return x0, y0, x1, y1
 
 
+def _load_area(where: str, value) -> tuple[float, float, float, float] | Outline:
+    """Validate a `die-area` or `core-area`: a rectangle `[x0, y0, x1, y1]`, or a rectilinear outline `[[x, y], ...]` of at least four vertices, in microns. A four-vertex outline is a rectangle and loads as one."""
+    if not (
+        isinstance(value, (list, tuple))
+        and value
+        and all(isinstance(v, (list, tuple)) for v in value)
+    ):
+        if isinstance(value, (list, tuple)) and len(value) == 4:
+            return _load_rect(where, value)
+        raise FatalRtlBuddyError(
+            f"{where} must be [x0, y0, x1, y1] or an outline [[x, y], ...] in "
+            f"microns, got {value!r}"
+        )
+    points = [
+        _number_pair(where, f"vertex {i}", v, "x, y") for i, v in enumerate(value)
+    ]
+    if len(points) > 1 and points[0] == points[-1]:
+        points.pop()
+    outline = tuple((round(x, 3), round(y, 3)) for x, y in points)
+    if any(x < 0.0 or y < 0.0 for x, y in outline):
+        raise FatalRtlBuddyError(
+            f"{where} is in die coordinates, which start at 0, got {value!r}"
+        )
+    problem = pnr_outline.problem(outline)
+    if problem is not None:
+        raise FatalRtlBuddyError(f"{where}: the outline {problem}")
+    if len(outline) == 4:
+        return pnr_outline.bbox(outline)
+    return outline
+
+
 def _inside(inner, outer) -> bool:
+    if _is_outline(inner) or _is_outline(outer):
+        return pnr_outline.inside(_as_outline(inner), _as_outline(outer))
     return (
         inner[0] >= outer[0]
         and inner[1] >= outer[1]
         and inner[2] <= outer[2]
         and inner[3] <= outer[3]
     )
+
+
+def _area_text(area) -> str:
+    """An area as the YAML spells it, for messages."""
+    return str([list(v) for v in area] if _is_outline(area) else list(area))
 
 
 def _load_floorplan_shape(run: str, fp: PnrFloorplanFile) -> dict:
@@ -1266,11 +1355,12 @@ def _load_floorplan_shape(run: str, fp: PnrFloorplanFile) -> dict:
                 f"{where}: die-area and core-area size the floorplan, so "
                 f"{', '.join(sizing)} cannot be set with them"
             )
-        die = _load_rect(f"{where}.die-area", fp.die_area)
-        core = _load_rect(f"{where}.core-area", fp.core_area)
+        die = _load_area(f"{where}.die-area", fp.die_area)
+        core = _load_area(f"{where}.core-area", fp.core_area)
         if not _inside(core, die):
             raise FatalRtlBuddyError(
-                f"{where}.core-area {list(core)} must lie inside die-area {list(die)}"
+                f"{where}.core-area {_area_text(core)} must lie inside die-area "
+                f"{_area_text(die)}"
             )
     cutouts = []
     for i, rect in enumerate(fp.core_cutouts):
@@ -1278,7 +1368,7 @@ def _load_floorplan_shape(run: str, fp: PnrFloorplanFile) -> dict:
         if core is not None and not _inside(cutout, core):
             raise FatalRtlBuddyError(
                 f"{where}.core-cutouts[{i}] {list(cutout)} must lie inside "
-                f"core-area {list(core)}"
+                f"core-area {_area_text(core)}"
             )
         cutouts.append(cutout)
 
@@ -1699,6 +1789,11 @@ class PnrConfigFile:
                 "publishes no abstract, so it cannot be harden: true"
             )
         shape = _load_floorplan_shape(self.name, self.floorplan)
+        if _is_outline(shape["die_area"]):
+            for i, pin in enumerate(pins):
+                _refuse_side_on_outline(
+                    f"pnr run '{self.name}': floorplan.pins[{i}]", pin
+                )
         pad_ring = load_pad_ring(self.name, self.floorplan.pad_ring)
         if pad_ring is not None:
             self._check_pad_ring(shape)
@@ -1837,6 +1932,11 @@ class PnrConfigFile:
             raise FatalRtlBuddyError(
                 f"{where} needs floorplan.die-area and core-area; the pads sit "
                 "between the die edge and the core"
+            )
+        if _is_outline(shape["die_area"]) or _is_outline(shape["core_area"]):
+            raise FatalRtlBuddyError(
+                f"{where} needs a rectangular die-area and core-area; the pads "
+                "line the four die edges"
             )
         conflicts = [
             key

@@ -13,7 +13,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from test_pnr import _capture_pnr_events, _make_pdk_cfg, _make_pnr_cfg, _one_event
-from test_pnr_floorplan_controls import _floorplan
+from pnr_floorplan_support import _floorplan
 from tcl_eval import _tcl_eval
 
 from rtl_buddy.config.pdk import PlacementFile
@@ -911,7 +911,9 @@ proc ord::microns_to_dbu {um} { return [expr {round($um * 1000)}] }
 array set ::m {orient R0 x 0 y 0 status PLACED}
 proc fake_core {cmd} { return [dict get {xMin 0 yMin 0 xMax 10000 yMax 10000} $cmd] }
 proc fake_die {cmd} { return [dict get {xMin -5000 yMin -5000 xMax 15000 yMax 15000} $cmd] }
-proc fake_master {cmd} { return [dict get {isBlock 1 getName M} $cmd] }
+proc fake_master {cmd} {
+    return [dict get {isBlock 1 getName M getObstructions {} getWidth 400 getHeight 600} $cmd]
+}
 proc fake_bbox {cmd} {
     set rotated [expr {$::m(orient) in {R90 R270 MXR90 MYR90}}]
     set w [expr {$rotated ? 600 : 400}]
@@ -951,7 +953,8 @@ proc fake_block {cmd args} {
 def test_a_later_orientation_applies_before_any_location(snap, expected):
     """Entry 0 locates `m`, entry 1 turns it: the location is the oriented box's corner."""
     script = (
-        _helper("macros.tcl")
+        _helper("outline.tcl")
+        + _helper("macros.tcl")
         + _FAKE_MACROS
         + f"""
 set entries [list [list {{floorplan.macros[0]}} m {{1.2345 2.0005}} {{}} {{}}] \\
@@ -988,7 +991,8 @@ def test_a_macro_outside_the_core_is_not_snapped_and_must_be_in_the_die(
     location, expected
 ):
     script = (
-        _helper("macros.tcl")
+        _helper("outline.tcl")
+        + _helper("macros.tcl")
         + _FAKE_MACROS
         + f"""
 set entries [list [list {{floorplan.macros[0]}} m {{{location}}} {{}} {{}}]]
@@ -1001,9 +1005,39 @@ if {{[catch {{rb::macros::apply fake_block {{m}} $entries {{100 1000}} 1000}} re
     assert _tcl_eval(script) == expected
 
 
+@pytest.mark.parametrize(
+    ("location", "expected"),
+    [
+        ("-4 4", "RB-FLOORPLAN-MACRO: -4000 4000 R0 m"),
+        (
+            "-2 -2",
+            "floorplan.macros[0]: macro m at (-2, -2) um, 0.400 x 0.600 um, does not "
+            "fit inside the die outline floorplan.die-area (floorplan.macros)",
+        ),
+    ],
+)
+def test_a_macro_outside_the_core_must_be_in_an_outline_die(location, expected):
+    """The die is the fake die without its lower-left corner below (-1, -1) um."""
+    script = (
+        _helper("outline.tcl")
+        + _helper("macros.tcl")
+        + _FAKE_MACROS
+        + f"""
+set RB_DIE_OUTLINE {{-1000 -5000 15000 -5000 15000 15000 -5000 15000 -5000 -1000 -1000 -1000}}
+set entries [list [list {{floorplan.macros[0]}} m {{{location}}} {{}} {{}}]]
+if {{[catch {{rb::macros::apply fake_block {{m}} $entries {{100 1000}} 1000}} result]}} {{
+}} else {{
+    set result [lindex $::printed end]
+}}
+"""
+    )
+    assert _tcl_eval(script) == expected
+
+
 def test_a_key_set_inline_and_in_the_file_fails_naming_both():
     script = (
-        _helper("macros.tcl")
+        _helper("outline.tcl")
+        + _helper("macros.tcl")
         + _FAKE_MACROS
         + """
 set entries [list [list {floorplan.macros[0]} m {} R180 {}] \\

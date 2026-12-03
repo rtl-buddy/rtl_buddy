@@ -4,17 +4,15 @@ import textwrap
 from importlib.resources import files
 
 import pytest
-from test_pnr_floorplan_controls import _floorplan, _load, _render
+from pnr_floorplan_support import _floorplan, _load, _platform, _render
 from tcl_eval import _tcl_eval
 
-from rtl_buddy.config.pdk import PdkConfig, PdkConfigFile, PdkPinLayersFile
 from rtl_buddy.config.pnr import (
     PinSide,
     PnrPin,
     PnrPinFile,
     PnrSuiteConfig,
 )
-from rtl_buddy.config.pnr_platform import PnrPlatformConfig, PnrPlatformConfigFile
 from rtl_buddy.errors import FatalRtlBuddyError
 from rtl_buddy.tools import pnr_abstract
 
@@ -177,23 +175,6 @@ def test_nearest_edge_picks_the_closest_die_edge():
         for x, y in ((0, 200), (990, 100), (500, 3), (500, 399), (30, 20))
     ]
     assert results == ["left", "right", "bottom", "top", "bottom"]
-
-
-def _platform(tmp_path):
-    pdk = PdkConfig(
-        PdkConfigFile(
-            pin_layers=PdkPinLayersFile(horizontal="metal3", vertical="metal2"),
-            name="p",
-            site="core",
-            corners={"typ": "pdk/typ.lib"},
-            tech_lef="pdk/tech.lef",
-            macro_lef="pdk/cells.lef",
-        ),
-        str(tmp_path / "root_config.yaml"),
-    )
-    return PnrPlatformConfig(
-        PnrPlatformConfigFile(name="p", pdk="p", cts_buffer="B"), lambda _n: pdk
-    )
 
 
 def test_pins_enter_the_config_digest_only_when_set(tmp_path):
