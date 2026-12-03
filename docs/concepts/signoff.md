@@ -4,13 +4,11 @@ description: Check a finished layout with `rb signoff`, running the PDK's KLayou
 
 # Sign-off
 
-`rb signoff` checks a layout before tape-out. It reads the GDS and powered netlist of a finished `rb pnr` run, or a layout you name, and runs the checks the PDK configures: KLayout rule decks (DRC, antenna, density), Magic DRC, and LVS by Magic extraction compared with Netgen. A run can add external acceptance commands, such as a foundry's or shuttle's own precheck. The run ends with one verdict and a result for each check.
-
-Sign-off does not re-run P&R. It reads the run's `<top>.gds` and `<top>.routed.pwr.v`, so `rb pnr <run> -c <pnr.yaml> --gds` must have finished first.
+Use `rb signoff` to check a finished layout before tape-out. It reads the GDS layout and the netlist with its power connections. Run the checks for your process and, if needed, add your foundry or shuttle's acceptance command. The result shows which checks passed and which need attention.
 
 ## Install the sign-off tools
 
-The PDK checks need KLayout, Magic and Netgen on `PATH`. A run that uses only some checks needs only their tools. Check them with:
+The checks supplied by a process design kit (PDK) use KLayout, Magic and Netgen. Put the tools for your chosen checks on `PATH`. To check the tools for sign-off, run:
 
 ```bash
 rb tool-check --required-for signoff
@@ -20,7 +18,7 @@ A check whose tool is missing ends in `ERROR` and names `rb tool-check --explain
 
 ## Write a sign-off run
 
-A `signoff.yaml` run names the P&R run to check, by name and `pnr.yaml`:
+Start with a completed `rb pnr <run> -c <pnr.yaml> --gds` run. Make sure its process design kit already defines the [checks to run](#configure-the-pdk). Save this example as `signoff/signoff.yaml` for a run named `chip_pnr` in `pnr/pnr.yaml`:
 
 ```yaml
 rtl-buddy-filetype: signoff_config
@@ -31,11 +29,15 @@ runs:
     pnr-path: ../pnr/pnr.yaml
 ```
 
+From the project root, run:
+
 ```bash
-rb signoff chip
+rb signoff chip -c signoff/signoff.yaml
 ```
 
-The layout is `<pnr dir>/artefacts/<run>/<top>.gds`, the netlist `<top>.routed.pwr.v`, and the PDK the one the P&R run's platform uses. To check a layout that `rb pnr` did not write, give `gds` and `pdk` instead, with `netlist` for LVS and `top` when the top cell is not named after the file.
+Look for `PASS` and the per-check verdicts in `signoff/artefacts/chip/result.json`. If a check reports `FAIL` or `ERROR`, read its report and log under `signoff/artefacts/chip/<check>/`. For a walkthrough with a complete template layout and shuttle checks, see [Tape Out on wafer.space](../wafer-space.md#check-the-gds-and-submit-it).
+
+The layout is `<pnr dir>/artefacts/<run>/<top>.gds`, the netlist `<top>.routed.pwr.v`, and the PDK the one the P&R run's platform uses. To check a layout produced by another flow, set `gds` and `pdk`. Set `netlist` for LVS and set `top` if the top cell has a different name from the file.
 
 ## Read the results
 
@@ -60,7 +62,7 @@ The run is `PASS` when no check is `ERROR` and every non-advisory check passed. 
 
 ## Configure the PDK
 
-The `signoff-tools:` block of a `cfg-pdks` entry names the decks and setup files. Each block is optional, and each one present makes checks available:
+Set `signoff-tools:` on a `cfg-pdks` entry to select the rule files and tool settings for your process. Design-rule checks (DRC) look for shapes that break manufacturing rules. Layout versus schematic (LVS) compares the connections in the layout with the intended circuit. Add blocks for the checks you need.
 
 | Block | Check names | What runs |
 |---|---|---|
@@ -129,7 +131,10 @@ An `external.<name>` entry runs a command on the layout. It passes when the comm
         env: {PRECHECK_MODE: strict}
 ```
 
-`command`, `cwd` and `env` values may use `{gds}`, `{netlist}`, `{top}`, `{check_dir}` (the check's own artefact directory) and `{cpus}`; write `{{` and `}}` for literal braces. In a string command, each value goes in shell-quoted, so a path with spaces or shell characters stays one argument; write the placeholder without quotes of your own. A list command gets the values as they are. A relative `cwd` is relative to `signoff.yaml` after its placeholders are filled; without `cwd` the command runs in `{check_dir}`. Its output goes to `<check_dir>/<name>.log`. A command that cannot start, including a shell exit of 126 or 127, is an `ERROR`. The command inherits rb's environment, including the `PATH` of the Python environment rb runs from; a Python tool that starts `python3` itself needs its own environment first on `PATH`, for example `command: "PATH=/opt/precheck/.venv/bin:$PATH python precheck.py --input {gds}"`. An external check's name cannot be `lvs`, `magic-drc` or `dispatch`, or start with `klayout-` or `result.json`: those name built-in checks and the run's own files.
+- Use `{gds}`, `{netlist}`, `{top}`, `{check_dir}` (the check's own artefact directory), or `{cpus}` in `command`, `cwd` and `env`. Write `{{` and `}}` for literal braces. In a string command, leave the placeholders unquoted. RTL Buddy quotes their values for the shell. A list command receives each value as a literal argument.
+- A relative `cwd` resolves from `signoff.yaml` after substitution. The default is `{check_dir}`. Look for the command's output in `<check_dir>/<name>.log`. A command that cannot start, including a shell exit of 126 or 127, is an `ERROR`.
+- The command inherits RTL Buddy's environment. If it launches `python3` and needs a different Python environment, put that environment first on `PATH`. For example, use `command: "PATH=/opt/precheck/.venv/bin:$PATH python precheck.py --input {gds}"`.
+- Choose a name separate from the built-in checks and output files. The reserved names are `lvs`, `magic-drc` and `dispatch`, and the reserved prefixes are `klayout-` and `result.json`.
 
 ## Run the checks on Slurm
 

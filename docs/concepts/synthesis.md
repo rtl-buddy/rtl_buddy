@@ -4,7 +4,7 @@ description: Configure and run Yosys synthesis with optional OpenROAD timing ana
 
 # Synthesis
 
-`rb synth` runs one or more synthesis runs from `synth.yaml`. Each run resolves RTL through a model file, then writes a netlist and reports under the config directory.
+Use `rb synth` to turn RTL into a netlist of logic cells. Start with generic synthesis to check that your design can synthesize. Map it to a cell library when you need an area or timing estimate or a netlist for place-and-route. `synth.yaml` names the RTL model and the options for each run.
 
 ## Install the tools
 
@@ -30,9 +30,18 @@ yosys -V
 
 ## Run synthesis
 
+To try generic synthesis, start from the root of a [configured template project](../quickstart.md) with [Yosys installed](#install-the-tools). The template's small ALU run uses generic cells, so it needs no process design kit (PDK).
+
 ```bash
-rb synth --list -c synth/block/synth.yaml
-rb synth block_openroad -c synth/block/synth.yaml
+uv run rb synth demo_tiny_alu_synth_generic -c synth/demo_tiny_alu/synth.yaml
+```
+
+Look for `PASS` and `synth/demo_tiny_alu/artefacts/demo_tiny_alu_synth_generic/synth.rtlil`, the generic netlist. If the run fails, read `synth.log` beside it. For a netlist that layout can use, follow the [Features Tour's mapped synthesis example](../tour.md#synthesize).
+
+Use `--list` to see a suite's named runs. To run multiple synthesis suites, use a regression manifest:
+
+```bash
+rb synth --list -c synth/demo_tiny_alu/synth.yaml
 rb synth-regression -c synth_regression.yaml --reg-level 1000
 ```
 
@@ -47,7 +56,7 @@ synth-configs:
 
 ## Interpret results
 
-Mapped runs report gates and area. A constrained Yosys run reports WNS as clock period minus critical-path delay. OpenROAD reports actual WNS and TNS: negative values are violations, and TNS 0 means no endpoint has negative slack.
+Mapped runs report gate count and area. For a constrained Yosys run, worst slack (WNS) is the clock period minus critical-path delay. OpenROAD reports worst slack and total negative slack (TNS) from its timing analysis. Negative slack means a path missed timing, and a TNS of 0 means every reported endpoint met its constraint.
 
 Without the effort's `openroad.repair`, OpenROAD times Yosys' netlist as mapped, with no buffering or resizing. One unbuffered high-fanout net, such as a pipeline enable, can then dominate WNS. A constrained OpenROAD run records `timing_repaired` in `--machine` output and labels its description `(pre-repair timing)` or `(repaired timing)`. Turn on `repair` before reading WNS as a measure of logic depth.
 
@@ -90,7 +99,7 @@ A power run for the same top in the same artefact directory fills the model's pe
 | `yosys` | Yosys and ABC | Uses the shortest SDC clock period | Gates, area, WNS |
 | `openroad` | Yosys mapping, then OpenROAD STA | Reads the full multi-clock SDC | Gates, area, WNS, TNS |
 
-Use `yosys` for technology-independent synthesis or a quick mapped result. Use `openroad` when timing must respect multiple clocks: a Yosys run passes only the shortest `create_clock` period to ABC and warns when there are several.
+Use `yosys` for technology-independent synthesis or a quick mapped result. Use `openroad` when timing must respect multiple clocks. A Yosys run passes only the shortest `create_clock` period in the SDC timing constraints to ABC and warns when there are several.
 
 ## Define synthesis runs
 
@@ -121,7 +130,7 @@ syntheses:
     reglvl: 0
 ```
 
-Paths resolve from `synth.yaml`. The synthesis top is the model's root module: its `top:` in `models.yaml`, defaulting to the model name. `platform` enables Liberty mapping. Use `lef-paths` and `lib-paths` for block-specific hard macros, and `tool_overrides` for backend options with no portable equivalent. All fields are in [YAML Formats: synth.yaml](../reference/yaml.md#synthyaml).
+Paths resolve from `synth.yaml`. The synthesis top is the model's root module. Set it with `top:` in `models.yaml`, or use the model name as the default. Set `platform` to map to the cells described in a Liberty library. Use `lef-paths` and `lib-paths` for block-specific hard macros, and `tool_overrides` for backend-specific options. [YAML reference](../reference/yaml.md#synthyaml)
 
 ## Configure tools and the PDK
 
@@ -436,9 +445,7 @@ cfg-synth-efforts:
 
 ## Run ABC in batch mode
 
-Yosys 0.64 on Linux keeps one `yosys-abc` process alive and sends it each ABC script over a pipe. It waits for `yosys-abc` to echo the `source <TMPDIR>/.../abc.script` line after its prompt. With `TERM` unset, readline assumes an 80-column screen and echoes a long line scrolled sideways, so the prompt never arrives and both processes block. Since rtl_buddy 6.81.0, every Yosys launch gets `COLUMNS=100000`, which keeps the echo on one line.
-
-If a run still stops after ABC with `output.blif` written, set `abc-persistent: false`:
+If a run stalls after ABC writes `output.blif`, set `abc-persistent: false` to run each ABC script in a separate process. RTL Buddy sets `COLUMNS=100000` by default to keep long ABC script paths from stalling a persistent process when `TERM` is unset.
 
 ```yaml
 cfg-synth-tools:

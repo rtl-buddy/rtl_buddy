@@ -4,13 +4,13 @@ description: Run OpenROAD gate-level power analysis from synthesis or P&R output
 
 # Power Analysis
 
-`rb power` runs OpenROAD `report_power` on a mapped design and reports total, internal, switching, and leakage power. FPGA runs report Vivado power directly and do not use this command.
+Use `rb power` to estimate how much power your design uses. Start from a mapped netlist for an early estimate. Use a routed layout to account for the clock tree and wire capacitance, and add signal activity from a simulation when you want to measure a particular workload. For an FPGA, see [Read power results](fpga.md#read-power-results).
 
 ## Install OpenROAD
 
 OpenROAD 25Q1 or newer must be on `PATH` or configured under `cfg-power-tools`. Only `tool: openroad` is supported; other tools report `SKIP`.
 
-The run's `platform` names a `cfg-pnr-platforms` entry that supplies the PDK and Liberty corner; see [Place-and-Route: Configure the physical platform](pnr.md#configure-the-physical-platform). A platform with `corners:` analyses every listed corner in one session and one SDC mode; see [Place-and-Route: Sign off at several corners](pnr.md#sign-off-at-several-corners) and [Quirks & Known Issues](../known-issues.md#rb-power-times-every-corner-in-one-sdc-mode).
+The run's `platform` names a `cfg-pnr-platforms` entry. It selects the process design kit (PDK) and the Liberty cell library for the timing corner. A platform with `corners:` analyses every listed corner in one session and one SDC mode. [Configure the physical platform](pnr.md#configure-the-physical-platform), [Known Issues](../known-issues.md#rb-power-times-every-corner-in-one-sdc-mode)
 
 ## Choose the design source
 
@@ -22,6 +22,8 @@ The run's `platform` names a `cfg-pnr-platforms` entry that supplies the PDK and
 The `synth` source suits early leakage and activity comparisons but underestimates switching, which lacks wire capacitance. Use `pnr` for a post-route estimate; if the routed ODB is missing, rerun `rb pnr`.
 
 ## Define power runs
+
+Save this configuration as `power/demo/power.yaml`. The first run uses a mapped netlist you built with `rb synth`. The second uses a routed design and a SAIF file, which records how often signals transition and how long they spend at each logic value.
 
 ```yaml
 rtl-buddy-filetype: power_config
@@ -64,9 +66,18 @@ All fields are in [YAML Formats: power.yaml](../reference/yaml.md#poweryaml).
 
 ## Run power analysis
 
+From the project root, run the static analysis after the mapped synthesis run has finished:
+
+```bash
+rb power demo_power_static -c power/demo/power.yaml -l 1000
+```
+
+Look for `PASS` and the `Total` row in `power/demo/artefacts/demo_power_static/power.rpt`. If the run fails, read `power.log` in the same directory. To measure a workload, [capture SAIF activity](#capture-saif-activity) or follow the [Features Tour's routed template example](../tour.md#analyze-power).
+
+Use `--list` to see the suite's runs or run several suites with a regression manifest:
+
 ```bash
 rb power --list -c power/demo/power.yaml
-rb power demo_power_saif -c power/demo/power.yaml
 rb power-regression -c power_regression.yaml -l 1000
 ```
 
@@ -116,10 +127,10 @@ Before applying any activity, the script runs `sta::update_generated_clks` after
 
 ## Capture SAIF activity
 
-Convert a debug waveform with `rb saif`, then run the analysis:
+From the project root, run the debug test with its suite config. Convert the FST waveform with `rb saif`, then use the result with the routed design:
 
 ```bash
-rb -M debug test csr_smoke
+rb -M debug test csr_smoke -c verif/demo/tests.yaml
 rb saif verif/demo/artefacts/csr_smoke/dump.fst \
   verif/demo/artefacts/csr_smoke/dump.saif
 rb power demo_power_saif -c power/demo/power.yaml -l 1000
@@ -150,7 +161,7 @@ The fields go in `--machine` output. `activity_annotation.rpt` holds the counts 
 
 ## Check the trace's clock rates
 
-OpenSTA does not take an SDC clock network's activity from the trace. When it builds the activities `report_power` uses, it seeds none at a clock's source (`Power::seedActivities` in OpenSTA's `power/Power.cc`), and a clock-network pin that propagation never sets gets the clock's own rate, two transitions per period (`Power::findActivity`). A clock that the trace has stopped, or running at another frequency than the SDC's, is therefore costed as running at the SDC period, while `report_activity_annotation` counts its pins as annotated. A clock network that a data input reaches, such as the output of a clock-gating cell, takes propagated activity and is not affected.
+If a clock stops in simulation or runs at a different rate, check which rate OpenROAD used for power. Pins on the SDC clock network that have no propagated activity use the SDC clock period, at two transitions per period. `report_activity_annotation` can still count them as trace-annotated. A clock network reached by a data input, such as the output of a clock-gating cell, can receive propagated activity.
 
 A SAIF run compares each pin in `activity_annotated_clock` with the SAIF's own record for it. The SAIF's transition density is `TC` over `DURATION` times `TIMESCALE` and its duty `T1` over `DURATION`, as `read_saif` computes them. A pin disagrees when the two densities differ by more than `activity.clock-rate-tolerance` (default `0.1`, 10%) of the rate `report_power` used. The default allows for a trace that is not a whole number of periods long or whose clock starts after a short window; a stopped clock, or one at half or twice the SDC rate, is far outside it.
 
@@ -188,9 +199,7 @@ A failing run names the clocks and both rates in its description, such as `the S
 
 The default fails only where the reported watts are too low for the simulated workload, which a sign-off reading of the totals would miss. A slower or stopped clock overstates them, the safe side, and a testbench run at a slower clock than the SDC is common, so it warns. Set `fail` where the watts must describe the workload in both directions, or `warn` to measure with the SDC's clock rates on purpose.
 
-Upgrading: a SAIF run whose testbench clock is faster than its SDC clock passed before the check existed and now fails. Align the testbench clock with the SDC and capture the trace again, or set `activity.clock-rate-check: warn` on the run.
-
-A VCD run, or a run with `activity.origin-census: false`, cannot be checked. Unset, the check skips it and the run behaves as before; a written `fail-above` or `fail` fails setup instead, so a gate that cannot run never reads as one that passed. Neither option is in the options digest, since neither changes the watts.
+The clock-rate check requires SAIF and the activity origin census. With VCD or `activity.origin-census: false`, the default check skips. An explicit `activity.clock-rate-check: fail-above` or `fail` fails setup in either case. Neither option is in the options digest because neither changes the watts.
 
 When a clock disagrees:
 

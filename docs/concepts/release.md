@@ -4,7 +4,13 @@ description: Cut an obfuscated and encrypted customer release of a design with r
 
 # Customer releases
 
-`rb release` turns a design model into a source drop for an outside consumer. By default every shipped design file is comment-stripped, obfuscated and encrypted. The package also carries a testbench the consumer runs to check their tool setup, the design's constraints rewritten for the released names, release notes and user guides. Before the package is accepted, the flow runs that testbench on the original sources, on the obfuscated sources and on the unpacked package, and requires the same result from each.
+Use `rb release` to package a design for a customer. The package contains protected source files, a testbench the customer can use to check their setup, and any release notes and user guides you supply. When you ship timing constraints, the flow rewrites the object names to match the protected sources.
+
+## Install the tools
+
+`rb release` needs `verible-verilog-obfuscate` (part of Verible), Synopsys VCS for IEEE-1735 encryption, and the tools your verification command runs. Check with `rb tool-check --required-for release`. If you ship rewritten timing constraints, you also need the `tcl` constraint reader, which uses Python's `tkinter`. Run `rb tool-check` to see which reader is active. [Tool Dependency Check](tool-check.md)
+
+## Try a release before archiving it
 
 Each release is driven by one `release.yaml`. A project with several deliverables keeps one directory per deliverable, each with its own `release.yaml`, notes, documents and name maps:
 
@@ -19,20 +25,21 @@ release/
     tb/                     # the release testbench and its run script
 ```
 
-Run it from that directory, or pass `-c`:
+Define the design model, testbench and verification command in `release.yaml`. Use the [YAML reference](../reference/yaml.md#releaseyaml) to set package contents and file protection. Start with a trial to build and verify the package without archiving its name map or internal manifest. From the project root, run:
 
 ```bash
-rb release                               # release.yaml in the current directory
-rb release -c release/acme_cut/release.yaml
-rb release --trial                       # full run, verification included; nothing is archived
+rb release -c release/acme_cut/release.yaml --trial
+```
+
+Look for a passing result and `<name>-<version>.tar.gz` under `release/acme_cut/artefacts/<name>-<version>/`. The flow checks the testbench on the original sources, the renamed sources and the unpacked package. If verification fails, read the logs in `verify/` beside the package output. [Verification](#verification)
+
+Run `rb release -c release/acme_cut/release.yaml` from a clean tree when you want to archive a verified release. From the directory containing `release.yaml`, omit `-c` and use these options for specific tasks:
+
+```bash
 rb release --allow-dirty --no-verify     # quick look from a work-in-progress tree
 rb release --reproduce /path/to/maps/1.0.0.json   # at the release's commit: re-cut it and compare
 rb release --csr-only                    # write only the customer register map
 ```
-
-## Install the tools
-
-`rb release` needs `verible-verilog-obfuscate` (part of the Verible release) and Synopsys VCS for IEEE-1735 encryption, plus whatever the verification command runs. Check with `rb tool-check --required-for release`. Constraint rewriting needs the `tcl` constraint reader, that is, a Python with `tkinter`; `rb tool-check` reports which reader is active (see [Tool Dependency Check](tool-check.md)).
 
 ## What is protected, and how
 
@@ -47,7 +54,7 @@ A testbench defaults to neither obfuscated nor encrypted. `design.files` and `te
 
 ### Which names are kept
 
-The obfuscator is lexical: it renames a spelling everywhere it appears. The flow seeds its map with the names that must not change, and they are kept in every file:
+Obfuscation renames a spelling everywhere it appears in the source. The name map keeps the names the customer and the readable testbench need to use:
 
 - the top module's name, ports and parameters, and those of every module in `design.preserve.interfaces`;
 - module, port and parameter names declared by external files, so instances of vendor cells still bind;
@@ -66,7 +73,7 @@ The map and an internal manifest are copied into `maps/` only for a release cut 
 
 ## Reproducing a release
 
-Verible picks new names on every run, and IEEE-1735 encryption uses a fresh session key every time. So a release cannot be rebuilt byte for byte from its commit alone, but it can be rebuilt exactly from its commit and its archived map:
+Use the archived manifest and map to verify that a release can be built again from its original commit. The map keeps the published names stable. IEEE-1735 encryption uses a fresh session key on each run, so compare the plaintext digests recorded in the manifest.
 
 - the internal manifest (`maps/<version>.json`) records the commit, the tool versions and, for every shipped file, the SHA-256 of its source and of its plaintext before encryption;
 - `rb release --reproduce <manifest>`, run at that commit, re-cuts the release with every name pinned to the archived map and fails unless every file's plaintext matches. It archives nothing;
