@@ -19,7 +19,7 @@ rtl-buddy-cdc 0.3.x treats `xpm_cdc_*` instances as dual-clock blackboxes. It re
 
 ## Filelist `+incdir+` needs rtl-buddy-cdc 0.7 or later
 
-`rb cdc` and the hub's domain-map build pass each `+incdir+` to rtl-buddy-cdc as `--incdir`, but only when `rtl-buddy-cdc lint --help` lists that option (rtl-buddy-cdc#311, released after 0.6.0). An older analyzer gets no include directories, and the run warns `cdc.filelist_incdirs_unsupported`, naming the directories. A header that resolves only through one of them then fails with `Cannot find include file`. Upgrade with `uv tool install -U rtl-buddy-cdc`, write the `` `include `` path relative to the including file, or use the `vivado` cdc tool.
+`rb cdc` and the hub's domain-map build pass each `+incdir+` to rtl-buddy-cdc as `--incdir`, but only when `rtl-buddy-cdc lint --help` lists that option. An older analyzer gets no include directories, and the run warns `cdc.filelist_incdirs_unsupported`, naming the directories. A header that resolves only through one of them then fails with `Cannot find include file`. Upgrade with `uv tool install -U rtl-buddy-cdc`, write the `` `include `` path relative to the including file, or use the `vivado` cdc tool.
 
 ## Coverage totals are per elaboration by default
 
@@ -40,16 +40,11 @@ rtl_buddy scores a xezim toggle bit as hit only when it both rose and fell, whil
 
 ## Coverage merging runs in the submitting process without a Slurm backend
 
-Under `--dispatch slurm` the coverage tail (merge, model build, LCOV exports and manifest) runs as one job sized by `cfg-dispatch.coverage` (see [Run the coverage tail as a job](concepts/dispatch.md#run-the-coverage-tail-as-a-job)). Without dispatch, and under `--dispatch local-parallel`, it runs in the process that invoked `rb`.
-
-- A few hundred inputs can peak in the gigabytes. A memory cap on that host can kill the merge; coverage then reports `FAIL` and the command exits 1 (see [Read a failed merge](concepts/coverage.md#read-a-failed-merge)).
-- The merge has no time limit unless `cfg-coverage` sets `merge-timeout`, so a hung merge hangs the run.
-
-Without Slurm, run the coverage command on a host with the memory it needs.
+If local coverage merging fails due to memory, move the run to a host with more memory or use [the Slurm coverage job](concepts/dispatch.md#run-the-coverage-tail-as-a-job). For a merge that stalls, set `cfg-coverage.merge-timeout`. See [Read a failed merge](concepts/coverage.md#read-a-failed-merge) for logs and result codes.
 
 ## An orphaned coverage job is only found within its own artefact tree
 
-Under `--dispatch slurm` a coverage tail job whose head died is recorded in the artefact root's `.dispatch/coverage/` and found by the next Slurm run there (see [Interrupted runs](concepts/dispatch.md#interrupted-runs-warn-cancel-adopt)). `cov_dir/` is shared by every `--run-tag`, so a job orphaned under another tag, or untagged, is not seen and can still write `cov_dir/` during this run. Runs without a Slurm backend, including every `rb randtest -r` replay, do not check at all. Cancel a leftover `rb:coverage` job by hand (`scancel`) before re-running coverage in that directory.
+If coverage results change after your run finishes, check for a previous Slurm job named `rb:coverage`. A job from a different run tag or an untagged run can still write to the shared `cov_dir/`. Cancel it with `scancel` before rerunning. Local runs and `rb randtest -r` don't look for orphaned jobs. [Interrupted runs](concepts/dispatch.md#interrupted-runs-warn-cancel-adopt)
 
 ## Verilator randomized runs may not reproduce
 
@@ -57,13 +52,7 @@ Verilator can behave differently for the same random seed. When reproducibility 
 
 ## ccache entries of a Verilator build stay with its build directory
 
-rb sets `CCACHE_NAMESPACE` to the absolute build directory of each compile of a Verilator builder (an executable named `verilator*`, which rb passes that directory as `--Mdir`, or `simulator-family: verilator`), unless the environment already sets it.
-
-- Verilator's `verilated.mk` compiles through ccache (`OBJCACHE ?= ccache` when Verilator's build found ccache) and, for a design that splits into several C++ files, builds a precompiled header. Clang records the absolute paths of the headers in it, and ccache does not hash the build directory.
-- Without a namespace, a build in another directory (another test, a shared build, another checkout) can take that header from the cache. Once the first directory is rebuilt with another design, the build stops with `fatal error: file '<other dir>/V<top>__Syms.h' has been modified since the precompiled header 'V<top>__pch.h.fast.gch' was built`.
-- The cost: ccache reuses Verilator's runtime objects (`verilated.o` and the like) only within one build directory, not across them.
-- ccache before 4.8 ignores `CCACHE_NAMESPACE` and can still fail this way. There, set `CCACHE_DISABLE=1` for `rb test`.
-- An empty `CCACHE_NAMESPACE=` in the environment shares the cache across directories again, with the failure above.
+If Clang says `V<top>__Syms.h` was modified after a precompiled header was built, check whether ccache reused the header from another build directory. RTL Buddy sets `CCACHE_NAMESPACE` per build directory unless you set it yourself. An empty or shared value can cause this error. On ccache older than 4.8, disable ccache for the run with `CCACHE_DISABLE=1 rb test`.
 
 ## Tool-path fallback can select another installation
 
@@ -71,9 +60,7 @@ If you see a warning that RTL Buddy selected a tool from `PATH`, check that the 
 
 ## Hook scripts are not normal standalone scripts
 
-`sweep` and `preproc` hooks run with the invocation directory as CWD and `__name__ == "__rtl_buddy_hook__"`. Use the injected `suite_dir`, `artifact_dir` and `run_artifact_dir` paths, and do not put required logic behind `if __name__ == "__main__":`.
-
-Python `print()` output is captured as `hook.stdout` events, but child-process output bypasses the capture, so capture it and print it. See [Plugins](concepts/plugins.md).
+If a hook produces no output, keep the required code at module scope and use the [paths supplied to hooks](concepts/plugins.md#handle-hook-execution-context). To capture a child process's output in the run log, print it from the hook.
 
 ## `toplevel:` must name the testbench in a plain SystemVerilog test
 
@@ -110,13 +97,7 @@ When `sim_timeout` expires, the simulator can be killed before it flushes output
 
 ## Artifact locking is per tree and per host
 
-Artifact-writing commands take `<artifact_root>/.rtl-buddy.lock` and fail at once if another process on the same host holds it.
-
-- A lock left by a dead process on this host is reclaimed by the next run with the warning `artifact_lock.reclaimed`. A lock from another host is never reclaimed; clear it by hand once that machine is idle.
-- The lock does not coordinate different NFS hosts. Dispatched worker jobs skip it, so do not start another command against a tree with a dispatch run in flight.
-- A filesystem that cannot `flock` fails with `cannot lock this artefact tree`.
-
-Give concurrent runs of one suite a [`--run-tag`](concepts/execution-context.md#namespace-concurrent-runs) so each locks its own tree.
+The artefact lock coordinates writers on one host. It cannot protect a shared tree across NFS hosts, and dispatched workers skip it. Give concurrent runs separate [run tags](concepts/execution-context.md#namespace-concurrent-runs). If the filesystem cannot lock or a previous run holds the tree, see [Handle an artefact lock](concepts/execution-context.md#handle-an-artefact-lock).
 
 ## `--run-tag` covers the test and P&R flows, not every reader
 
@@ -142,41 +123,19 @@ Runs of different commands with the same name share one artifact directory. Give
 
 ## local-parallel enforces only the job count
 
-The `local-parallel` backend ignores CPU, memory, time and array settings. `-j` or `cfg-dispatch.jobs` is the only limit, so size it for the heaviest test's memory. `SIGKILL` of the head can orphan `rb _test-job` children; find and stop them. See [Run on one host](concepts/dispatch.md#run-on-one-host).
-
-## Oversized resource groups are split into several arrays
-
-A resource group larger than the cluster's array limit is submitted as several arrays, and `max-jobs-per-array` throttles each one, so peak concurrency is the throttle times the number of slices. With several clusters selected, or no `scontrol` on the submit host, the limit is unknown and sbatch refuses an oversized group; set `cfg-dispatch.max-array-size`. See [Split large groups into several arrays](concepts/dispatch.md#split-large-groups-into-several-arrays).
-
-## Quote dispatch time values
-
-YAML 1.1 reads an unquoted `time: 4:00:00` as an integer, and rtl_buddy rejects it. Quote every `time` value in `resources:`, `compile:` and `modes:` blocks.
-
-## Dispatch build jobs cover the whole suite
-
-One build job compiles every build of a suite. `compile.parallel` runs that many builds at once, but only `cpus` is scaled for you: size `compile.mem` for the concurrent builds and `compile.time` for the longest batch. Each build job reserves `cpus` times `min(parallel, planned tests)`, so set `parallel` to the expected number of distinct builds. See [Compile several builds at once](concepts/dispatch.md#compile-several-builds-at-once) and [Split verilation from the C++ build](concepts/dispatch.md#split-verilation-from-the-c-build).
+If the submitting process was killed with `SIGKILL`, its `rb _test-job` children can keep running. Find and stop them before rerunning. If concurrent tests use too much memory, [lower the local job count](concepts/dispatch.md#run-on-one-host).
 
 ## Preprocessors run in every dispatched job
 
-Under dispatch, `sweep` runs once on the head. `preproc` runs in the build job and again in every simulation job; where verilation is split off, the verilate job runs it for every config and the build job only for one config per build it still has to make. Make `preproc` idempotent, write shared generated files atomically to `artifact_dir`, and write run-dependent files to `run_artifact_dir`.
-
-With `compile.parallel` above 1, `preproc` for later configs runs while earlier builds compile, so no config's `preproc` may modify an input that another config compiles. Configs with the same compile key share one build, and a hook that rewrites an input per config on one key makes every config after the first fail with `build_job.group_input_drift`. A hook should skip the write when a shared input would not change: a build whose inputs were rewritten while it compiled, even with identical bytes, is compiled again (`build_job.compile_inputs_moved`).
+If a dispatched test generates a file twice, make its `preproc` safe to run in both the build and simulation jobs. Write shared generated inputs under `artifact_dir` and files specific to one run under `run_artifact_dir`. See [compile concurrency](concepts/dispatch.md#compile-several-builds-at-once) for safely updating shared inputs.
 
 ## Simulation jobs reuse the build stamp
 
-A simulation job whose build stamp does not validate, against a build the build job recorded as built, fails with `compile.build_stamp_rejected` instead of recompiling. The usual cause is a `preproc` that writes different bytes on the simulation node. `build_job.group_leader_unstamped` means the first config of a build wrote no stamp, so the others compiled again; fix the directory as for `compile.stamp_write_failed`. There is no per-test opt-out of the shared directory under `--dispatch`. See [Recover when a gated job cannot use the build](concepts/dispatch.md#recover-when-a-gated-job-cannot-use-the-build).
-
-## Design compile errors under dispatch are CompileFail
-
-A design compile error is `CompileFail`; infrastructure failures stay `DispatchFail`. Simulation jobs do not recompile a config the build job recorded as failed, and the row carries the build job's error and logs. Fix the design or the build reservation, not the simulation one.
-
-## Slurm retry reuses artifact paths
-
-A retry overwrites the first attempt's simulation capture and per-job rtl_buddy log. Only `slurm-<tag>-retry<N>.log` stays per attempt, so diagnose retries from the scheduler logs. `max-wait` applies to each attempt. A `--begin` in `sbatch-args` overrides the retry delay, so remove it when you use retry backoff.
+If Slurm compiled the design but a simulation gets `compile.build_stamp_rejected`, compare the build inputs on both nodes. A hook that writes different bytes on the simulation node can cause the failure. See [Troubleshoot builds](concepts/dispatch.md#troubleshoot-builds) for the error and recovery steps.
 
 ## Slurm memory advice depends on accounting samples
 
-rtl_buddy requests one-second task accounting unless `sbatch-args` sets `--acctg-freq`. When the longest run ends within the sampling interval, `MaxRSS` is unreliable and memory advice is suppressed. Reduction advice needs at least 25% savings and floors of five minutes and 128 MB, so a small reservation gets none.
+If a short run produces no memory advice, check whether it finished within one task accounting interval. RTL Buddy requests one-second samples unless you set `--acctg-freq` in `sbatch-args`. Use representative runs that last long enough to measure their peak.
 
 ## Generated `run.f` files are checkout-specific
 
@@ -395,7 +354,7 @@ While an earlier [dispatched](concepts/pnr.md#dispatch-the-stages-to-slurm) run'
 
 ## `rb phys module` reports no power for an RTL module
 
-The physical model's synthesis half holds RTL module names and its power half holds the Liberty cell of each leaf instance, so `rb phys module u_cpu` reports cell count and area with no instances and no power. Use `rb phys instance u_cpu`, which sums the leaf rows under the instance path. See [Physical Metrics](concepts/phys.md#what-the-module-join-can-answer).
+If an RTL module name returns no power, use the instance path to sum its leaf cells. See [Roll up a hierarchy](concepts/phys.md#roll-up-a-hierarchy).
 
 ## Phys pane and schematic selections cross only within one hierarchy
 

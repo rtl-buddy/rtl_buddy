@@ -20,7 +20,7 @@ Run `rb tool-check` for the full report. Under **Tools**, look for the detected 
 
 Optional tools appear by default. Pass `--no-include-optional` to hide them. `--explain <tool>` also lists the commands that use the tool and accepts aliases such as `rtl-buddy-sch` for `rtl-buddy-view`. An unknown name exits 1.
 
-Versions are cached per binary path and modification time. `--no-probe-versions` skips probing for a faster presence-only check; versions show as unknown.
+Use `--no-probe-versions` for a faster presence-only check. Versions show as unknown.
 
 ## Optional binaries
 
@@ -33,20 +33,7 @@ Slurm's `scontrol` is the main case:
 
 ## In-process readers
 
-The report ends with an `In-process readers` section:
-
-```text
-In-process readers
-----------------------------------------------------------------------
-  constraint reader: tcl (Tcl 9.0.3)
-```
-
-`constraint reader` is the backend that reads SDC/XDC files:
-
-- `tcl`: a safe Tcl interpreter in a short-lived worker process.
-- `tokenizer`: a word splitter used when no interpreter can start, typically a Python without `_tkinter`. It does not evaluate `$variables` or `[expr ...]`.
-
-`RTL_BUDDY_CONSTRAINT_READER=tokenizer|tcl` pins the choice. See [How the SDC is read](synthesis.md#how-the-sdc-is-read).
+Check **In-process readers** for the active SDC/XDC reader. If it shows `tokenizer`, it cannot evaluate Tcl variables or expressions. See [How the SDC is read](synthesis.md#how-the-sdc-is-read) for how to enable Tcl or select the reader explicitly.
 
 ## Gate scripts and CI
 
@@ -94,7 +81,4 @@ Without `root_config.yaml`, built-in locations and version floors apply. See [YA
 | ``<tool> not found — run `rb tool-check --explain <tool>` for install instructions`` | Run the suggested command and install the tool |
 | Tool `missing` although installed | Put it on `PATH`, or set its path in `root_config.yaml` (see [Apply project configuration](#apply-project-configuration)) |
 | Tool `outdated` or `unsupported` | Install a version in the supported range, or adjust `cfg-tools` minimums |
-| Command blocked by an optional tool | Install that tool, or do not run the command |
-| `--explain` exits 1 | The tool name is unknown; use a name or alias from `rb tool-check` |
-| `--required-for` exits 2 | The named command is blocked; read the readiness section |
 | Slurm reports `missing` with only `scontrol` present | None of `sbatch`, `squeue`, `sacct` or `scancel` was found on `PATH`; install them, since `scontrol` alone is not detected as Slurm |

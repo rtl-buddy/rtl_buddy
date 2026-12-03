@@ -79,14 +79,7 @@ This applies to `cfg-rtl-builder[].builder`, `cfg-surfer[].path`, the tool field
 
 ## Configure the builder
 
-Use `cfg-rtl-builder` to define how RTL Buddy builds and runs simulations. Each entry sets these choices.
-
-- the simulator executable and the compiled `simv` path;
-- the simulator family and seed syntax;
-- named compile-time and run-time option sets;
-- optionally, timeout allowances and the waveform format.
-
-A test's builder comes from the CLI, then the test or suite config, then the platform default. See [Simulation Backends](simulators.md#select-a-builder) and the [root config schema](../reference/yaml.md#root_configyaml). Surfer editor and socket settings live under `cfg-surfer`; see [Waveform Viewer](wave.md#configure-surfer-and-the-editor).
+Change `cfg-rtl-builder` to set the simulator executable, name the compiled binary, or give a builder mode different options. The [simulation guide](simulators.md#select-a-builder) shows how the CLI and suite can override that choice. Use the [builder schema](../reference/yaml.md#simulator-builders) when editing an entry.
 
 ## Set regression defaults
 

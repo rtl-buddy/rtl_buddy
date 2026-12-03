@@ -46,12 +46,7 @@ To check whether RTL Buddy can find a tool and see its installation instructions
 
 ## Slurm dispatch tools
 
-To run tests in parallel on one machine, use `--dispatch local-parallel`. To send jobs to a Slurm cluster, use `--dispatch slurm` with `sbatch`, `squeue`, and `scancel` on the machine where you submit jobs. Add these tools if your cluster provides them.
-
-- `sacct` supplies past job usage so RTL Buddy can suggest resource settings.
-- `scontrol` tells RTL Buddy the cluster's job array limits. If RTL Buddy cannot read those limits, set `cfg-dispatch.max-array-size` and, if your cluster sets a lower limit on tasks per array, `cfg-dispatch.max-array-tasks`.
-
-Make `scontrol` available to the build on the compute node as well. It lets each set of simulation jobs start when its build is ready. See [Parallel dispatch](concepts/dispatch.md#meet-the-slurm-requirements).
+Install the scheduler commands on the submit host. Add `sacct` for resource advice. Add `scontrol` on the submit and build hosts for array limits and early simulation starts. See [Meet the Slurm requirements](concepts/dispatch.md#meet-the-slurm-requirements).
 
 ## Update RTL Buddy
 
@@ -86,12 +81,3 @@ uv run rb skill install --project
 ```
 
 Run the skill installation command again after upgrading RTL Buddy. See [Agent Use](agents.md#bundled-agent-skills) for install locations and status checks.
-
-## Dependency types
-
-Contributors use these terms when deciding how to add support for an external tool or package.
-
-- Required Python dependencies install with RTL Buddy.
-- An integrated tool is chosen by the workflow.
-- Pluggable tools can be selected by a project and use a supported interface.
-- Curated pluggable tools also have tool-specific handling in RTL Buddy.
