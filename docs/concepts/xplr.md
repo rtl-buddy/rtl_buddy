@@ -51,11 +51,7 @@ List the settings you changed in `knobs`. Save the full set of settings in `conf
 }
 ```
 
-- Knob values are arbitrary JSON scalars. The optional `layer` is `source`, `flow` or `impl`.
-- Write `hypothesis` as one falsifiable sentence: what should move, in which direction, and why.
-- Give every changed knob a rationale tied to an earlier experiment, report or observation.
-- Set `parent` to the experiment you actually started from.
-- Keys are strict. An unknown field or schema violation exits 2 and names the invalid key and the allowed alternatives.
+Write a hypothesis you can check against the measured result. Tie each knob's rationale to an earlier result or observation. Knob values are JSON scalars, and the optional `layer` is `source`, `flow` or `impl`.
 
 ## Pin the source revision
 
@@ -113,14 +109,7 @@ An empty frontier with a populated `excluded` list usually means the successful 
 
 ## Use the exploration loop
 
-1. Read `frontier`; use `show` to recover a candidate's absolute configuration.
-2. Check `knob-effect` before retrying a knob, and `diff` when comparing neighbours.
-3. Form one hypothesis and apply one interpretable change outside xplr.
-4. Register the experiment with its parent, delta, rationale and snapshot.
-5. Run the real flow and attach the terminal outcome with directed metrics.
-6. Read the updated frontier and repeat.
-
-The ledger is the shared state, so another agent or machine can continue from the same records.
+Pick a candidate with `frontier` and recover its configuration with `show`. Use `knob-effect` before retrying a change and `diff` to compare related experiments. Apply one change you can evaluate and [record the result](#run-the-experiment-lifecycle) so another reader can continue.
 
 ## Materialize revisions and reclaim disk
 
@@ -156,19 +145,7 @@ rb --machine xplr mock score --scenario zdt1
 
 ## Configure xplr
 
-All `cfg-xplr` keys are optional:
-
-```yaml
-cfg-xplr:
-  commit-mode: auto
-  source-scope: ["."]
-  disk-high-watermark-gb: 50
-  disk-hard-cap-gb: 80
-  eviction-policy: keep-frontier
-  worktree-root: artefacts/xplr/worktrees
-```
-
-`rb xplr` needs only a `root_config.yaml` or a Git root and loads no builder or platform configuration. From elsewhere, anchor discovery explicitly:
+Set source pinning and storage policy in the optional [`cfg-xplr` block](../reference/yaml.md#xplr-experiment-storage). `rb xplr` needs only a `root_config.yaml` or a Git root. To run from somewhere else, pass the project directory:
 
 ```bash
 rb xplr --root /path/to/project frontier
@@ -178,6 +155,6 @@ See the [CLI reference](../reference/cli.md) for the full command surface.
 
 ## Record and machine contracts
 
-Each `record.json` validates against the bundled draft-2020-12 schema `rtl_buddy/xplr/xplr-experiment-1.0.json`. Its main blocks are `source`, `knobs`, optional `config_snapshot`, `outcome` and `provenance`, plus `schema_version`, the id, an optional parent and the hypothesis.
+Use `schema_version` and the bundled `rtl_buddy/xplr/xplr-experiment-1.0.json` schema when reading `record.json` from automation. Breaking changes to the record require a schema-version change.
 
-Every `rb --machine xplr ...` command prints one [machine envelope](../agents.md#machine-mode). Exit 0 is success; exit 2 reports user or schema errors in `payload.error`. Minor releases may add optional payload keys; removing or changing record fields requires a schema-version change.
+`rb --machine xplr ...` prints one [machine envelope](../agents.md#machine-mode). Exit 0 means success. Exit 2 reports invalid inputs in `payload.error`, including unknown keys and schema errors. Minor releases may add optional payload keys.

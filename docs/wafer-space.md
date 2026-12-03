@@ -8,7 +8,7 @@ With rtl_buddy you can test your chip at its pins, turn the RTL into a physical 
 
 ## Meet the example chip
 
-The rtl_buddy project template includes wafer.space’s example RTL and its pad-level counter test. The `rb` settings give you the same cell libraries, die dimensions, pad order, and fixed locations for the SRAMs and identification cells as wafer.space’s example. They also select the design-rule checks for this process and run wafer.space’s own precheck on your GDS. [rtl_buddy project template](https://github.com/rtl-buddy/rtl-buddy-project-template) · [wafer.space reference design](https://github.com/wafer-space/gf180mcu-project-template)
+The rtl_buddy project template includes wafer.space’s example RTL, pad-level counter test, and configurations for layout and sign-off. [rtl_buddy project template](https://github.com/rtl-buddy/rtl-buddy-project-template) · [wafer.space reference design](https://github.com/wafer-space/gf180mcu-project-template)
 
 We’ll use the smallest slot (`0p5x0p5`) and the foundry’s 5 V libraries (`5v`). In `design/demo_wafer_space_chip/`, `chip_top.sv` connects the pads around the die to `chip_core.sv`. The core contains a 38-bit counter and two SRAMs. On a rising clock edge, reset clears the counter. With reset released, the counter advances when all four digital inputs are high. The test observes the result through the bidirectional pads, which the example configures as outputs.
 
@@ -81,7 +81,7 @@ This runs on your machine. For this slot, the precheck can take about 30 minutes
 | Layout versus schematic (LVS) | Magic extracts a circuit from the GDS and Netgen compares it with the routed netlist. A clean match checks connectivity across the whole chip. This is an additional check supplied by the template. |
 | `precheck` and `precheck-cob` | Both run wafer.space’s unmodified checker and should pass. It checks the top cell, die dimensions, and manufacturing rules. Chip-on-board mode also checks the ID and marker locations and the pad openings. |
 
-To submit your chip, put the checked `chip_top.gds` at a URL that wafer.space can download. Enter that URL in your project on the submission platform. **wafer.space runs the acceptance check there and reports the result in your project.** This works independently of GitHub Actions in your repository. [wafer.space submission platform](https://platform.wafer.space/)
+To submit your chip, put the checked `chip_top.gds` at a URL that wafer.space can download. Enter the URL in your project on the submission platform, then check the acceptance result there. [wafer.space submission platform](https://platform.wafer.space/)
 
 ## Start your own design
 

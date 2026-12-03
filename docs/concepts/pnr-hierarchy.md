@@ -82,7 +82,7 @@ A block that passes its clock on to an output port, for blocks abutted in a chai
 create_generated_clock -name clk_fwd -source [get_ports clk_i] -divide_by 1 [get_ports clk_o]
 ```
 
-OpenSTA's `write_timing_model` writes `clk_o`'s arcs in `<top>.lib` as clock-to-output arcs, related to `clk_o` itself with that clock and to `clk_i` without it. Timing does not carry a clock through either, so in the parent the clock stops at the first block's `clk_i` and every block after it is unclocked ([Known Issues](../known-issues.md#a-hardened-blocks-timing-model-stops-a-forwarded-clock)).
+The default timing model can stop the clock at the first block's `clk_i`, leaving downstream blocks unclocked. [Known Issues](../known-issues.md#a-hardened-blocks-timing-model-stops-a-forwarded-clock)
 
 `abstract: {forwarded-clocks: arc}` makes `clk_o` a clock path:
 
@@ -91,9 +91,8 @@ OpenSTA's `write_timing_model` writes `clk_o`'s arcs in `<top>.lib` as clock-to-
     abstract: {forwarded-clocks: arc}
 ```
 
-- The harden step writes the timing model a second time without the generated clocks defined on output ports. For each generated clock from one input port to one output port with `-divide_by 1` or `-multiply_by 1`, or `-combinational` with neither, optionally `-invert`, the output's timing groups become one `combinational` arc from the input, `positive_unate` (`negative_unate` with `-invert`): the rise from the second model's `rising_edge` arc, the fall from its `falling_edge` arc, each by output load. It is the forwarding delay from the input pin, the block's wire and buffers.
-- Every other group of `<top>.lib` is kept as written, including the setup, hold and clock-to-output arcs with the block's insertion delay and the input's `min_clock_tree_path` and `max_clock_tree_path`.
-- `abstract.manifest.json` lists the arcs under `forwarded_clocks`, each `{from, to, sense}`. A generated clock on an output port that does not qualify warns `pnr.abstract_forwarded_clock_skipped`, and its output keeps all its arcs as written, so a qualifying clock beside it on that output, such as a bypass beside a divided clock on a clock mux, warns too and is not forwarded. A block with none warns `pnr.abstract_no_forwarded_clocks`. The SDC is read as Tcl words, so an option named inside a `-comment {...}` is not an option. A forwarding arc that falls with the input when the SDC says it does not (a wrong `-invert`) fails the abstract.
+- For a generated clock between two ports, use `-divide_by 1`, `-multiply_by 1`, or `-combinational` without a ratio. The abstract replaces that output's timing groups with a combinational arc that carries the block's forwarding delay by output load. Use `-invert` when the output has opposite polarity. An arc with the wrong polarity fails the abstract. Other timing groups are preserved.
+- Check `forwarded_clocks` in `abstract.manifest.json` for each arc's `from`, `to`, and `sense`. If a clock on an output is unsupported, `pnr.abstract_forwarded_clock_skipped` warns and the model keeps that output's existing arcs. This also leaves a supported clock on the same output unforwarded. A block without qualifying forwarded clocks warns `pnr.abstract_no_forwarded_clocks`.
 - Inside the block, `dont-touch` and `cts-root-taps` keep the forwarding buffer as placed and on the clock's root net, so the arc is that buffer and its wire ([Forward a clock with a root tap](pnr-timing.md#forward-a-clock-with-a-root-tap)).
 - The parent needs no SDC for the forwarded clock; a `create_generated_clock` on `u_blk/clk_o` still names it. Sign off with flat timing of the stitched netlist and parasitics: the abstract times the boundary on scalar setup and hold values.
 

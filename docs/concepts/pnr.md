@@ -77,7 +77,7 @@ Start with `routed` to confirm the flow produced a completed route. Then check t
 | `FAIL` | OpenROAD exits non-zero, logs an `[ERROR ...]` line (except in a post-route repair session rb sets aside or a [hook](pnr-runs.md#run-tcl-hooks) that returns) or stops before the end of its flow, or a check fails. |
 | `SKIP` | `-l` filters the run out, or `tool:` is not `openroad`. |
 
-Check `routed` before treating a `PASS` as routed. A `PASS` does not mean the design meets timing or routes clean unless [signoff gates](pnr-timing.md#gate-signoff) are set. Judge the design on these fields:
+Use [signoff gates](pnr-timing.md#gate-signoff) to make the verdict enforce timing, routing, or electrical limits. To inspect the result, read these fields:
 
 | Field | Meaning |
 | --- | --- |
@@ -155,7 +155,7 @@ Read the row's description and `fail_stage`, then `pnr.log`, and find the stage 
 
 | `fail_stage` | Cause and fix |
 | --- | --- |
-| `setup` | A configuration or input problem found before OpenROAD started, named in the description: a missing file (`pdn-config`, `rcx-rules`, a hook, a planner file), a bad planner-file entry, `post-route-repair` without `rcx-rules`, blockages on OpenROAD older than 26Q1, `cts-obstruction-aware: false` on an OpenROAD without `-no_obstruction_aware`, a per-corner `constraints:` that does not fit the platform, or no answer to the [SDC mode check](pnr-timing.md#sign-off-at-several-corners). |
+| `setup` | OpenROAD did not start. Fix the input, configuration, or unsupported tool feature named in the description. |
 | `incomplete` (`the flow did not finish`) | A sourced Tcl file (PDK Tcl, `pdn-config`, `pin-constraints`, a hook) called `exit` or `return -level 2`, ending OpenROAD with code 0. Remove the exit from the file the named last step sources. |
 | `routed_check` | A located macro or exact pin moved after the floorplan, usually by a `pin-constraints` file or hook. |
 | `pins_complete` | `pins-complete: true` found a port with no pin entry or conflicting entries. |

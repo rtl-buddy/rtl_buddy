@@ -87,31 +87,17 @@ The final reports write `worst_paths.rpt` and `fanout.rpt`, which name RTL signa
 - Fanout is the net's sink pins: instance inputs and output ports. A pin count compares across PDKs, where delays do not.
 - It excludes supply nets, clock nets (the STA clock network and nets CTS built) and reset-tree nets, which reach a register's asynchronous set or clear pin through any buffers and inverters.
 
-Each point and driver gets its RTL name from the first of these the netlist keeps:
+Look for a top-level port, named instance pin, or net from the design. A path endpoint may name the register's output when it has one non-clock Liberty clock-to-output arc. When none of these names resolves, the report uses Yosys `src` to show the source location or marks the raw OpenROAD name `(unresolved)`. For inserted drivers it traces through buffers and inverters, recording the distance and any inversion.
 
-1. A top-level port, by its name.
-2. A pin of an instance the netlist names itself, such as a macro or hardened block: `u_core.u_sram.din0[3]`.
-3. The net that names the pin, when the netlist declares it under a name of its own:
-   - for a startpoint or driver, the net its pin drives;
-   - for an endpoint, the register's output when the cell has exactly one non-clock Liberty clock-to-output arc, so it reads as the register (`u_core.state_q[3]`); otherwise the net on the endpoint pin.
-4. An instance with a Yosys `src` attribute, by scope and source lines: `u_core (alu.sv:42)`.
-
-- Yosys-made names (`_123_`, any name with `$`) are not the netlist's own.
-- A driver P&R inserted is traced back through buffers and inverters to the first driver that resolves. The file says how many cells back, and `inverted` when an odd number are inverters.
-- An unresolved name stays as OpenROAD prints it, marked `(unresolved)`. The file gives the raw name and `src` beside every resolved one.
-- `worst_path_resolved` is `false` unless both ends resolve.
-- If the reports cannot be written, `pnr.path_report_failed` warns and their fields are left out; the verdict does not change.
-- A value that cannot be computed is left out of the result and is `unavailable` in its file with the reason, never 0. A report whose commands failed part way lists nothing.
-
-The reports add about 0.4 s to the final reports on a routed design of 373,000 instances and 60,000 nets. The fanout scan grows with the net count, the path search with the number of path groups.
+`worst_path_resolved` is `false` unless both ends resolve. A value that could not be computed is `unavailable` in the report and absent in the result. If the report itself fails, `pnr.path_report_failed` warns and the result omits its fields without changing the verdict.
 
 ## Tune placement, clock tree and repair
 
-Process-dependent settings live on the PDK and can be overridden on the platform, most also on a run, so variants of one block need no platform each. The [YAML reference](../reference/yaml.md#synthesis-and-physical-design-tools) gives each key's levels and default. A default is OpenROAD's or ORFS's, except for rb steps without a counterpart (such as `placement.macro-pin-limits`) and [known issue](../known-issues.md) workarounds.
+Use the symptom to choose a setting. Put block-specific variants on the run where supported. [Settings and precedence](../reference/yaml.md#synthesis-and-physical-design-tools)
 
 | Problem | Setting |
 | --- | --- |
-| Global route overflows | Lower `placement.density` (default 0.7) or `floorplan.utilization`. Try `placement.routability-driven: true`, plus `routability-use-grt: true` for a slower, closer estimate. A fixed `placement.reference-hpwl`, such as `446000000`, spreads a large design further. |
+| Global route overflows | Lower `placement.density` or `floorplan.utilization`. Try `placement.routability-driven: true`, plus `routability-use-grt: true` for a slower, closer estimate. A fixed `placement.reference-hpwl` can spread a large design further. |
 | DRCs left in congested areas | `routing-layer-adjustment` (0 to 1) withholds that fraction of each signal layer from the global router; [`global-route.layer-adjustment`](#tune-global-routing) sets it per layer. |
 | Setup misses on long nets | `placement.timing-driven: true`, which needs wire RC. On OpenROAD 26Q4 it also buffers and resizes during placement, growing area. |
 | Timing misses after routing | [`global-route-repair` or `post-route-repair`](#repair-timing-after-routing). |
@@ -145,8 +131,6 @@ Each CTS setting sits on the platform and the run, and a run's value replaces th
     cts-repair-clock-nets: {max-wire-length: 1000}
 ```
 
-This calls `clock_tree_synthesis -root_buf sky130_fd_sc_hd__clkbuf_16 -buf_list sky130_fd_sc_hd__clkbuf_4 -sink_clustering_enable -sink_clustering_size 20 -sink_clustering_max_diameter 25 -no_obstruction_aware`, then `repair_clock_nets -max_wire_length 1000`.
-
 ### Forward a clock with a root tap
 
 TritonCTS puts a buffer it inserts in front of every input pin on a clock net. A block that forwards its clock to an output port through its own buffer wants that buffer's input on the port's net, so the forwarded clock's delay is the one buffer and its wire. `cts-root-taps` names such input pins, each `<instance>/<pin>`, brackets literal in both parts (`u_ram/CLK[0]`):
@@ -156,10 +140,8 @@ TritonCTS puts a buffer it inserts in front of every input pin on a clock net. A
     cts-root-taps: [u_fwd.u_clk_buf/A]
 ```
 
-- Just before `clock_tree_synthesis`, after the `before-cts` hooks and `repair_clock_inverters`, each pin is taken off its net, and the log names it. After CTS and `repair_clock_nets`, and before the `after-cts` hooks, it goes back on the net of the same name: the root net, beside the tree's root buffer. The result's `cts_root_taps` lists each pin with that net. The `before-repair-clock-nets` hooks run while the pins are off.
-- A dont-touch instance, from [`dont-touch`](#keep-instances-unchanged) or a hook's `set_dont_touch`, cannot have a pin taken off (`ODB-0370`), so the mark is cleared for the two steps and set again.
-- In a flat run the forwarded clock can clock registers further on, directly or through gates. While the pin is off, that clock would stop at the buffer, so the flow defines a temporary clock on each of the buffer's outputs that carries it to a register or macro clock pin, as the timer's clock network runs, with the tap's clock's period and waveform, and CTS builds that tree too. An output that an SDC clock already starts on, such as a `create_generated_clock` on the buffer's output, keeps that clock instead. A temporary clock is named `rb_cts_root_tap_<n>`, skipping names the SDC uses.
-- The flow fixes, during CTS, each tapped instance that drives clock pins, which CTS would otherwise clone as a clock gate with a copy of the input that is off, and each gate on a temporary clock's net, which CTS would clone where it would not on the original net. All is read from the timer before any pin is taken off, and undone after CTS.
+- The tap stays on the root net after CTS. Check `cts_root_taps` for the pin and net. The pin is detached after `before-cts` and reattached before `after-cts`; `before-repair-clock-nets` sees it detached. RTL Buddy restores any `dont-touch` mark after reconnecting the pin.
+- When a forwarded clock drives further registers or macro clock pins in a flat run, CTS still builds the downstream tree. It uses an existing clock on the buffer output or a temporary `rb_cts_root_tap_<n>` clock with the tap's period and waveform.
 - With `cts-clock-nets`, CTS builds trees for the named nets only: name the net the buffer drives too, or its registers get no tree.
 - A pattern that matches no pin, a pin that is not an input on a clock net, or a net gone after CTS fails the CTS stage, naming the entry. On a top without rows, where CTS does not run, the pins stay where they are.
 
@@ -218,11 +200,7 @@ On a library with several threshold-voltage flavours, such as ASAP7 RVT and LVT 
 - A pin of a [`dont-touch`](#keep-instances-unchanged) macro is left unbuffered, since OpenROAD cannot move it to a new net, and counts in `macro_pin_unmet_count`.
 - `pnr.log` has one `>>>` line per pin.
 
-The step judges on placement parasitics, so check `electrical.rpt`:
-
-- A long macro-output net can route to twice its estimated capacitance, hence `capacitance-margin: 0.5` on sky130hd.
-- A large `macro-cell-halo` keeps the buffer too far from the pin: on sky130hd, 3 µm works with `buf_8` and 20 µm does not.
-- A pin route that global routing detours around the macro is out of reach.
+Check `electrical.rpt` after routing. Increase `capacitance-margin` for long output nets whose capacitance rises after placement. A wide `macro-cell-halo` or a route that detours around the macro can keep a buffer too far from the pin to help.
 
 ### Choose the legalizer per stage
 
@@ -263,18 +241,7 @@ The log shows each call's engine on its `legalizer` line, under `Detailed Placem
 
 ### Optimisation steps
 
-The flow runs ORFS's default optimisation steps. Each key below turns one off, on the platform or the run, at the cost in the last column:
-
-| Step | Where | Key | Gives up |
-| --- | --- | --- | --- |
-| `repair_timing -setup`, buffer removal and sizing only | End of floorplan | `floorplan-setup-repair` | Setup slack |
-| `improve_placement`, then `optimize_mirroring` | After place legalization | `placement.improve-placement`, `placement.optimize-mirroring` | Shorter wires |
-| `repair_clock_inverters` | Before CTS | `cts-repair-clock-inverters` | Keeping CTS from buffering inverted clocks |
-| `repair_design`, setup and hold `repair_timing` | After global route | `global-route-repair: null` ([details](#repair-timing-after-routing)) | Setup slack |
-| `repair_antennas` (5 iterations), `check_antennas` into `grt_antennas.rpt` | After global-route repair and its hooks | `global-route-antenna-repair` | Antenna repair, which no other step does |
-| `repair_antennas` and detailed route while violations remain (at most 5), `check_antennas` into `drt_antennas.rpt` | After detailed route and each post-route round's | `detailed-route-antenna-repair` | Antenna repair |
-
-Antenna repair inserts the PDK's antenna diodes, LEF class `CORE ANTENNACELL`. A [probe](pnr-floorplan.md#probe-a-floorplan) skips the floorplan setup repair, the global-route repair and the antenna repair after global route.
+Use a [floorplan probe](pnr-floorplan.md#probe-a-floorplan) to test routability before spending time on timing and antenna repair. For a full run, use the [platform or run settings](../reference/yaml.md#synthesis-and-physical-design-tools) to turn individual steps off. Antenna repair inserts the PDK's `CORE ANTENNACELL` diodes. Check `grt_antennas.rpt` and `drt_antennas.rpt` for violations that remain after global and detailed routing.
 
 ## Check and repair slew at output ports
 
@@ -381,12 +348,7 @@ An `eco` round repairs hold in two calls:
 1. Without a hold margin, estimating the nets it changes with no signal wire RC. Each endpoint that fails on the extracted parasitics gets delay on its path.
 2. With `hold-margin`, at the round's signal wire RC. A block with `hold-margin: 0` runs the first call alone.
 
-- `repair_timing -hold` tries a buffer at each driver along a failing path and rolls it back when it costs too much slew or setup slack. The net it tried then carries an estimate in place of its extracted parasitics.
-- Where that estimate is slower than the route, the endpoint reads as met with no buffer on its path, and fails again after extraction, by the same amount in every round. With no wire RC the estimate is never slower than the route.
-- A net the first call buffers loses its wire delay in the estimate, so the call can add more buffers than the path needs. It is limited to the endpoints that fail outright for that reason.
-- The second call can still read a rolled-back net as slower than it routes, so the round can end with hold met by less than `hold-margin`.
-- Each call takes `max-buffer-percent`.
-- A `full` round estimates changed nets from their global routes and repairs hold in one call.
+Both calls take `max-buffer-percent`. The first can add extra delay, and the second can fall short of `hold-margin` if a rolled-back change alters the estimate. A `full` round repairs hold in one call with global-route estimates. [Known Issues](../known-issues.md#post-route-hold-repair-drops-the-extracted-parasitics-of-a-net-it-leaves-unchanged)
 
 Each round, the electrical round included, starts with `remove_fillers`, which removes every `CORE_SPACER` instance that is not `LOCKED`. A spacer a hook placed `FIRM` or `FIXED` to reserve sites is gone after the first round; place it `LOCKED`.
 

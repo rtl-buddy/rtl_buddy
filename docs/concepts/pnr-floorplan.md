@@ -8,22 +8,7 @@ Set up the physical platform and decide where the cells, larger blocks, and pins
 
 ## Configure the physical platform
 
-A run picks its technology with `platform:`. A `cfg-pdks` entry supplies files and cell names; a `cfg-pnr-platforms` entry selects a PDK, its corners and per-platform settings. P&R reads these PDK keys beyond synthesis's:
-
-| PDK key | Use |
-| --- | --- |
-| `tie-hi`, `tie-lo`, `fill-cells`, `pin-layers` | Tie cells, fillers, horizontal and vertical pin layers. `pin-layers` is required unless the run has a [pad ring](#place-a-pad-ring): `place_pins` has no default. |
-| `cell-gds`, `klayout-tech`, `klayout-props`, `klayout-layer-map` | Cell layouts, KLayout technology and colours, and the LEF/DEF layer map, for stream-out. |
-| `pad-ring` | Pad sites, corner, pad fill and bond pins, for a run's [pad ring](#place-a-pad-ring). |
-| `seal-ring`, `metal-fill` | KLayout scripts run on the streamed GDS; see [Stream out GDS and PNG](pnr.md#stream-out-gds-and-png). |
-| `pdn-config` | Tcl declaring the power grid, without a `pdngen` call. Unset means no grid. |
-| `rcx-rules` | OpenRCX rules, enabling extraction, `<top>.routed.spef` and post-route repair. `LayerCount` must match the LEF. |
-| `layer-rc-tcl` | `set_layer_rc` and `set_wire_rc` lines, sourced after `read_sdc`. See [Set wire RC](pnr-timing.md#set-wire-rc). |
-| `platform-tcl` | Sourced before the first Liberty read, for lines such as `suppress_message`. |
-| `tracks-tcl` | Replaces the bare `make_tracks` after floorplan initialisation. |
-| `tapcell-tcl` | Inserts taps and endcaps after macro placement, before the grid. Unset runs `cut_rows`, cutting rows 2 µm around each macro. |
-| `dont-use-cells` | Cells no step may choose; synthesis reads it too. |
-| `placement.*` | Placement defaults; platforms and runs override them. |
+A run's `platform:` names a `cfg-pnr-platforms` entry that selects the PDK, timing corners, and layout settings. Add the physical library files and cell names to `cfg-pdks` in `root_config.yaml`. Set both `pin-layers` unless you use a [pad ring](#place-a-pad-ring). Add `rcx-rules` for extracted parasitics and post-route repair. Match its `LayerCount` to the LEF. [Technology and platform keys](../reference/yaml.md#synthesis-and-physical-design-tools)
 
 The four Tcl keys match ORFS's `PLATFORM_TCL`, `SET_RC_TCL`, `MAKE_TRACKS` and `TAPCELL_TCL`. They are sourced as written, so a file copied from ORFS must not read ORFS environment variables. A missing file fails setup.
 
@@ -32,7 +17,7 @@ The four Tcl keys match ORFS's `PLATFORM_TCL`, `SET_RC_TCL`, `MAKE_TRACKS` and `
 ## PDK setup notes
 
 - Nangate45 has no `pdn-config`, so its runs have no power grid. Set `pin-layers`, for example `metal3` and `metal2`. For extraction, use ORFS's `flow/platforms/nangate45/rcx_patterns.rules`.
-- The template's `sky130hd` entry is a worked example: `pin-layers` `met3` and `met2`, `met*` routing layers, a `pdn-config`, `placement.density: 0.60`, a `dont-use-cells` list for the probe and `lpflow` cells, a `cts-buffer` list, and ORFS's `sky130hs/rcx_patterns.rules`. On sky130hd, set `port-buffer` for hardened blocks.
+- For sky130hd, use the template's `root_config.yaml` as a starting point. It configures wire RC, power and extraction. Set `port-buffer` when [hardening blocks](pnr-hierarchy.md#harden-a-block).
 - For ASAP7:
   - Set the four Tcl keys to ORFS's `liberty_suppressions.tcl`, `setRC.tcl`, `openRoad/make_tracks.tcl`, and a copy of `openRoad/tapcell.tcl` with `TAP_CELL_NAME` and `MACRO_ROWS_HALO_X` / `_Y` filled in.
   - List each corner's split Liberty files under that corner.

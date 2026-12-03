@@ -62,36 +62,15 @@ The run is `PASS` when no check is `ERROR` and every non-advisory check passed. 
 
 ## Configure the PDK
 
-Set `signoff-tools:` on a `cfg-pdks` entry to select the rule files and tool settings for your process. Design-rule checks (DRC) look for shapes that break manufacturing rules. Layout versus schematic (LVS) compares the connections in the layout with the intended circuit. Add blocks for the checks you need.
+Set `signoff-tools:` on a `cfg-pdks` entry in `root_config.yaml`. Design-rule checks (DRC) look for shapes that break manufacturing rules. Layout versus schematic (LVS) compares the connections in the layout with the intended circuit.
 
-| Block | Check names | What runs |
+| Block | Check names | What you supply |
 |---|---|---|
-| `klayout.<deck>` | `klayout-<deck>` | `klayout -b -zz -r <runset>` with `input`, `topcell`, `report` and the deck's `defines` as `-rd name=value` |
-| `magic` | `magic-drc` | Magic reads the GDS, flattens the `flatglob` cells and runs `drc check` in `drc-style` |
-| `lvs` (needs `magic`) | `lvs` | Magic extracts a SPICE netlist from the GDS; Netgen compares it with the powered netlist using the PDK's setup |
+| `klayout.<deck>` | `klayout-<deck>` | One KLayout rule deck and any defines it needs |
+| `magic` | `magic-drc` | Magic startup file for the process |
+| `lvs` (needs `magic`) | `lvs` | Netgen setup and the cell SPICE netlists |
 
-```yaml
-cfg-pdks:
-  - name: mypdk
-    # ...
-    signoff-tools:
-      env: {PDK_ROOT: /opt/pdks}
-      klayout:
-        drc:
-          runset: /opt/pdks/mypdk/libs.tech/klayout/drc/mypdk.drc
-          defines: {feol: true, beol: true}
-          cpus-define: threads
-        antenna:
-          runset: /opt/pdks/mypdk/libs.tech/klayout/drc/mypdk_antenna.drc
-      magic:
-        rcfile: /opt/pdks/mypdk/libs.tech/magic/mypdk.magicrc
-        flatglob: ["*_CDNS_*"]
-      lvs:
-        setup: /opt/pdks/mypdk/libs.tech/netgen/mypdk_setup.tcl
-        spice: /opt/pdks/mypdk/libs.ref/cells/spice/cells.spice
-```
-
-`env` is set for every sign-off tool and external check, for example the variables a Magic rc file reads. `cpus-define` names the deck define that receives the CPU count the check runs with. `spice` names the cell SPICE netlists: Magic reads them for port order and Netgen for the cells' contents. Every key is in the [YAML reference](../reference/yaml.md#signoffyaml).
+Use the [PDK configuration example](../reference/yaml.md#pdk-sign-off-and-simulation-models) for exact keys and paths.
 
 ## Choose the checks
 
@@ -106,11 +85,7 @@ Without `checks:`, a run runs every check the PDK configures and every external 
 
 ## Adjust a check for one run
 
-A run can change what the PDK sets for its own layout:
-
-- `klayout.<deck>.defines` merge over the deck's defines, key by key; `cpus-define` replaces the deck's.
-- `magic.flatglob` patterns are added to the PDK's, for cells whose internal geometry Magic should check flat.
-- `lvs.extract-unique`, `abstract-cells`, `flatten-cells`, `ignore-cells` and `short-resistor` replace the PDK's values.
+Set run-level overrides in `signoff.yaml`. For example, set a deck define or add a pattern for cells that Magic should flatten. See the [YAML reference](../reference/yaml.md#signoffyaml) for how each override applies.
 
 ```yaml
     klayout:
@@ -121,7 +96,7 @@ A run can change what the PDK sets for its own layout:
 
 ## Add an external acceptance check
 
-An `external.<name>` entry runs a command on the layout. It passes when the command exits 0 and fails on any other exit status. The command is an argument list, or one string that `/bin/sh -c` runs:
+An `external.<name>` entry runs an acceptance checker on the layout. Use an argument list or a shell command string:
 
 ```yaml
     external:
@@ -131,10 +106,9 @@ An `external.<name>` entry runs a command on the layout. It passes when the comm
         env: {PRECHECK_MODE: strict}
 ```
 
-- Use `{gds}`, `{netlist}`, `{top}`, `{check_dir}` (the check's own artefact directory), or `{cpus}` in `command`, `cwd` and `env`. Write `{{` and `}}` for literal braces. In a string command, leave the placeholders unquoted. RTL Buddy quotes their values for the shell. A list command receives each value as a literal argument.
-- A relative `cwd` resolves from `signoff.yaml` after substitution. The default is `{check_dir}`. Look for the command's output in `<check_dir>/<name>.log`. A command that cannot start, including a shell exit of 126 or 127, is an `ERROR`.
-- The command inherits RTL Buddy's environment. If it launches `python3` and needs a different Python environment, put that environment first on `PATH`. For example, use `command: "PATH=/opt/precheck/.venv/bin:$PATH python precheck.py --input {gds}"`.
-- Choose a name separate from the built-in checks and output files. The reserved names are `lvs`, `magic-drc` and `dispatch`, and the reserved prefixes are `klayout-` and `result.json`.
+In a shell command, leave placeholders unquoted so RTL Buddy can quote their values. Write `{{` and `}}` for literal braces. If the checker needs its own Python environment, put it first on `PATH`. The [YAML reference](../reference/yaml.md#signoffyaml) lists the placeholders, working directory rules, and reserved check names.
+
+Look for the command's output in `<check_dir>/<name>.log`. Exit 0 is `PASS`. A nonzero checker exit is `FAIL`. A launch failure, including exit 126 or 127 for a shell command, is `ERROR`.
 
 ## Run the checks on Slurm
 

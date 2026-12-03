@@ -8,25 +8,7 @@ Use `rb synth` to turn RTL into a netlist of logic cells. Start with generic syn
 
 ## Install the tools
 
-rtl_buddy is validated against the `rtl-buddy-0.71` branch of the [RTL Buddy Yosys fork](https://github.com/rtl-buddy/yosys): Yosys 0.71 plus SystemVerilog frontend fixes that stock Yosys lacks. [rtl-buddy-tools](https://github.com/rtl-buddy/rtl-buddy-tools) builds it together with a matching yosys-slang plugin and the formal solvers, at one pinned set for macOS and Linux.
-
-To build Yosys on its own, you need a C++20 compiler, CMake 3.28 or newer, bison 3.6 or newer, and flex 2.6 or newer. Yosys's optional Tcl, readline and libffi support is found only through `pkg-config`: without `pkg-config`, the build succeeds but leaves all three out.
-
-Build and install it to `~/.local`, then put that on `PATH`:
-
-```bash
-git clone --recursive -b rtl-buddy-0.71 https://github.com/rtl-buddy/yosys.git
-cd yosys
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/.local"
-cmake --build build -j 8
-cmake --install build
-export PATH="$HOME/.local/bin:$PATH"
-yosys -V
-```
-
-`yosys -V` reports `Yosys 0.71+`. Add the `export` line to your shell profile to keep `yosys` on `PATH`.
-
-`tool: openroad` also needs `openroad` on `PATH` (`openroad -version`). On macOS, follow `tools/openroad/SETUP_OSX.md` in the project template. `rb tool-check --explain yosys` reports what is missing.
+Install Yosys from [rtl-buddy-tools](https://github.com/rtl-buddy/rtl-buddy-tools), which builds matching Yosys and yosys-slang versions for macOS and Linux. For a standalone build, use the `rtl-buddy-0.71` branch of the [RTL Buddy Yosys fork](https://github.com/rtl-buddy/yosys). Put `yosys` on `PATH` and run `rb tool-check --explain yosys`. A `tool: openroad` run also needs [OpenROAD](../install.md#external-tools-by-feature).
 
 ## Run synthesis
 
@@ -45,14 +27,7 @@ uv run rb synth --list -c synth/demo_tiny_alu/synth.yaml
 uv run rb synth-regression -c synth_regression.yaml
 ```
 
-Add `--reg-level 1000` after setting up the additional synthesis tools and PDKs required by the template's mapped runs. A regression manifest lists config files relative to itself:
-
-```yaml
-rtl-buddy-filetype: synth_reg_config
-synth-configs:
-  - synth/block_a/synth.yaml
-  - synth/block_b/synth.yaml
-```
+Add `--reg-level 1000` after setting up the tools and PDKs for the template's mapped runs. For your own suites, list the configs in a [synthesis regression manifest](../reference/yaml.md#synth_regressionyaml).
 
 ## Interpret results
 
@@ -134,38 +109,7 @@ Paths resolve from `synth.yaml`. The synthesis top is the model's root module. S
 
 ## Configure tools and the PDK
 
-`root_config.yaml` holds backend defaults and maps a named synthesis platform to a PDK corner:
-
-```yaml
-cfg-synth-tools:
-  - name: yosys
-    tool: yosys
-    opts:
-      synth-args: ""
-      abc-args: ""
-      frontend: verilog
-
-  - name: openroad
-    tool: openroad
-    opts:
-      strategy: AREA
-      frontend: verilog
-
-cfg-pdks:
-  - name: sky130hd
-    site: unithd
-    corners:
-      tt: pdk/sky130hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib
-    tech-lef: pdk/sky130hd/lef/sky130_fd_sc_hd.tlef
-    macro-lef: pdk/sky130hd/lef/sky130_fd_sc_hd_merged.lef
-
-cfg-synth-platforms:
-  - name: sky130hd_tt
-    pdk: sky130hd
-    corner: tt
-```
-
-Paths resolve from `root_config.yaml`. The Yosys backend needs Liberty. The OpenROAD backend needs Liberty plus technology and macro LEF. `macro-lef` takes one path or a list, such as one cell LEF per threshold-voltage flavour, and OpenROAD reads them in order. Keep large PDK files untracked and provide a fetch script.
+In `root_config.yaml`, use a named `cfg-synth-platforms` entry to select a PDK corner and `cfg-synth-tools` to set backend defaults. Mapped Yosys runs need Liberty. OpenROAD runs also need technology and macro LEF. Paths resolve from `root_config.yaml`. [Example configuration](../reference/yaml.md#synthesis-and-physical-design-tools)
 
 OpenROAD `strategy` is `AREA`, `TIMING`, `TIMING_ANNEAL`, or `TIMING_GENETIC`. `AREA` reports the initial mapping; the timing strategies request OpenROAD resynthesis.
 
@@ -183,22 +127,17 @@ Liberty files may be gzipped. SDC values are in the Liberty `time_unit`, which r
 
 ## How the SDC is read
 
-`rb` reads SDC and XDC text with one of two readers. `rb tool-check` names the active one under `In-process readers`.
+Run `rb tool-check` and look under `In-process readers`. The `tcl` reader evaluates variables, expressions, and Tcl bodies in a safe interpreter. The `tokenizer` fallback reads literal commands and leaves periods such as `$p` or `[expr ...]` unevaluated. Install Python with `tkinter` to use the Tcl reader. Set `RTL_BUDDY_CONSTRAINT_READER=tokenizer` to force the fallback or `=tcl` to require the interpreter.
 
-- **`tcl`**: a safe Tcl interpreter, so line continuations, braces, nested collections, `$variables` and `[expr ...]` read as they do in Vivado and OpenSTA. It has no `exec`, `open`, `file`, `socket`, `cd`, `glob` or `source`; `source` includes are not followed, so name the included file directly. The synthesis clock-period read is the exception below.
-- **`tokenizer`**: the fallback when no Tcl interpreter can start, typically a Python without `_tkinter`, or when the interpreter refuses a file. It splits words but evaluates nothing, so `-period $p` or `-period [expr ...]` is reported as unevaluated, and a command inside a `foreach`, `if` or `proc` body is not read. Install tkinter to restore the `tcl` reader: `uv python install --managed-python`, `brew install python-tk@<X.Y>`, or `dnf install python3-tkinter`.
+The readers normally work on syntax alone. They leave design collections such as `get_ports` and `get_cells` for the design tool to resolve. The Tcl reader cannot run shell commands. Only the synthesis clock-period reader follows `source` and evaluates Tcl path helpers.
 
-Either reader returns syntax only. `get_ports`, `get_cells` and `-filter` collections stay opaque names, because OpenROAD or Vivado resolves them against a netlist.
+For ABC's delay target, synthesis follows `source` from the calling file's directory, then the working directory. Sourced files share the caller's Tcl variables and procedures. The tokenizer follows literal paths only. Look for `constraints.source_unreadable` if an include is missing.
 
-When `rb synth` reads the SDC for ABC's delay target, it also:
+On a Tcl retry, object queries return names. `get_full_name`, `get_name`, and `get_object_name` return the given name. The `period` property works for clocks created by the SDC that `get_clocks` returns. For a generated clock, name an SDC-defined `-master_clock` and use `-divide_by`, `-multiply_by`, or `-combinational`. The reader cannot resolve periods from `-edges` or arbitrary design properties.
 
-- follows `source`, relative to the sourcing file's directory and then the working directory. As in Tcl, the sourced file runs in the caller's scope: it reads the sourcing file's variables, arrays and procs, and what it sets stays visible to the caller. A platform SDC can therefore set per-clock periods and source a shared SDC that creates the clocks. `[info script]` names the file being read, and `file dirname`, `join`, `normalize`, `tail` and the other path subcommands answer as Tcl's do, so `source [file join [file dirname [file normalize [info script]]] clocks.sdc]` works. The `tokenizer` follows only a literal path. An include it cannot read warns `constraints.source_unreadable`.
-- re-reads a file the interpreter refused with `get_ports`, `get_pins`, `get_cells`, `get_nets`, `get_clocks` and `all_*` returning their name arguments as a list, so a `proc` or `foreach` over `[get_ports {a b}]` runs. `get_full_name`, `get_name` and `get_object_name` return the name they are given. `get_property` or `get_attribute` of the `period` of an object `get_clocks` returned gives the `-period` of the clock the SDC created by that name, so a helper such as `expr {[get_property [get_clocks clk] period] - 100}` evaluates. A `create_generated_clock` has a period when it names its `-master_clock`, a clock the SDC created, and one `-divide_by`, `-multiply_by` or `-combinational`; with `-edges` or without `-master_clock` it has none. Any other property, a clock the SDC did not create, or an object another query returned, such as `[get_ports clk]` for the clock's source port, is not answered. The reader has no design, so a check such as `[get_property $p direction] ne "input"` cannot be answered: in the re-read, a check raised with `error`, `throw` or `return -code error` is skipped and the file carries on after it. Each skipped check is logged at DEBUG as `constraints.tcl_check_skipped`, and each file with skipped checks warns once with their count as `constraints.tcl_checks_skipped`.
-- in the re-read, skips a top-level command of the SDC or of a sourced file that raises any other Tcl error, such as an unset variable or `expr` on a property the reader cannot answer, or a `break` outside a loop. Commands separated by `;` are skipped one at a time, so `set p $missing; create_clock ...` still creates the clock. The commands a skipped command ran before the error, such as the iterations of a `foreach` before the failing one, are kept, the file carries on after it, and `constraints.tcl_statement_skipped` warns with its file, line and error. A `source` loop, a statement that never closes, or the reader's time or command limit still fails the read, and the `constraints.tcl_error` warning gives the file, line and error that stopped it.
+On retry, `constraints.tcl_checks_skipped` counts design checks raised with `error`, `throw`, or `return -code error`. `constraints.tcl_statement_skipped` names other skipped commands. Earlier work in the file is kept. A `source` loop, unclosed statement, or reader limit stops the read with `constraints.tcl_error`.
 
-When the SDC yields no clock period, `synth.sdc_no_clock` warns. If the SDC has `create_clock` commands whose period could not be resolved, the warning says how many, and each one has its own warning with its file and line: `synth.sdc_period_unevaluated` for a period that is not a number, `synth.sdc_clock_unread` for a `create_clock` inside a body the `tokenizer` does not evaluate, or in a command the `tcl` reader skipped before that `create_clock` ran. Otherwise the warning says the SDC has no `create_clock` period.
-
-Set `RTL_BUDDY_CONSTRAINT_READER=tokenizer` to force the fallback, or `=tcl` to require the interpreter and fail if none can start.
+If ABC has no clock period, start with `synth.sdc_no_clock`. `synth.sdc_period_unevaluated` names a non-numeric period. `synth.sdc_clock_unread` points to a clock command the reader could not reach. Fix the expression or supply a literal period.
 
 ## SystemVerilog frontend
 
@@ -349,14 +288,7 @@ Precedence is the run's `tool_overrides`, then the selected effort, then `cfg-sy
 
 ## Choose the mapped-run ABC script
 
-A Liberty-mapped run, which is every `tool: openroad` run and a `tool: yosys` run with a `platform` or `lib-paths`, maps logic to cells with one `abc -liberty` command. `abc-script` sets the ABC commands it runs, or names a preset: `default` or `delay`. The `default` preset is Yosys' default Liberty script without `dc2` and `&fraig -x`, a workaround listed in [Known Issues](../known-issues.md#the-mapped-run-abc-script-leaves-out-two-steps-of-yosys-default):
-
-```text
-strash; scorr; dretime; strash; &get -n; &dch -f; &nf {D}; &put
-```
-
-- `dc2` rebuilds the log-depth carry networks that `techmap` produces for adders, negates and incrementers as ripple chains, so it is left out.
-- `&fraig -x` is a SAT sweep that allows up to a million solver conflicts per node. On deep arithmetic, such as a chain of wide multipliers, it ran for hours without finishing, so it is left out too. `scorr` still merges equivalent registers.
+Use `abc-script` to change ABC's commands when mapping to a Liberty library. `default` and `delay` select built-in presets. The default omits two Yosys steps that can turn adders into ripple chains or stall on deep arithmetic. [Known Issues](../known-issues.md#the-mapped-run-abc-script-leaves-out-two-steps-of-yosys-default)
 
 Set another script in an effort, or for one run in `tool_overrides.yosys.abc_script`:
 
@@ -399,22 +331,11 @@ cfg-synth-platforms:
 - ABC maps the whole flattened module as one network, with one required time: the deepest arrival anywhere in the module. A `-D` target does not change this.
 - `&dch -f` adds structural choices, and `&nf` area recovery uses them to rebuild every adder with slack in that view as a low-area ripple chain. An adder off the module's critical path loses its log depth because of unrelated logic beside it.
 
-The `delay` preset is the `default` preset without `&dch -f`:
-
-```text
-strash; scorr; dretime; strash; &get -n; &nf {D}; &put
-```
+The `delay` preset omits `&dch -f` to keep those networks.
 
 When `abc-script` is unset and the `synth-args` of the run pass `-extra-map +/choices/<map>`, the run uses `delay` instead of `default` and logs `synth.abc_delay_preset` at INFO. Set `abc-script: default`, or a script, to keep choices.
 
-`delay` keeps such adders log-depth for more area, and it can lengthen the module's critical path, which no longer gets the choices. On sky130hd tt, a registered 32-bit Kogge-Stone adder beside two serial 32-bit multiply-adds:
-
-| Preset | adder path | module critical path | area |
-| --- | ---: | ---: | ---: |
-| `default` | 3.99 ns | 9.91 ns | 42952 |
-| `delay` | 1.89 ns | 10.79 ns | 46590 |
-
-Compare timing under both presets before keeping one. `delay` suits datapaths with many adders on separate register-to-register paths.
+`delay` can shorten the adder's path at the cost of area or a longer critical path elsewhere in the module. Compare both presets on your design.
 
 ## Gate enable flops with clock-gating cells
 
@@ -427,38 +348,13 @@ cfg-synth-efforts:
       clock-gating-min-flops: 8
 ```
 
-- Set it in an effort, in `cfg-synth-tools` `opts`, or for one run in `tool_overrides.<tool>.clock_gating_min_flops`. Precedence is run override, then effort, then tool config. `0`, the default, is off; a run override of `0` turns off an effort's gating.
-- Each set of at least that many rising-edge flops sharing a clock and enable gets one ICG, and its flops become plain flops. Falling-edge flops are left alone.
-- A flop whose synchronous reset has priority over its enable, as `if (rst) q <= 0; else if (en) q <= d;` infers, is gated on its enable or its reset, so its gated clock also ticks while the reset is asserted and the reset still takes effect. Flops that share an enable but not a reset therefore get separate ICGs.
-- The lines run after `synth` and `chformal -remove` and before `dfflibmap`, on both backends. `dfflegalize -cell $_SDFFCE_????_ 01 t:$_SDFFE_*` gives each reset-over-enable flop the enable `en | rst` and makes it an enable-over-reset flop, `opt_merge` and `opt_clean` merge the new enables, then `clockgate -liberty <cell libs> -dont_use <dont-use-cells> -min_net_size <n>` gates. `-liberty` picks the ICG from the corner's Liberty.
-- When the Liberty's choice is wrong, name the cell and its enable, clock and gated-clock pins on the synth platform, for example `clock-gating-cell: 'sky130_fd_sc_hd__dlclkp_1 GATE:CLK:GCLK'`. The run then writes `clockgate -pos <cell> <pins> -min_net_size <n>`.
-- It needs a Liberty: an unmapped `tool: yosys` run warns `synth.clock_gating_ignored` and gates nothing.
-- The setting joins the run's options fingerprint only when on.
+Set the minimum in an effort, in `cfg-synth-tools.opts`, or under `tool_overrides.<tool>.clock_gating_min_flops`. The run override wins, followed by effort and tool config. Use `0` to turn it off. Gating applies to rising-edge flops. When a synchronous reset takes priority over enable, the clock still ticks on reset, so flops with different resets get separate gates. To choose the gate instead of using the Liberty selection, set `clock-gating-cell` on the synthesis platform. For example, use `clock-gating-cell: 'sky130_fd_sc_hd__dlclkp_1 GATE:CLK:GCLK'`. An unmapped run warns `synth.clock_gating_ignored`.
 
-`clock-gating-max-flops` bounds the other side, as commercial flows do (8 to 16 flops is typical). It is set where `clock-gating-min-flops` is, `0` (the default) is no limit, and it must not be below `clock-gating-min-flops`:
-
-- A set of n flops above the limit gets ceil(n/max) ICGs: the one `clockgate` inserted and copies of it on the same clock, enable and tie inputs. The flops are dealt in cell-name order in near-equal shares.
-- After `clockgate`, the Yosys script writes the design to `yosys-tmp/clockgate.il` with `write_rtlil`, rtl_buddy's `icg_split` helper rewrites it to `yosys-tmp/clockgate_split.il` and removes the input, and `read_rtlil` loads the result in place of the old design. The helper changes only the lines of a split, so every other cell, including its parameters, comes back unchanged. `synth.log` has one `icg_split:` line per split ICG; mapping, `stat` and the netlist include the copies.
-- An ICG whose cell has more than one output bit cannot be split. When it drives more flops than the limit, the run warns `synth.icg_not_split`.
-- It applies only to ICGs `clockgate` inserted, not to clock-gating cells instantiated in the RTL.
-- Without `clock-gating-min-flops`, nothing is gated, so the limit is ignored and the run warns `synth.clock_gating_max_ignored`.
+Set `clock-gating-max-flops` to split groups larger than the limit across copies of the gate. The default `0` means no limit. Keep the maximum at or above the minimum. Look for `icg_split:` in `synth.log`. Multiple-output gates are left whole with `synth.icg_not_split`, and gates instantiated in RTL are left alone. Setting a maximum without enabling gating warns `synth.clock_gating_max_ignored`.
 
 ## Run ABC in batch mode
 
-If a run stalls after ABC writes `output.blif`, set `abc-persistent: false` to run each ABC script in a separate process. RTL Buddy sets `COLUMNS=100000` by default to keep long ABC script paths from stalling a persistent process when `TERM` is unset.
-
-```yaml
-cfg-synth-tools:
-  - name: yosys
-    tool: yosys
-    opts:
-      abc-persistent: false
-```
-
-- Set it in `cfg-synth-tools` `opts`, or for one run in `tool_overrides.<tool>.abc_persistent`. The run override wins.
-- The run links `yosys-tmp/abc-batch` to the `yosys-abc` beside its Yosys binary, or on `PATH`, and starts `synth.ys` with `scratchpad -set abc.exe <link>`. Yosys reuses the process only for its own `yosys-abc` path, so every ABC call, including `synth`'s own, runs as `yosys-abc -s -f <script>`. The binary and the mapping are unchanged; each call pays process start-up.
-- It applies to `tool: yosys` and to the Yosys stage of `tool: openroad`. A run with no `yosys-abc` to link is fatal.
-- The setting joins the run's options fingerprint only when `false`.
+If a run stalls after ABC writes `output.blif`, set `abc-persistent: false` in `cfg-synth-tools.opts` or `tool_overrides.<tool>.abc_persistent` for one run. Both backends then run each ABC script in a separate process using the same `yosys-abc` binary. That binary must be next to Yosys or on `PATH`. [YAML reference](../reference/yaml.md#synthesis-and-physical-design-tools)
 
 ## Synthesize hard macros
 
@@ -470,7 +366,7 @@ For each hard macro:
 
 With both files supplied, the OpenROAD stage keeps the macro's area and timing arcs. Without them rtl_buddy generates a port-only stub, and the reported PPA does not represent the macro.
 
-The declaration can share a SystemVerilog file with other modules and use SystemVerilog in its ports. OpenROAD's `read_verilog` accepts only structural Verilog-2001, so the Yosys stage writes each source file's `(* blackbox *)` modules, and nothing else from the file, as port-only Verilog-2001 modules to `artefacts/<run>/or_<file name>`, and the OpenROAD stage reads that file. A macro with a LEF or Liberty master gets no stub. A blackbox the design does not instance gets none either; Yosys logs `Selection "=<module>" did not match any module`. Widths come from the module as elaborated. A parameterised blackbox has one stub, and an instance that overrides its parameters fails OpenROAD's `read_verilog` unless the module has a LEF and Liberty master; see [Known issues](../known-issues.md#an-overridden-blackbox-needs-a-lef-and-liberty-master-under-openroad).
+When the macro lacks a master, inspect the generated Verilog-2001 declaration in `artefacts/<run>/or_<file name>`. It uses elaborated port widths and contains only instantiated blackboxes. A parameterized blackbox gets one declaration. If an instance overrides its parameters, supply both library views or use the defaults. [Known Issues](../known-issues.md#an-overridden-blackbox-needs-a-lef-and-liberty-master-under-openroad)
 
 ## Troubleshooting
 

@@ -12,20 +12,7 @@ Use `rb release` to package a design for a customer. The package contains protec
 
 ## Try a release before archiving it
 
-Each release is driven by one `release.yaml`. A project with several deliverables keeps one directory per deliverable, each with its own `release.yaml`, notes, documents and name maps:
-
-```text
-release/
-  acme_cut/
-    release.yaml
-    maps/<version>.map      # archived name map, never shipped
-    maps/<version>.json     # internal manifest
-    notes/<version>.md
-    docs/user_guide.md
-    tb/                     # the release testbench and its run script
-```
-
-Define the design model, testbench and verification command in `release.yaml`. Use the [YAML reference](../reference/yaml.md#releaseyaml) to set package contents and file protection. Start with a trial to build and verify the package without archiving its name map or internal manifest. Commit the release configuration and inputs, then run from a clean checkout at the project root:
+Keep each deliverable in its own directory, such as `release/acme_cut/`. Set the design model, testbench, verification command, and package contents in its [`release.yaml`](../reference/yaml.md#releaseyaml). Commit the configuration and inputs, then build and verify a trial from a clean checkout at the project root:
 
 ```bash
 rb release -c release/acme_cut/release.yaml --trial
@@ -45,10 +32,10 @@ rb release --csr-only                    # write only the customer register map
 
 | Step | Applies to | What it does |
 |---|---|---|
-| Collect | design model + `testbench.filelist` | Resolves the filelists, follows `` `include `` through the include directories, and copies each section flat into `design/` or `verif/`. Files under a `design.externals` path are not shipped; their filelist lines are rewritten to the customer's location. |
+| Collect | design model + `testbench.filelist` | Collects the filelists and included headers. Entries under `design.externals` point to the customer's copy. |
 | Strip comments | `strip-comments: true` (design default) | Removes comments, keeping line numbers and any comment that matches `obfuscation.keep-comments` (synthesis and simulator directives). |
 | Obfuscate | `obfuscate: true` (design default) | Renames identifiers with Verible through one name map shared by every file. |
-| Encrypt | `encrypt: true` (design default) | Wraps the file in `pragma protect begin`/`end` and encrypts it with `vcs -ipprotect` and the release's key file. A filelist entry gains a `p` (`.sv` becomes `.svp`); an included header keeps its name, so `` `include `` still finds it. |
+| Encrypt | `encrypt: true` (design default) | Encrypts with VCS and the release's key file. A filelist entry gains a `p` (`.sv` becomes `.svp`) and an included header keeps its name. |
 
 A testbench defaults to neither obfuscated nor encrypted. `design.files` and `testbench.files` override the defaults per file by base-name glob, and every override carries a `reason`. A rule that matches no shipped file is an error, so the list of exceptions cannot drift from the design.
 
@@ -63,21 +50,19 @@ Obfuscation renames a spelling everywhere it appears in the source. The name map
 - `design.preserve.identifiers`;
 - every identifier used by a shipped file that is not obfuscated, testbench included.
 
-The last rule is what makes a clear testbench compile against an obfuscated design, and it is also its cost: a name the testbench uses is kept across the whole design. So a testbench may name a design unit (a module, package or interface) only if the unit is a preserved interface or is listed in `testbench.allow-design-refs`; anything else is an error. Publish the types or constants a testbench needs in a package made for the purpose rather than widening that list. Hierarchical references into an encrypted module do not compile at all, and the verification run catches them.
+Use a preserved interface or a package for the types and constants the testbench needs. Every identifier a readable file uses keeps its spelling throughout the package. A testbench reference to another design unit fails unless it is listed in `testbench.allow-design-refs`. Verification catches hierarchical references into encrypted modules. [Known Issues](../known-issues.md#rb-release-keeps-every-name-a-clear-file-uses)
 
 ### Stable names across releases
 
 `obfuscation.continue-from: previous` (the default) starts each release from the newest older release's map in `maps/`, so a name keeps its released spelling from one drop to the next and a consumer's constraints and reports stay valid. New names get new spellings. A version whose map already exists is refused unless `--force` is given, because the archived map is the only way to read a release's names later.
 
-The map and an internal manifest are copied into `maps/` only for a release cut from a clean tree with verification run. A clean tree has no modified or untracked file, submodules included, and every input (sources, headers, configs, notes, documents, constraints, key file) is tracked and unchanged in its repository. Otherwise an untracked or gitignored file placed earlier on an include path would ship in place of the committed one. Commit them with the release. A trial (`--trial`, `--allow-dirty` or `--no-verify`) leaves them in the artefact directory.
+Only a verified release from a clean tree archives its map and manifest in `maps/`. Every input must be tracked and unchanged, including files in submodules. An ignored header earlier on the include path can shadow the committed one. With `--trial`, `--allow-dirty`, or `--no-verify`, the map and manifest stay in the artefact directory.
 
 ## Reproducing a release
 
 Use the archived manifest and map to verify that a release can be built again from its original commit. The map keeps the published names stable. IEEE-1735 encryption uses a fresh session key on each run, so compare the plaintext digests recorded in the manifest.
 
-- the internal manifest (`maps/<version>.json`) records the commit, the tool versions and, for every shipped file, the SHA-256 of its source and of its plaintext before encryption;
-- `rb release --reproduce <manifest>`, run at that commit, re-cuts the release with every name pinned to the archived map and fails unless every file's plaintext matches. It archives nothing;
-- the tarball is written deterministically (sorted entries, the commit time as every timestamp, no owner, no gzip timestamp), so everything except the encrypted payloads is identical between cuts.
+Run `rb release --reproduce <manifest>` at the commit recorded in `maps/<version>.json`. It pins names to the archived map, checks each file's plaintext SHA-256, and leaves the archive alone. The manifest also records source hashes and tool versions.
 
 ## Constraints
 
@@ -119,11 +104,7 @@ The RDL sources and the files they `` `include `` are release inputs, so they mu
 
 `verify.command` runs in a copy of each stage tree (`src`, `obf`) and in the unpacked tarball (`pkg`), from the release root, with `RELEASE_ROOT` and `RELEASE_STAGE` set. A stage passes when the command exits 0 and its output matches `verify.pass`. When `verify.compare` is set, the lines it matches must be identical in every stage, so a rename that changes behaviour cannot ship. Logs are in `artefacts/<name>-<version>/verify/`.
 
-The flow also checks, independently of the testbench:
-
-- every obfuscated file is the same length as its input, and no renamed original name remains in it;
-- every encrypted file holds nothing outside its protected envelope;
-- no file to be obfuscated uses a macro string quote, or token pasting that joins two name pieces (`` a``_nxt ``), which the lexical obfuscator renames inconsistently. A double backtick that only delimits an argument (`` ``O``.field ``) is fine. With `obfuscation.token-paste: preserve`, every name a paste can form, its literal pieces and any identifier pasted into it keep their spelling instead; the internal manifest lists them under `token_paste_preserved`.
+The flow also checks that obfuscated files keep their length and lose the renamed identifiers, and that encrypted files contain only their protected envelope. For macro string quotes and token pasting that joins name pieces, see the [workaround](../known-issues.md#rb-release-cannot-obfuscate-token-pasted-macro-names). Under `obfuscation.token-paste: preserve`, the manifest lists protected spellings in `token_paste_preserved`.
 
 ## The package
 
