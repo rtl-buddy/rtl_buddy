@@ -8,7 +8,7 @@ uv run rb hub start --serve-viewer --model demo_tiny_alu_subsys_top \
     --models-file design/demo_tiny_alu_subsys/models.yaml
 ```
 
-Open the local URL printed by `rb hub start`. The schematic and graph can use the design files you already have. To fill the coverage and area and power views, measure coverage and run synthesis and power analysis. Reload the landing page after the runs finish if a card is still disabled. [Measure coverage](https://rtl-buddy.github.io/rtl_buddy/dev/tour/#measure-coverage) · [Synthesize](https://rtl-buddy.github.io/rtl_buddy/dev/tour/#synthesize) · [Analyze power](https://rtl-buddy.github.io/rtl_buddy/dev/tour/#analyze-power)
+Open the local URL printed by `rb hub start`. The schematic and graph can use the design files you already have. To fill the coverage and area-and-power views, [measure coverage](https://rtl-buddy.github.io/rtl_buddy/dev/tour/#measure-coverage) and [run synthesis](https://rtl-buddy.github.io/rtl_buddy/dev/tour/#synthesize) and [power analysis](https://rtl-buddy.github.io/rtl_buddy/dev/tour/#analyze-power). [Hub](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/hub/#quick-start)
 
 ![Hub start page with cards for the schematic, graph, coverage, and area and power](../static/img/tour/hub-index.png)
 

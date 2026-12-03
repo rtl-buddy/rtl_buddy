@@ -1,6 +1,6 @@
 ## Render a block diagram
 
-To see how instances at the same level are wired together, generate a block diagram. From the model directory, pipe the DOT output to Graphviz to write `demo_top_block.svg`.
+For sibling dataflow instead of an instantiation tree, generate block-diagram DOT:
 
 ```bash
 rb hier demo_top --format dot --block-diagram | dot -Tsvg -o demo_top_block.svg

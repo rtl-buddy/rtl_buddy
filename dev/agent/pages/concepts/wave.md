@@ -1,14 +1,14 @@
 ---
-description: Inspect a saved simulation or formal waveform in Surfer. Jump to RTL declarations and see values from the waveform cursor in your editor.
+description: Open simulation and formal waveforms in Surfer, configure editor navigation, and use live signal annotation safely.
 ---
 
 # Waveform Viewer
 
-Use `rb wave` to see how a test’s signals change over time in Surfer. For example, check the ALU’s inputs and result at a clock edge. With the RTL Buddy build of Surfer and the Neovim plugin, you can jump from a signal to its RTL declaration, see its value at the waveform cursor, and add more signals from the editor. [See the example waveform](../gui-features.md#look-at-the-waveform)
+`rb wave` opens a test waveform in Surfer. With the RTL Buddy Surfer fork and the nvim plugin it also navigates to source, annotates signals with live values, and adds signals from the editor.
 
 ## Install Surfer
 
-Use mainline Surfer to open FST and VCD waveform files directly. For the live editor features in this guide, build the `rtl-buddy` branch of the Surfer fork.
+Mainline Surfer is enough to view FST and VCD files. Live editor annotation needs the `rtl-buddy` branch of the [RTL Buddy Surfer fork](https://github.com/rtl-buddy/surfer/tree/rtl-buddy):
 
 ```bash
 git clone https://github.com/rtl-buddy/surfer.git ../surfer
@@ -17,24 +17,22 @@ git checkout rtl-buddy
 cargo build --release
 ```
 
-Put the binary on `PATH` or set its path in `cfg-surfer` in `root_config.yaml`. Check that RTL Buddy can find it with `uv run rb tool-check --explain surfer`. [RTL Buddy Surfer fork](https://github.com/rtl-buddy/surfer/tree/rtl-buddy)
+Put the binary on `PATH` or set its path in `cfg-surfer`.
 
 ## Open a test waveform
 
-Run from the suite directory containing `tests.yaml`. Use a test name from that file. The first command opens the latest waveform, and the second runs a fresh debug simulation before opening it.
+Run from a suite that contains `tests.yaml`:
 
 ```bash
 uv run rb wave basic
 uv run rb wave basic --resim
 ```
 
-Look for the waveform from `artefacts/basic/` in Surfer. If `basic.surfer` exists beside `tests.yaml`, Surfer loads its saved signal layout. RTL Buddy runs the test in debug mode when the test has no trace yet. To open a test from another suite, pass `-c` with the path to its `tests.yaml`.
-
-If the debug run fails, start with `rtl_buddy.log` beside `tests.yaml`. If simulation started, also read `test.log` and `test.err` under `artefacts/basic/`. If it passes with no trace, check that the testbench dumps a waveform in debug mode. When the newest trace is a VCS VPD, rerun with a Verilator or Icarus builder that produces FST or VCD for Surfer.
+`rb wave` opens the newest supported FST or VCD under the test's artefacts. If none exists it first runs the test in debug mode; `--resim` always reruns the test. If `basic.surfer` exists beside `tests.yaml`, it is passed to Surfer as the initial signal layout.
 
 ## Configure Surfer and the editor
 
-Add a named entry under `cfg-surfer` in the project’s `root_config.yaml`. Set `surfer:` on the active platform to choose that entry.
+Add a named `cfg-surfer` entry to `root_config.yaml` and route it from the active platform:
 
 ```yaml
 cfg-platforms:
@@ -55,21 +53,19 @@ cfg-surfer:
 
 - `%f` and `%l` in `editor-cmd` expand to the source file and line.
 - `wcp-port: 0` lets the OS pick a free port.
-- `editor-sock` lets RTL Buddy reuse Neovim and update signal annotations.
-- `ctrl-sock` lets Neovim send commands to Surfer.
+- `editor-sock` enables nvim reuse and annotations.
+- `ctrl-sock` enables editor-to-Surfer actions.
 
 With another editor, omit both sockets to get one-way source navigation. See [YAML Formats](../reference/yaml.md#root_configyaml) for all fields.
 
 ## Install the nvim integration
-
-Install the Neovim plugin for jumping to declarations and seeing waveform values in the editor. `--update` refreshes an existing installation.
 
 ```bash
 rb nvim-install
 rb nvim-install --update
 ```
 
-Online installation needs Git and network access. The installer selects a compatible `rtl-buddy-nvim` revision and writes a setup file Neovim loads automatically. For an offline checkout, pass its path and branch.
+This installs a compatible revision of `rtl-buddy-nvim` and writes an auto-loaded setup file, so `init.lua` needs no change. It needs Git and network access. For an offline checkout:
 
 ```bash
 rb nvim-install --source /path/to/rtl-buddy-nvim --ref <branch>
@@ -79,7 +75,7 @@ rb nvim-install --source /path/to/rtl-buddy-nvim --ref <branch>
 
 ## Navigate and annotate signals
 
-In Surfer, select a signal and choose **Go to declaration**. Neovim opens the declaration and shows values for signals in that instance at the waveform cursor. Move the waveform cursor to see the values at a different time.
+In Surfer, select a signal to set the active instance scope, then choose **Go to declaration**. The editor opens the declaration and annotates the signals in that scope with their values at the waveform cursor. Moving the cursor refreshes the annotations.
 
 To annotate only the selected signal:
 
@@ -93,19 +89,17 @@ If the nvim socket is stale, the next navigation request starts a new editor. If
 
 ## Open a formal counterexample
 
-If a formal check finds a sequence that violates a property, open that counterexample as a waveform. Run from the directory containing `fpv.yaml`.
-
 ```bash
 uv run rb wave-fpv demo_fpv_counter_safety
 ```
 
-`rb wave-fpv` opens the first counterexample trace under the verification’s artefacts in the configured Surfer entry. Use `-c` for another config and `--surfer <name>` to choose a different entry. Mainline Surfer works for viewing these traces. Editor annotation is available on simulation waveforms opened with `rb wave`.
+`rb wave-fpv` reads `fpv.yaml`, finds the first counterexample trace under the verification's artefacts, and opens it in the configured Surfer entry. Use `-c` for another config and `--surfer <name>` to override the routing. There is no editor annotation, so mainline Surfer works.
 
-If the trace is missing, check the formal run’s result. The command reports when the verification has not run, passed without a counterexample, or produced no trace.
+It fails with a message if the verification has not run, passed without a counterexample, or produced no trace.
 
 ## Use correct time units
 
-Convert the time value to the unit used by the command or API you’re calling.
+Three interfaces use three units. Convert between them; never pass a value across unchanged.
 
 - pywellen signal reads use waveform timescale ticks. Convert with `Waveform.timescale`.
 - Hub and WCP navigation, including `rb hub send wave-cursor` and `wave-zoom`, use femtoseconds.
@@ -115,4 +109,4 @@ With a 10 ps waveform tick, 95 ns is 9,500 ticks and 95,000,000 fs.
 
 ## Use the coordination hub
 
-When the hub is running, `rb wave` connects automatically. The connected views share the waveform cursor position, instance scope, signal selection, and values. The hub can also move the cursor or change which signals Surfer displays. You can view waveforms and annotate your editor on their own when the hub is unavailable. [Hub](hub.md)
+When [the hub](hub.md) is running, `rb wave` connects automatically. It shares cursor, scope, selection and waveform values with other peers and accepts hub requests to navigate and curate the displayed signals. Without a reachable hub, waveform viewing and editor annotation work standalone.

@@ -1,6 +1,6 @@
 ## Find outputs and diagnose failures
 
-Find the filelist and renderer log beside the configuration you passed to `rb hier`. A model render writes these files beside `models.yaml`.
+Outputs are anchored to the primary config's directory, not the shell's current directory. A model render writes:
 
 ```text
 <models.yaml directory>/artefacts/hier/<model>/

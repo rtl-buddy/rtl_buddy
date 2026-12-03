@@ -1,6 +1,6 @@
 ## Render a set of views in CI
 
-Run `rb hier-regression` from the project root to check that every view in your `hier.yaml` suites still renders. CI gets one verdict per view and a combined exit code.
+`rb hier-regression` renders every view listed in the project's `hier.yaml` suites and reports one verdict per view, so CI needs one command and one exit code instead of a shell loop over `rb hier`:
 
 ```bash
 rb hier-regression

@@ -1,6 +1,6 @@
 ## Diagnose view errors
 
-When a schematic fails to load, use the `error.kind` in the JSON from `GET /view.json` to choose a recovery.
+A failed `GET /view.json` returns JSON with `error.kind`. Branch on the kind, not the prose:
 
 | Kind | Meaning | Recovery |
 | --- | --- | --- |

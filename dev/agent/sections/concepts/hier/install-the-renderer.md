@@ -1,13 +1,13 @@
 ## Install the renderer
 
-Install `rtl-buddy-sch` to get the `rtl-buddy-view` executable. Use `tool-check` to confirm that RTL Buddy can find it.
+`rb hier` runs the `rtl-buddy-view` executable, which the `rtl-buddy-sch` distribution provides:
 
 ```bash
 uv tool install rtl-buddy-sch
 rb tool-check --explain rtl-buddy-view
 ```
 
-Use `--tool /absolute/path/to/rtl-buddy-view` to select a specific executable. Install these tools when you need the corresponding options.
+Use `--tool /absolute/path/to/rtl-buddy-view` to pin a development build. Optional dependencies:
 
 - Graphviz `dot`, to convert DOT to SVG or PNG.
 - `pyslang`, for `--frontend slang`.

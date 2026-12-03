@@ -8,9 +8,9 @@ Open a saved test waveform, see how the blocks in a design connect, or explore c
 
 ## Look at the waveform
 
-In Surfer, follow the ALU’s `op`, `a`, and `b` inputs, then look at the result `y` and the mismatch counter. To load the groups shown here, save a copy of `verif/demo_tiny_alu/tb_top.surfer` as `verif/demo_tiny_alu/basic.surfer` before opening the waveform.
+In Surfer, follow the ALU’s `op`, `a`, and `b` inputs, then look at the result `y` and the mismatch counter. A saved waveform layout in the template groups these signals so you can find them again on the next run.
 
-Install the RTL Buddy build of Surfer. From the template root, open the trace from the `basic` test. If you have not run the test yet, `rb wave` runs it in debug mode to create a trace. [Install Surfer](concepts/wave.md#install-surfer)
+Install [the RTL Buddy build of Surfer](concepts/wave.md#install-surfer) and [run the `basic` test](tour.md#run-one-test) to create a trace. Run the command below from the template root to open it.
 
 ```bash
 (cd verif/demo_tiny_alu && uv run rb wave basic)
@@ -56,7 +56,7 @@ uv run rb hub start --serve-viewer --model demo_tiny_alu_subsys_top \
     --models-file design/demo_tiny_alu_subsys/models.yaml
 ```
 
-Open the local URL printed by `rb hub start`. The schematic and graph can use the design files you already have. To fill the coverage and area and power views, measure coverage and run synthesis and power analysis. Reload the landing page after the runs finish if a card is still disabled. [Measure coverage](tour.md#measure-coverage) · [Synthesize](tour.md#synthesize) · [Analyze power](tour.md#analyze-power)
+Open the local URL printed by `rb hub start`. The schematic and graph can use the design files you already have. To fill the coverage and area-and-power views, [measure coverage](tour.md#measure-coverage) and [run synthesis](tour.md#synthesize) and [power analysis](tour.md#analyze-power). [Hub](concepts/hub.md#quick-start)
 
 ![Hub start page with cards for the schematic, graph, coverage, and area and power](../static/img/tour/hub-index.png)
 

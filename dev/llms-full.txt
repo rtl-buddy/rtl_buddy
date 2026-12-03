@@ -107,14 +107,14 @@ Each published documentation version also has a static network mirror under `dev
 
 ## Machine mode
 
-To read results in a script or agent, pass `--machine` before the subcommand. Run `test` from the suite containing `tests.yaml` and `regression` from the project root for these examples.
+Pass `--machine` before the subcommand:
 
 ```bash
 rb --machine test basic
 rb --machine regression -c regression.yaml
 ```
 
-For commands that support machine mode, read one JSON result from stdout and progress messages from plain stderr. File logs use JSON Lines, with one event on each line. Python hook stdout becomes `hook.stdout` events. Redirect stdout from child processes started by a hook to keep the command result parseable. [Hook execution context](concepts/plugins.md#handle-hook-execution-context)
+Supported commands print one JSON result to stdout and render plain stderr. File logs use JSON Lines. Python hook stdout becomes `hook.stdout` events; redirect child-process stdout to protect the result. See [Hook execution context](concepts/plugins.md#handle-hook-execution-context).
 
 Stderr summaries omit `PASS`, `SKIP`, and `XFAIL` rows but tally every verdict. Stdout results and the log's `summary` event retain all rows and counts. Human mode shows all rows unless `--print-failures-only` is set.
 
@@ -173,7 +173,7 @@ Switch on `event` and read its fields; do not parse `message`. For a test, `post
 
 ## Find design context
 
-Use the graph to follow links across designs, tests, and specifications. For example, start with a requirement ID to find tests that cover it. From the project root, build the graph before querying and refresh the saved test results after each regression. Rebuild when source or configuration changes. [Design Knowledge Graph](concepts/graph.md)
+Use the [design knowledge graph](concepts/graph.md) for relationships that need elaboration or cross config boundaries. Rebuild it after source or config changes, and refresh results after a regression:
 
 ```bash
 rb --machine graph build
@@ -189,13 +189,13 @@ Use the graph to locate a source, then cite it with the returned `cite` informat
 rb hier-query <model> source-snippet <instance-path>
 ```
 
-- If a query exits 1, check the search terms or try a known node ID. If it reports no graph and exits 2, run `rb graph build` first.
-- Use `--expand` when you need more fields for the connected nodes. The default summaries are smaller.
+- A query exits 1 when nothing matches and 2 when no graph exists.
+- Request `--expand` only when the lean peer summaries are not enough; full node expansion costs more.
 - For a single-file question, or when the relevant config is smaller than a graph response, read the file directly.
 
 ## Use the MCP server
 
-Use `rb mcp` to query the graph, coverage, physical metrics, hierarchy, and live hub from an MCP client. Add the optional SDK to the project and configure the client to launch the server over standard input and output.
+`rb mcp` exposes graph, coverage, physical-metrics, hierarchy, and live-hub operations as MCP tools over stdio. Install the optional SDK, then register the server:
 
 ```bash
 uv add "rtl_buddy[mcp]"
@@ -205,7 +205,7 @@ uv add "rtl_buddy[mcp]"
 {"mcpServers": {"rtl-buddy": {"command": "rb", "args": ["mcp"]}}}
 ```
 
-Each response wraps the matching `--machine` payload as `{tool, ok, meta, payload}`. If the call returns `ok: false`, read `error` for the command failure. Use the corresponding CLI command if the client cannot reach MCP.
+Each response wraps the matching `--machine` payload as `{tool, ok, meta, payload}`. A command-level failure returns `ok: false` with an `error`; it is not a transport failure. The CLI offers the same operations when MCP is unavailable.
 
 The physical-metrics tools read the `phys-model.json` and `phys-manifest.json` that `rb synth` and `rb power` write. They run no EDA tool and need no hub.
 
@@ -283,22 +283,22 @@ Simulation checks only the stimulus that ran. When a property needs a bounded pr
 <!-- source: concepts/axi-profile -->
 
 ---
-description: Measure AXI throughput and latency from a simulation trace. Configure a design for profiling and inspect individual transactions in a notebook.
+description: Discover AXI bundles, generate a simulation monitor, profile a trace, and inspect transactions with the AXI profiling workflow.
 ---
 
 # AXI Interconnect Profiling
 
-Use `rb axi-profile` to see how much traffic an AXI interface carries, how long transactions take, and when a receiver holds them up. The profiler reads a simulation trace and summarizes each AXI bundle, a group of signals that make up one interface. It supports AXI4, AXI4-Lite, and AXI4-Stream through the `axi-profiler` executable. To inspect individual transactions, also write a Parquet data file and open it in the notebook.
+`rb axi-profile` turns a simulation trace into aggregate AXI performance metrics and optional per-transaction Parquet data. It wraps the standalone `axi-profiler` executable and supports AXI4, AXI4-Lite and AXI4-Stream bundles only.
 
 ## Install the profiler
 
-Install the profiler to find AXI interfaces, generate a simulation monitor, and read a trace.
+The base tool covers discovery, monitor generation and trace ingestion:
 
 ```bash
 uv tool install rtl-buddy-axi-profiler
 ```
 
-Choose `parquet` to save individual transactions, `notebook` to open an existing Parquet file, or both to do the whole workflow on this machine.
+Add extras for optional outputs: `parquet` for transaction output, `notebook` for interactive analysis. Install one form, or the combined one for both:
 
 ```bash
 uv tool install 'rtl-buddy-axi-profiler[parquet]'
@@ -306,26 +306,11 @@ uv tool install 'rtl-buddy-axi-profiler[notebook]'
 uv tool install 'rtl-buddy-axi-profiler[parquet,notebook]'
 ```
 
-Add `--force` to replace an existing tool environment. To check which installation RTL Buddy can find, run `rb tool-check --explain rtl-buddy-axi-profiler`. Pass `--tool /path/to/axi-profiler` to use a specific executable. [Installation](../install.md#external-tools-by-feature)
-
-## Run the profiling pipeline
-
-Try the 2×2 AXI crossbar in the [project template](../tour.md#follow-along). It already has a manifest that describes its AXI signals. With Verilator and the profiler installed, start at the template root. Initialize the vendor submodules, then run the test in debug mode to save its waveform.
-
-```bash
-git submodule update --init --recursive
-cd verif/demo_axi_2x2
-uv run rb -M debug test basic_traffic
-uv run rb axi-profile run basic_traffic
-```
-
-Open `artefacts/axi/basic_traffic/axi-perf.json` to compare traffic and latency across the four bundles. If the profiler cannot find a trace, check that the test passed and that `artefacts/basic_traffic/dump.fst` exists.
-
-For your own design, set the model's paths, discover its AXI bundles, and generate the monitor. Add the monitor to the testbench filelist, then run the test with waveform tracing enabled. Discovery and monitor generation take a model name. Profiling and the notebook take a test name.
+Add `--force` to replace an existing tool environment. Pass `--tool /path/to/axi-profiler` to use a specific executable. See [Installation](../install.md#external-tools-by-feature) for external-tool setup.
 
 ## Configure model outputs
 
-In `models.yaml`, set where to keep the bundle manifest and where to write the generated monitor.
+Point the model at a checked-in bundle manifest and a generated monitor file:
 
 ```yaml
 models:
@@ -335,13 +320,23 @@ models:
     axi_monitor_out: ../verif/soc_top/gen/axi_perf_mon.sv
 ```
 
-Paths are relative to `models.yaml`. `discover` writes `axi_bundles`, which `gen-monitor` and `run` read. `gen-monitor` writes `axi_monitor_out`. Put that file in the verification tree and add it to the testbench filelist once.
+Paths are relative to `models.yaml`. `discover` writes `axi_bundles`; `gen-monitor` and `run` read it. `gen-monitor` writes `axi_monitor_out`. Put that file in the verification tree and add it to the testbench filelist once.
 
 Both fields are optional until a command needs them. A command with a missing required field fails before the external tool runs and names the step that produces it.
 
-## Discover AXI bundles
+## Run the profiling pipeline
 
-Run from the directory containing `models.yaml` or select it with `-c`.
+The four stages run in this order. Discovery and monitor generation take a model; trace ingestion and notebook launch take a test.
+
+```bash
+rb axi-profile discover soc_top
+rb axi-profile gen-monitor soc_top --time-precision 1ps
+rb test my_test
+rb axi-profile run my_test --emit-txns-parquet
+rb axi-profile notebook my_test
+```
+
+## Discover AXI bundles
 
 ```bash
 rb axi-profile discover soc_top
@@ -349,13 +344,11 @@ rb axi-profile discover soc_top -c design/soc_top/models.yaml
 rb axi-profile discover soc_top -o /tmp/axi-bundles.yaml
 ```
 
-The profiler scans the model's filelist after RTL Buddy strips tool options and removes duplicates. Use `-o` to choose where to save the manifest. The default is the model's `axi_bundles` path when set, or `artefacts/axi/<model>/axi-bundles.yaml`.
+rtl_buddy builds a stripped, deduplicated model filelist and asks the profiler to discover bundles. Output goes to `-o`, else the model's `axi_bundles` path, else `artefacts/axi/<model>/axi-bundles.yaml`.
 
-Commit the manifest so you can review changes to the RTL interfaces. Review the diff after rediscovery. The command rewrites the whole file, including with `--amend`.
+Commit the manifest so RTL-interface changes are reviewable. Discovery rewrites it in full, and `--amend` does not preserve manual edits.
 
 ## Generate and compile the monitor
-
-Once you have a manifest, run from the directory containing `models.yaml` or select it with `-c`.
 
 ```bash
 rb axi-profile gen-monitor soc_top
@@ -363,15 +356,13 @@ rb axi-profile gen-monitor soc_top -o /tmp/axi_perf_mon.sv
 rb axi-profile gen-monitor soc_top --time-precision 1ps --buffer-cap 16384
 ```
 
-The generated SystemVerilog uses `bind` to attach the monitor to the design. Add the generated file to the testbench filelist before simulating.
+The generated SystemVerilog attaches with `bind`, so the RTL is not modified. Add the file to the testbench filelist before simulating.
 
 - `--time-precision` must equal the wrapping testbench's IEEE 1800 `timeprecision`; a mismatch scales timestamps wrongly.
 - `--buffer-cap` bounds each bundle's in-memory FIFO.
 - The monitor drains its buffers only at `$finish`, so the simulation must exit normally.
 
 ## Profile a test trace
-
-After simulating with tracing enabled, run from the test suite directory or pass `-c` with the path to `tests.yaml`.
 
 ```bash
 rb axi-profile run my_test
@@ -380,7 +371,7 @@ rb axi-profile run my_test --emit-txns-parquet-path /tmp/txns.parquet
 rb axi-profile run my_test --tb-prefix my_custom_wrapper
 ```
 
-RTL Buddy uses the test's model, manifest, testbench scope, and newest trace. Look for these files beside `tests.yaml`.
+The test supplies its model, manifest, testbench scope and newest trace. Outputs:
 
 - `artefacts/axi/<test>/axi-perf.json`: aggregate throughput and latency per bundle.
 - `artefacts/axi/<test>/axi-txns.parquet`: per-transaction data, only when enabled. An explicit `--emit-txns-parquet-path` enables it.
@@ -395,11 +386,9 @@ The newest supported trace in `<suite>/artefacts/<test>/` is used:
 | `dump.vcd` | Read directly. |
 | `vcdplus.vpd` | Convert with `vpd2vcd`, then `vcd2fst` when available. |
 
-For a VPD conversion error, open `vpd-convert.log`. RTL Buddy caches `vcdplus.fst` beside the input and reuses it when it is newer than the VPD. If `vcd2fst` is unavailable, it keeps and reads the larger temporary VCD. `vpd2vcd` comes with the VCS installation that produced the VPD, and `vcd2fst` comes with GTKWave.
+VPD conversion logs to `vpd-convert.log` and caches `vcdplus.fst` beside the input; a cache newer than the VPD is reused. Without `vcd2fst`, the larger temporary VCD is kept and read directly. `vpd2vcd` comes with the VCS installation that produced the VPD, and `vcd2fst` with GTKWave.
 
 ## Open the transaction notebook
-
-To inspect individual transfers in marimo, first create the per-test Parquet file with `run --emit-txns-parquet` and install the notebook extra. From the suite directory, open the notebook for that test.
 
 ```bash
 rb axi-profile notebook my_test
@@ -407,9 +396,9 @@ rb axi-profile notebook my_test --port 2718
 rb axi-profile notebook my_test --headless
 ```
 
-The command needs a `marimo` executable. If the input or executable is missing, it tells you which command or extra provides it.
+The notebook needs the per-test Parquet file from `run --emit-txns-parquet` and a `marimo` executable. A missing input fails with the command or extra that creates it.
 
-The command runs the packaged notebook in the foreground, including when you pass `--daemon`. `--headless` disables the marimo token so the loopback-only hub can open the URL. Use a hub-launched notebook when the caller must return immediately.
+The default mode runs in the foreground with the packaged notebook template. `--headless` disables the marimo token so the loopback-only hub can open the URL. `--daemon` is accepted but still runs in the foreground; use a hub-launched notebook when the caller must return immediately.
 
 ## Find artefacts and logs
 
@@ -434,16 +423,16 @@ Each subcommand returns the profiler's exit code. For elaboration, ingest or wri
 
 ## Hub integration
 
-Show how busy an AXI bundle is alongside the schematic. From the project root, pass the path to the test's performance summary.
+Add the aggregate result to generated schematics:
 
 ```bash
 rb hub start --serve-viewer \
   --axi-perf-from <suite>/artefacts/axi/<test>/axi-perf.json
 ```
 
-Keep the file at the per-test path shown above so the hub can find the test and suite. Look for performance badges on the schematic.
+Use the per-test path above so the hub can infer the test and suite. The schematic then shows performance badges and can launch the matching marimo notebook. A hub-launched notebook joins the local event broker, so bundle selections in the schematic update the notebook.
 
-Once you have the notebook tools and the per-test Parquet file, open the notebook from the schematic. Select a bundle in the schematic to see it in both views. [Open the transaction notebook](#open-the-transaction-notebook)
+The overlay is a hub view-builder option, not an `rb hier` option. See [Hub](hub.md#axi-perf-overlay-and-notebook-spawning).
 
 
 ---
@@ -1985,42 +1974,41 @@ rb wave-fpv demo_fpv_fifo
 <!-- source: concepts/graph -->
 
 ---
-description: Find which designs use a module and which tests cover a requirement. Build the design knowledge graph, refresh results, and explore it from the CLI, browser, or MCP.
+description: Build and query rtl_buddy's design knowledge graph, join test and coverage results, and use its CLI, MCP, and browser interfaces.
 ---
 
 # Design Knowledge Graph
 
-Use the design knowledge graph to answer questions that cross files, such as which designs use a module you’re about to change or which tests cover a requirement. The graph connects the RTL hierarchy to project configuration, tests, specifications, and relationships in source files. Explore it from the command line, the hub, or an MCP client.
+The design knowledge graph connects project configuration, elaborated RTL hierarchy, tests, specifications, and source bindings into one queryable graph. Query it from the CLI, an MCP client, or the hub.
+
+```bash
+rb graph build
+rb graph results
+rb graph query "which tests cover SAND-FUNC-FLAG-C-ADD"
+```
 
 ## Choose graph or source lookup
 
-Use the graph to follow a change through several levels of hierarchy, trace a path from a design to a requirement or test, or see the latest test and coverage results for those connections. For a port list or a YAML setting, read the source file. Use the graph to find the file when you need its path.
+Use the graph for transitive impact through elaborated hierarchy, paths that cross design, test, specification and binding data, and current results or coverage joined to those relationships. For a port list, a YAML field or another single-file fact, use the graph to find the file and read the lines. Do not enumerate a small config file through many `explain` calls.
 
 ## Build and refresh the graph
 
-From the project root, check that the hierarchy renderer is available and build the graph. Install the renderer if the first command reports it missing. [Install the renderer](hier.md#install-the-renderer)
-
-```bash
-rb tool-check --explain rtl-buddy-view
-rb graph build
-```
-
-`rb graph build` covers every model under the design directory and writes `artefacts/graph/graph.json`. Rebuild after changing RTL or configuration. To add saved test and coverage results to the graph, run `rb graph results` after those runs finish.
+`rb graph build` covers every model under the design directory and writes `artefacts/graph/graph.json`. `rb graph results` then adds current test and coverage state in a separate overlay file; rerun it after tests or coverage runs.
 
 - Narrow a build with a repeatable `--model NAME` or with `-c/--regression FILE`. The two are mutually exclusive.
 - `--no-design`, `--no-tb`, `--no-flow-tops`, `--no-bind` and `--no-extract` skip individual parts; `--force` ignores the cache. See the [CLI reference](../reference/cli.md#graph).
 
-A build groups relationships into three tiers. The design tier comes from `rtl-buddy-view`, the configuration tier from RTL Buddy’s YAML files, and the binding tier from source relationships such as cocotb, Python imports, signal accesses, golden models, and DPI. Installing `rtl-buddy-graph-extract` adds an external binding tier. Without it, that tier is `skipped` and the rest of the graph is usable.
+A build has three tiers: the design hierarchy from `rtl-buddy-view`, the declarations in rtl_buddy configs, and bindings (cocotb, Python imports, signal access, golden models, DPI). An optional external binding tier is added when `rtl-buddy-graph-extract` is installed; without it that tier is `skipped` and the graph stays usable.
 
-Open `artefacts/graph/graph-meta.json` to check which tiers built and which failed. A missing or incompatible `rtl-buddy-view` makes the design tier `failed`. Per-model failures make the command exit non-zero only with `--strict`.
+The design tier needs a compatible `rtl-buddy-view`; check it with `rb tool-check --explain rtl-buddy-view`. A missing or incompatible `rtl-buddy-view` makes the design tier `failed`. Per-model failures make the command exit non-zero only with `--strict`. `graph-meta.json` records each tier's status and failures.
 
 ## Cached builds
 
-A build reuses the previous result when the inputs, tool versions, and selected tiers match. That includes failed builds. Pass `--force` to retry with the same inputs.
+A build with the same inputs, tool versions and tier selection does nothing. A cached failure stays cached until an input changes; pass `--force` to retry.
 
 ## Models with no elaborable root
 
-The design tier starts at the model’s `top:` module, which defaults to the model name. If your library or vendored filelist uses a different name, set `top:` to its root module. If the entry has no root module, such as a standalone SystemVerilog `interface`, set `graph: false` in [`models.yaml`](../reference/yaml.md#modelsyaml).
+The design tier elaborates each model from its `top:`, which defaults to the model name. If no module has that name (an SV `interface` published as a library entry, a filelist of vendored IP), set `top:` to the real root module or set `graph: false` in [`models.yaml`](../reference/yaml.md#modelsyaml).
 
 - A `graph: false` model is listed under the design tier's `skipped` entries, not `failures`, and does not change the exit code even with `--strict`. If every model in scope opts out, the whole tier is `skipped`.
 - Its cocotb testbenches and synth, CDC and FPGA runs that would elaborate the same root are skipped with it, and a hierarchy exported earlier is deleted.
@@ -2033,7 +2021,7 @@ Every selected model needs a distinct `name`, and every exported model needs a d
 
 ## Query the graph
 
-After building the graph, run these commands from the project root. The examples use the ALU from the [project template](../tour.md#follow-along).
+Run the read verbs from the project root:
 
 ```bash
 rb graph query "which tests cover SAND-FUNC-FLAG-C-ADD"
@@ -2041,19 +2029,17 @@ rb graph path cocotb_random module:demo_tiny_alu
 rb graph explain test:verif/demo_tiny_alu#flags
 ```
 
-In the template, the first query connects `SAND-FUNC-FLAG-C-ADD` to tests such as `flags` and `cocotb_flags`. Use the IDs returned by the query to inspect one of those test nodes.
-
-- Use `query` to find matching terms and nearby nodes. Narrow the search with `--type`, `--tier`, `--depth`, or `--limit`.
-- Use `path` to see the shortest connections between two nodes. It follows links in either direction by default so you can trace a relationship from either end. Pass `--directed` to follow the stored direction.
-- Use `explain` to read one node’s attributes, connections, test result, and coverage entry. An instance node also gives you a command to cite its source.
+- `query` does keyword matching with bounded neighbourhood expansion. Narrow it with `--type`, `--tier`, `--depth` or `--limit`.
+- `path` returns shortest paths. Traversal is undirected by default, because edge direction expresses role, not reachability. Pass `--directed` when direction matters.
+- `explain` returns one node's attributes, edges, test result, coverage entry, and, for instance nodes, a command that cites the source.
 
 A bare name works only when it identifies one node; otherwise the command fails with the candidate ids. `query` exits 1 when nothing matches, and an invalid or ambiguous node reference exits 2. The verbs can run during a regression. Pass `--no-results` for a structural-only answer.
 
-With `--machine`, each verb emits the standard JSON result. Check the truncation fields for nearby nodes left out at the current limits. Raise the limit or use `explain` on the node that interests you. [Machine mode](../agents.md#machine-mode)
+With `--machine` each verb emits the standard [machine envelope](../agents.md#machine-mode). Truncation metadata reports neighbours cut off by bounded expansion; raise the limit or explain a specific peer rather than assuming the result is complete.
 
 ## Results Overlay
 
-Run `rb graph results` to see the latest test verdicts alongside an existing graph. It writes them to `artefacts/graph/results-overlay.json`, separate from `graph.json`. Add `--strict` to fail on the mismatches listed below.
+`rb graph results` writes `artefacts/graph/results-overlay.json` and never modifies `graph.json`. Add `--strict` to fail on the mismatches listed below.
 
 Each entry is keyed by `test:<suite dir>#<test name>` and holds the latest status (from the test's `result.json`), seed, timestamp, compile duration and existing artefact paths. A test directory with artefacts but no result is `UNKNOWN`. Random-test iterations are listed under `runs`, and the newest gives the top-level status.
 
@@ -2070,7 +2056,7 @@ To convert one regression's results, pass the tag it ran with:
 
 ## Coverage on the Graph
 
-Use `rb graph results` to see whether a declared `covers:` item was exercised. The command reads coverage saved by earlier simulations. [Coverage](coverage.md)
+`rb graph results` also joins each declared `covers:` relationship to coverage already on disk. It never reruns the simulator. See [Coverage](coverage.md) for what the metrics mean.
 
 The default `--coverage auto` uses the newest coverage manifest and model, and falls back to per-test `coverage.dat` files. Other choices:
 
@@ -2087,15 +2073,15 @@ Each coverage item gets one state:
 | `declared-only` | The item was declared but no matched point fired. |
 | `observed-but-undeclared` | An observed cover point has no `covers:` declaration. |
 
-Names match exactly first, then case-insensitively, then after normalisation, then with a `cov`/`cvr`/`c` affix removed. The overlay records which rule matched. If you see an `affix` match, align the names. LCOV has no module or per-test identity, so RTL Buddy matches its coverage by source file and uses any available per-test databases for test badges and coverage-item verdicts. Check the report for paths that could not be matched.
+Names match exactly first, then case-insensitively, then after normalisation, then with a `cov`/`cvr`/`c` affix removed. The overlay records which rule matched; an `affix` match is a prompt to align the names. LCOV has no module or per-test identity, so design coverage joins by source file, and any available per-test databases still feed test badges and coverage-item verdicts. Unresolved paths are reported, not guessed.
 
 ## Physical Heat on the Graph
 
-Color the modules in `/gph` by area or power to see which parts of the design contribute most. The graph uses the saved synthesis and power results shown in the [`/phy` pane](phys.md#browse-the-model-in-the-hub).
+The `/gph` pane can fill module nodes with the physical model that `rb synth` and `rb power` write, the same data as the [`/phy` pane](phys.md#browse-the-model-in-the-hub).
 
-- Turn on `heat` in the header to load the model.
-- Choose `cells`, `area`, `leakage`, `dynamic`, or `total` from `metric`. Choose an artefact directory from `run` or open `/gph?dir=<phys dir>` for that run. If the run has no manifest or lies outside the project, the current model stays open and the status line shows why the selection failed.
-- Read the selected metric on each node. Hover for all metrics or open the inspector for the full row. Coverage and heat share the node color, so enabling one turns off the other.
+- Tick `heat` in the header. The model loads on the first tick.
+- `metric` offers `cells`, `area`, `leakage`, `dynamic` and `total`. `run` selects the artefact directory; `/gph?dir=<phys dir>` opens the pane on one run. A run the server refuses (no manifest, or outside the project) leaves the current model and shows the refusal in the status line.
+- Each node shows its value in a badge, every metric in its tooltip and the full row in the inspector. Coverage and heat share the node fill, so enabling one turns off the other.
 
 Cells and area are counted once per module definition; power is summed over every instantiation. Do not add cells or area to power, and do not divide power by area. Power is attributed by instance path, so an incomplete design tier degrades it; see [Known Issues](../known-issues.md#graph-pane-heat-attributes-a-leaf-to-the-nearest-instance-the-graph-knows).
 
@@ -2107,7 +2093,7 @@ rb hub send phys-focus module:dma_engine --metric area
 
 ## Looking at the Graph
 
-To browse the graph instead of reading it in the terminal, start the hub from the project root and open `/gph` at the printed URL.
+Serve the pane through the hub and open `http://127.0.0.1:<http_port>/gph`:
 
 ```bash
 rb graph build
@@ -2115,7 +2101,7 @@ rb graph results
 rb hub start --serve-viewer
 ```
 
-Reload after rebuilding the graph or refreshing results. Use the coverage overlay to color design nodes by coverage or `heat` to color modules by a physical metric. Select a node to focus the connected schematic or open its source in a connected editor. To focus a node from a script, send its ID.
+The pane rereads the graph and overlay on reload. It can tint design nodes with joined coverage, or module nodes with physical heat. Clicking a node focuses the schematic or opens the source in a connected editor. Focus a node from a script with:
 
 ```bash
 rb hub send graph-focus module:dma_engine
@@ -2125,7 +2111,7 @@ See [Hub](hub.md#design-knowledge-graph-pane) for pane behavior.
 
 ## The MCP Server
 
-To query the graph from an MCP client, add the optional SDK to your project and list the available tools. Configure the client to launch the server over standard input and output.
+Install the optional dependency, list the tools, and configure the agent host to launch the stdio server:
 
 ```bash
 uv add 'rtl_buddy[mcp]'
@@ -2140,7 +2126,7 @@ rb mcp --list-tools
 }
 ```
 
-The graph, test-status, coverage, physical-metrics, and hierarchy tools return the same payloads as `rb --machine`. Each call reads the artefact files again, so updates appear without a restart. Connect a running hub to add tools for hub state, selection, source opening, diagnostics, and coverage and physical focus.
+Graph, test-status, coverage, physical-metrics and hierarchy tools mirror their `rb --machine` payloads. Each call rereads the artefact files, so updates show up without restarting the server. When a live hub is discoverable, the server also offers tools for hub state, selection, source opening, diagnostics, and coverage and physical focus; without a hub they are omitted.
 
 ## Graph data model
 
@@ -2201,23 +2187,23 @@ Query and overlay:
 <!-- source: concepts/hier -->
 
 ---
-description: See how instances are nested or connected in your design or testbench. Use `rb hier` to generate diagrams, `rb hier-query` to find an instance or symbol, and `rb hier-regression` to check views in CI.
+description: Render or query a model or testbench hierarchy, and find symbol definitions and references, with `rb hier`, `rb hier-query`, and the external `rtl-buddy-view` renderer, and render a checked set of views in CI with `rb hier-regression`.
 ---
 
 # Hierarchy Rendering
 
-Use `rb hier` to see which instances sit inside a design or testbench. Start with a tree in the terminal, or draw a block diagram to follow connections. Use `rb hier-query` to find a specific instance, follow a port connection, or read the source lines for a block. [See a block diagram](../gui-features.md#draw-the-hierarchy)
+Use `rb hier` to see a design's hierarchy as text or diagram source. Use `rb hier-query` when a script or agent needs one structural answer.
 
 ## Install the renderer
 
-Install `rtl-buddy-sch` to get the `rtl-buddy-view` executable. Use `tool-check` to confirm that RTL Buddy can find it.
+`rb hier` runs the `rtl-buddy-view` executable, which the `rtl-buddy-sch` distribution provides:
 
 ```bash
 uv tool install rtl-buddy-sch
 rb tool-check --explain rtl-buddy-view
 ```
 
-Use `--tool /absolute/path/to/rtl-buddy-view` to select a specific executable. Install these tools when you need the corresponding options.
+Use `--tool /absolute/path/to/rtl-buddy-view` to pin a development build. Optional dependencies:
 
 - Graphviz `dot`, to convert DOT to SVG or PNG.
 - `pyslang`, for `--frontend slang`.
@@ -2226,23 +2212,17 @@ See [Installation](../install.md#external-tools-by-feature) for tool setup. If a
 
 ## Render a hierarchy
 
-From the project root, point `rb hier` at the `models.yaml` that defines your model. Replace `demo_top` and the path with your model name and configuration.
+Run from a directory where rtl_buddy can find the configuration, or pass `-c`:
 
 ```bash
-rb hier demo_top -c design/demo_top/models.yaml
-```
-
-Look for a tree of instances under the model’s top module in the terminal. The command starts at the model’s `top:` setting, or uses the model name if `top:` is absent. If it cannot render the hierarchy, read `hier.log` in the [model’s artefact directory](#find-outputs-and-diagnose-failures).
-
-From the directory containing `models.yaml`, you can omit `-c`. Choose a format to save or process the result.
-
-```bash
+rb hier demo_top
 rb hier demo_top --format mermaid -o demo_top.mmd
 rb hier demo_top --format dot | dot -Tsvg -o demo_top.svg
 rb hier demo_top --format json -o demo_top.hier.json
+rb hier demo_top -c design/demo_top/models.yaml
 ```
 
-RTL Buddy builds the renderer’s filelist from the model, stripping tool options and duplicate entries.
+The positional name selects a model from `models.yaml`. rtl_buddy builds a stripped, deduplicated filelist from it and passes the model name to the renderer as the top.
 
 | Format | Use |
 | --- | --- |
@@ -2255,17 +2235,17 @@ Without `-o` the output goes to stdout and can be piped. With `-o` the renderer 
 
 ## Render a testbench hierarchy
 
-Use `--view tb` to see the testbench around the design under test (DUT). From the test suite directory, give it a test name from `tests.yaml`.
+`--view tb` shows the hierarchy above and around the DUT:
 
 ```bash
 rb hier basic_traffic --view tb
 ```
 
-The test supplies the DUT model and testbench top. Tests with the same `(model, testbench)` reuse one generated hierarchy artefact.
+Here the positional name is a test from `tests.yaml`, not a model. The test supplies the DUT model and testbench top. Tests with the same `(model, testbench)` reuse one generated hierarchy artefact.
 
 ## Render a block diagram
 
-To see how instances at the same level are wired together, generate a block diagram. From the model directory, pipe the DOT output to Graphviz to write `demo_top_block.svg`.
+For sibling dataflow instead of an instantiation tree, generate block-diagram DOT:
 
 ```bash
 rb hier demo_top --format dot --block-diagram | dot -Tsvg -o demo_top_block.svg
@@ -2275,7 +2255,7 @@ This needs `rtl-buddy-sch >= 0.8.0`; older renderers fail with an upgrade messag
 
 ## Trim a figure for a document
 
-For a smaller figure, hide parameter rows and unconnected clock or reset flags. For a set of figures, give each clock the same color across drawings.
+Three options strip detail from a DOT or Mermaid figure:
 
 ```bash
 rb hier demo_top --format dot --block-diagram --params none --prune-flags | dot -Tsvg -o demo_top.svg
@@ -2283,7 +2263,7 @@ rb hier demo_top --format mermaid --clock-colors clock-colors.json -o demo_top.m
 ```
 
 - `--params none` drops the parameter rows from every instance box, overriding `// rbsch: params=` pragmas. `--params all`, the default, shows every override the pragmas allow.
-- `--prune-flags` drops root-port labels with no attached connection in the diagram, often clocks and resets. It works only with `--format dot --block-diagram`.
+- `--prune-flags` drops root-port flags that no edge lands on, typically clock and reset ports. It works only with `--format dot --block-diagram`.
 - `--clock-colors` pins a colour to named clocks of the clock-domain annotations, so a clock keeps its colour across a set of figures. Other clocks get the remaining swatches. The file is:
 
 ```json
@@ -2296,7 +2276,7 @@ These options need `rtl-buddy-sch >= 0.12.0`; older renderers fail with an upgra
 
 ## Query hierarchy data
 
-From the model directory, use `rb hier-query` to find where a module is instantiated, inspect one subtree, or follow its port connections. `source-snippet` prints the source lines for the named instance.
+`rb hier-query` answers a focused question without rendering the whole hierarchy:
 
 ```bash
 rb hier-query demo_top find-module axi_arbiter
@@ -2312,7 +2292,7 @@ rb hier-query demo_top source-snippet demo_top.u_fabric.u_arb0 --context 4
 
 ## Find where a symbol is defined and used
 
-Use `rb hier-query` to locate where a signal is declared, where a parameter or typedef is used, or who calls a function. Run from the directory containing `models.yaml`.
+Three `rb hier-query` verbs answer source-level questions the hierarchy cannot: where a signal is driven and read, where a parameter or typedef is used, and who calls a function.
 
 ```bash
 rb hier-query demo_top find-definition demo_fifo.wr_ptr
@@ -2322,7 +2302,7 @@ rb hier-query demo_top callers-of demo_pkg.next_ptr
 
 They need `verible-verilog-kythe-extractor` (it ships in the Verible release; check with `rb tool-check --explain verible-kythe-extractor`) and `rtl-buddy-sch >= 0.16.0`. An older renderer fails with an upgrade message.
 
-- Qualify names by their declaration scope, for example `demo_pkg.WIDTH` or `demo_fifo.wr_ptr`. Use module and package names here. A shorter name matches every symbol whose qualified name ends with it, so `wr_ptr` alone returns each `wr_ptr` in the model.
+- A name is a declaration-scope chain joined with `.`: `demo_pkg.WIDTH`, `demo_fifo.wr_ptr`. These are module and package names, not instance paths. A shorter name matches every symbol whose qualified name ends with it, so `wr_ptr` alone returns each `wr_ptr` in the model.
 - The answer is one JSON object. `results` lists each site with `name`, `qualified_name`, `kind`, `scope` and a `location` (`file`, start and end line and column). A reference also carries the `definition` it resolves to, and its `kind` is `ref`, `call` or `import`.
 - Read `complete` before trusting an empty or short answer. It is `false` when the indexer skipped a file or reported a problem; `unindexed_files` and `diagnostics` say which.
 - A name that matches nothing exits 1. A symbol with no references or callers is a valid empty answer and exits 0.
@@ -2344,7 +2324,7 @@ rtl_buddy resolves annotation paths from the current directory and checks that t
 
 ## Render a set of views in CI
 
-Run `rb hier-regression` from the project root to check that every view in your `hier.yaml` suites still renders. CI gets one verdict per view and a combined exit code.
+`rb hier-regression` renders every view listed in the project's `hier.yaml` suites and reports one verdict per view, so CI needs one command and one exit code instead of a shell loop over `rb hier`:
 
 ```bash
 rb hier-regression
@@ -2370,7 +2350,7 @@ With `--machine`, each result row carries `name`, `suite`, `model`, `format`, `r
 
 ## Find outputs and diagnose failures
 
-Find the filelist and renderer log beside the configuration you passed to `rb hier`. A model render writes these files beside `models.yaml`.
+Outputs are anchored to the primary config's directory, not the shell's current directory. A model render writes:
 
 ```text
 <models.yaml directory>/artefacts/hier/<model>/
@@ -2390,22 +2370,22 @@ For interactive browsing, `rb hub start --serve-viewer --model <name>` serves th
 <!-- source: concepts/hub -->
 
 ---
-description: Open the schematic, graph, coverage, and area and power views in your browser. Connect Surfer and your editor, switch designs, and diagnose missing views or connections.
+description: Start and operate the rtl_buddy hub, connect browser and editor peers, switch designs, send commands, and diagnose connection or view failures.
 ---
 
 # Hub (`rb hub`)
 
-Use `rb hub` to browse the design in your browser and keep the schematic, waveform, and source editor in step. For example, select an instance in the design graph to highlight it in the schematic and open its source in a connected editor. The hub keeps track of how the same instance is named in each view. [See the connected views](../gui-features.md#browse-it-live-in-the-hub)
+The hub connects the schematic, waveform viewer, source editor, graph pane, coverage pane, and synth+power pane. It translates between their view, wave and source coordinates and routes live events among connected peers.
 
 ## Quick start
 
-Install `rtl-buddy-sch` for the schematic, then start the hub from your project root. Live waveform integration also needs the RTL Buddy build of Surfer. [Installation](../install.md#external-tools-by-feature) · [Waveform Viewer](wave.md)
+Start the hub from the project root:
 
 ```bash
 uv run rb hub start --serve-viewer
 ```
 
-Open the printed `http://127.0.0.1:<http_port>/` URL. The landing page shows which views are ready. If a card is disabled, follow the command on that card to produce its data, then reload.
+Open the printed `http://127.0.0.1:<http_port>/` URL. The landing page links the apps:
 
 | Route | App |
 | --- | --- |
@@ -2414,7 +2394,7 @@ Open the printed `http://127.0.0.1:<http_port>/` URL. The landing page shows whi
 | `/cov` | Coverage browser |
 | `/phy` | Synthesis area and power browser |
 
-From a second shell in the project, check what is connected, follow the log, or stop the hub.
+From a second shell, inspect or stop the process:
 
 ```bash
 uv run rb hub status
@@ -2422,11 +2402,13 @@ uv run rb hub log --follow
 uv run rb hub stop
 ```
 
-`rb hub start` stays in the foreground by default. Use `--daemon` to run it in the background and log to `.rtl-buddy/hub.log`. An early failure returns non-zero and prints the tail of the log.
+`rb hub start` stays in the foreground by default. `--daemon` detaches and logs to `.rtl-buddy/hub.log`; an early failure returns non-zero with the log tail.
+
+The schematic needs `rtl-buddy-sch`, and live wave integration needs the rtl-buddy Surfer fork. See [Installation](../install.md#external-tools-by-feature) and [Waveform Viewer](wave.md).
 
 ## Start with a model or testbench
 
-From the project root, choose which model to see as soon as you open the schematic. Replace the example name and path with the model and file you use.
+Generate and serve a schematic from `models.yaml` at startup:
 
 ```bash
 rb hub start --serve-viewer --model ip_demo_tiny_npu
@@ -2434,20 +2416,20 @@ rb hub start --serve-viewer --model ip_demo_tiny_npu \
   --models-file design/npu/models.yaml
 ```
 
-Use `--model` with `--serve-viewer`. Without `--models-file`, the hub searches for a unique model across the project. If it finds zero or several matches, it reports the candidates. Pass `--models-file` when names overlap.
+`--model` requires `--serve-viewer`. Without `--models-file`, the hub searches the project and requires exactly one matching model; zero or several matches fail and list the candidates. Pass `--models-file` when names overlap.
 
-Use the browser’s model or test picker to switch designs while the hub runs. To switch or list views from a client, use these endpoints.
+The browser can switch designs without a restart:
 
 - `GET /models` lists models and their view status.
 - `GET /view.json?model=NAME` builds or reuses the model's view and activates it.
 - `GET /tests` lists runnable testbench views.
 - `GET /view.json?test=NAME` builds and activates a view rooted at the test's testbench.
 
-The hub caches views. Restart it after changing RTL. If a build fails, the hub reports the failure and leaves the requested view unavailable.
+Views are cached; restart the hub after changing RTL. A failed build never serves the previous build's hierarchy.
 
 ## Diagnose view errors
 
-When a schematic fails to load, use the `error.kind` in the JSON from `GET /view.json` to choose a recovery.
+A failed `GET /view.json` returns JSON with `error.kind`. Branch on the kind, not the prose:
 
 | Kind | Meaning | Recovery |
 | --- | --- | --- |
@@ -2458,9 +2440,9 @@ When a schematic fails to load, use the `error.kind` in the JSON from `GET /view
 
 ## Discovery and configuration
 
-The running hub writes `.rtl-buddy/hub.json` with its process ID, TCP address, and HTTP port. Connected apps find it by walking up from their working directory. For an app outside the project tree, set `RTL_BUDDY_HUB=<host>:<port>` to the `tcp` address in `hub.json`.
+The running hub writes `.rtl-buddy/hub.json` with its PID, TCP address and HTTP port. Peers find it by walking up from their current directory. A peer outside the project tree sets `RTL_BUDDY_HUB=<host>:<port>` to the `tcp` value from `hub.json`; it is an address, not a file path.
 
-To choose ports, a log file, or signal-name mappings, create `.rtl-buddy/hub.toml` in the project.
+Optional `.rtl-buddy/hub.toml`:
 
 ```toml
 [hub]
@@ -2477,15 +2459,15 @@ wave = "tb.legacy_dut.clk"
 view = "tb.dut.clk"
 ```
 
-Port `0` lets the OS choose a free port. Relative paths resolve from the project root. Signal aliases apply before `tb_prefix` is removed. Use `[hub]` and `[mapping]` as the top-level sections. Unknown sections cause an error, and unknown keys within those sections are ignored. Check edits with `rb hub config validate`.
+Port `0` lets the OS choose. Relative paths resolve from the project root. Signal aliases apply before `tb_prefix` is removed. Only `[hub]` and `[mapping]` are accepted: an unknown top-level section is an error, and unknown keys inside them are ignored. Check edits with `rb hub config validate`.
 
 ## Connect peers
 
-Each browser pane, editor adapter, or command connects to the hub as a client. A client handles its own connection and reconnection.
+Each adapter connects and reconnects itself; the hub only accepts connections.
 
 | Peer | Origin | Transport |
 | --- | --- | --- |
-| Schematic | `view` | WebSocket `/ws` |
+| Schematic SPA | `view` | WebSocket `/ws` |
 | Graph pane | `graph` | WebSocket `/ws` |
 | Coverage pane | `cov` | WebSocket `/ws` |
 | Synth+power pane | `phys` | WebSocket `/ws` |
@@ -2493,11 +2475,11 @@ Each browser pane, editor adapter, or command connects to the hub as a client. A
 | Editor adapter | `src` | Line-delimited JSON over TCP |
 | `rb hub send` | `cli` | One-shot TCP client |
 
-The hub allows one client for each origin in the table. A second tab for the same app takes over the connection. To use the first tab again, take the connection back there. `rb hub status` lists origins by protocol name (`view`, `graph`, `phys`), and the browser labels the same apps `sch`, `gph`, and `phy`.
+The hub allows one client per origin. A second browser tab takes over and disconnects the first, which stays disconnected until the user takes the connection back. `rb hub status` lists origins by protocol name (`view`, `graph`, `phys`), while the browser labels the same apps `sch`, `gph` and `phy`.
 
 ## Drive the hub from the CLI
 
-Send an action to a running hub from a terminal or script. Use `state` to inspect the current selection before you change it.
+`rb hub send` is the scripting interface to a running hub:
 
 ```bash
 rb hub send state
@@ -2512,11 +2494,11 @@ rb hub send capture --out schematic.png --format png
 
 All verbs and arguments are in the [CLI reference](../reference/cli.md#hub-send).
 
-The hub remembers the latest selection and the latest graph, coverage, and physical focus. A focus sent before its app opens is delivered when the app connects. If an action exits non-zero, check the hub error for an unknown ID, a disconnected target, or a Surfer rejection.
+The hub keeps the latest selection and the latest graph, coverage and physical focus. A focus sent before its app opens is delivered when the app connects. A Surfer rejection, an unknown id, or an absent target peer returns a hub error and a non-zero exit.
 
 ## Design knowledge graph pane
 
-To follow a requirement through its design and tests, build the graph from the project root and open `/gph` at the URL printed by the hub.
+Build the graph, start the hub, and open `/gph`:
 
 ```bash
 rb graph build
@@ -2524,31 +2506,29 @@ rb graph results
 rb hub start --serve-viewer
 ```
 
-Select a node to highlight the instance in the schematic, open its source if that node has a file location, and focus coverage on that selection. A module node selects the instance closest to the top of the hierarchy. A model with `graph: false` has no position in the design hierarchy, so its send buttons are disabled and explain why.
+`GET /graph.json` combines the graph, results overlay and coverage in memory without modifying the files on disk. It returns 404 with a command hint when no graph exists. Reload the page after rebuilding the graph or refreshing results. Graph semantics are in [Design Knowledge Graph](graph.md).
 
-Turn on `heat` to color modules by a synthesis or power metric from `/phy`. To open a particular run, use `/gph?dir=<phys dir>`. If `heat` is disabled because there is no `phys-manifest.json`, run `rb synth` or `rb power` and reload. Enabling heat turns off coverage coloring, and enabling coverage turns off heat. [Area and power pane](#synthpower-pane)
+Clicking a node selects the instance (or the shallowest instance of a module) in the schematic, opens its source when it has a file location, and sets the coverage focus. A model with `graph: false` has no design coordinate, so its send buttons stay dark and say so.
 
-Reload after rebuilding the graph or refreshing results. `GET /graph.json` combines the graph, results overlay, and coverage in memory. It returns 404 with a command hint when no graph exists. [Design Knowledge Graph](graph.md)
+Ticking `heat` colors module nodes by a synthesis or power metric from the [`/phy` pane](#synthpower-pane); `/gph?dir=<phys dir>` opens the overlay on one run. With no `phys-manifest.json` under the project, the control is muted and names `rb synth` and `rb power`; reload after producing one. Coverage and heat share the node fill, so enabling one releases the other.
 
 ## Coverage pane
 
-After a run that collects coverage, open `/cov`. Choose a metric, sort files by lowest coverage, or select a file and check which tests hit its source points. Clicking a source location opens the connected editor, and clicking a module focuses the graph. If the landing page still shows the previous run or a disabled card, reload after the run finishes.
+Open `/cov` after a coverage-producing run. `GET /cov.json` uses the same builder as `rb cov summary`, so CLI and browser totals agree. `GET /cov/source?path=...` serves only files named by the coverage model, from under the project root.
 
-Use `figures` to switch the totals, file list, and tests table between per-elaboration counts (the default) and source points, like `rb cov summary --by-source`. The files and order stay the same. Hover over the header to see the other count. Open `/cov?by=source` to start on source points. The address keeps `?by=` as you switch.
+The pane offers metric filtering, coldest-file ordering, a per-test view, annotated source, and per-point attribution. The `figures` picker switches the totals, file list and tests table between per-elaboration figures (the default) and source points, as `rb cov summary --by-source` does: same files, same order, different figures. The other figure is in the header tooltip. Open `/cov?by=source` to start on source points; the pane keeps `?by=` in the address as you switch. `rb hub send cov-focus TARGET --by source` (or `--by elaboration`) switches an open or late-opening pane the same way; a focus without `--by` leaves the choice alone, and `--by` applies even when the target is not in the run. Clicking source opens the editor peer, and clicking a module focuses the graph pane.
 
-From a script, send `rb hub send cov-focus TARGET --by source` or `--by elaboration` to make the same selection, including for a pane that opens later. `--by` applies even if the target is absent from the run. Omit `--by` to keep the current choice.
-
-`GET /cov.json` uses the same totals as `rb cov summary`. `GET /cov/source?path=...` serves only files under the project root that the coverage model names. [Coverage](coverage.md)
+Reload after a run finishes if the landing page has not updated. Collection and metric definitions are in [Coverage](coverage.md).
 
 ## Synth+power pane
 
-After `rb synth` or `rb power`, open `/phy` to see the cells, area, and power reported for your design. Select a module to focus the graph or an instance to select it in the schematic. A selection from another view highlights the matching instance row.
+Open `/phy` after `rb synth` or `rb power`. `GET /phy.json` uses the same builder as `rb phys summary`, so numbers agree with the CLI, but it never truncates: the pane sorts and filters the whole model in the browser. It returns 404 with a command hint when the project has no `phys-manifest.json`. Model and CLI verbs are in [Physical Metrics](phys.md).
 
-Choose `cells`, `area`, `leakage`, `dynamic`, or `total`. `dynamic` is internal plus switching power. The header shows the flow’s total beside the sum of the rows and flags a disagreement.
+The metrics are `cells`, `area`, `leakage`, `dynamic` and `total`. `dynamic` is internal plus switching. The totals header shows the flow's own total beside the sum of the rows and flags a disagreement instead of reconciling it.
 
-If you only have synthesis or power results, you can still browse those figures. The pane names the command that produces the missing results. To pair measurements from both runs, synthesize and run `rb power` on that netlist. Power from a routed database (`netlist-source: pnr`) stays separate.
+A model with only one half still works. The pane names the command that fills the other half. If the power half came from a routed database (`netlist-source: pnr`), it cannot merge with a synthesis, so the banner tells you to synthesise first and rerun `rb power` on the new netlist.
 
-`GET /phy.json` uses the same data as `rb phys summary` and returns all rows for sorting and filtering in the browser. It returns 404 with a command hint when the project has no `phys-manifest.json`. [Physical Metrics](phys.md)
+Clicking a module focuses the graph pane, and clicking an instance selects it in the schematic. An inbound selection highlights the matching instance row.
 
 ### Select a run
 
@@ -2566,9 +2546,7 @@ rb hub start --serve-viewer \
   --axi-perf-from <suite>/artefacts/axi/<test>/axi-perf.json
 ```
 
-Keep `axi-perf.json` at the per-test path shown above. The hub uses that path to identify the suite and test.
-
-To open the marimo notebook too, install the profiler with the `parquet` and `notebook` extras. From the suite directory, run `rb axi-profile run <test> --emit-txns-parquet` to save `axi-txns.parquet` beside `axi-perf.json`. Open the notebook from the schematic and select a bundle to see it in both views. [Open the transaction notebook](axi-profile.md#open-the-transaction-notebook)
+The file must exist at startup and keep its canonical location under the test's artefacts, so the schematic can identify the test and launch its marimo notebook. Schematic selections and the notebook stay synchronized. To produce the JSON and transaction Parquet files, see [AXI Interconnect Profiling](axi-profile.md#hub-integration).
 
 ## Protocol and adapters
 
@@ -2749,28 +2727,19 @@ The report is `<mut.yaml dir>/artefacts/mut/<campaign>/mut_report.json`, with th
 <!-- source: concepts/phys -->
 
 ---
-description: Find which modules use the most cells or area and which instances use the most power. Compare saved synthesis and power runs with `rb phys` or the hub.
+description: Query saved synthesis and power artefacts by module and instance with rb phys or the hub's synth+power pane, from the physical model each run writes.
 ---
 
 # Physical Metrics
 
-Use `rb phys` to find which modules take up the most area, which instances use the most power, or how two runs compare. It reads the saved results from `rb synth` and `rb power` without running the design tools or writing files. The hub shows the same results in its area and power view.
+`rb phys` answers per-module and per-instance questions about a design's area, cells and power from the physical model that `rb synth` and `rb power` write. It runs no tools and writes nothing. The hub's synth+power pane shows the same model.
 
 ## Read the model a run produced
 
-After running synthesis or power analysis, open its summary from the project root.
+Every synthesis and power run writes `phys-model.json` and `phys-manifest.json` into an artefact directory: its own, or the one a power run's `phys-run:` names. Without an override, `rb phys` reads the newest `phys-manifest.json` under the project root. Discovery and `rb phys runs` skip `artefacts/.runs/`, so read a [`rb power --run-tag`](power.md#read-a-tagged-pr-run) run with `--phys-dir <power-dir>/artefacts/.runs/<tag>/<run>`.
 
 ```bash
 rb phys summary
-```
-
-Look for the design totals and the rankings by cell count and power. If no manifest was found, run `rb synth` or `rb power` on your design, or point `rb phys` at an existing run directory.
-
-These runs write `phys-model.json` and `phys-manifest.json` into the run’s artefact directory or the directory selected by the power run’s `phys-run:`. By default, `rb phys` reads the newest manifest under the project root. Automatic discovery and `rb phys runs` skip `artefacts/.runs/`. To inspect a run made with `rb power --run-tag`, pass `--phys-dir <power-dir>/artefacts/.runs/<tag>/<run>`. [Read a tagged P&R run](power.md#read-a-tagged-pr-run)
-
-Narrow the result to one module, instance, or run, or choose which rankings to print.
-
-```bash
 rb phys summary --limit 0 --instances-limit none
 rb phys module sub
 rb phys instance u_sub
@@ -2781,33 +2750,33 @@ rb phys summary --phys-dir verif/blk/artefacts/nightly
 - `module` reports one module's cells and area, then its instances and their power. The name may be an RTL module (synthesis half) or a Liberty cell (power half); see [What the module join can answer](#what-the-module-join-can-answer).
 - `instance` reports one instance's power. A path that names a subtree lists the leaves under it, hottest first, and rolls them up. `u_sub.u_leaf` and `u_sub/u_leaf` name the same instance.
 
-`--phys-dir` selects an artefact directory and `--manifest` names the manifest directly. RTL Buddy uses `--manifest` first, then `--phys-dir`, then automatic discovery.
+`--phys-dir` selects an artefact directory and `--manifest` names the manifest directly. `--manifest` wins over `--phys-dir`, which wins over discovery.
 
 ## List the runs a project holds
 
-To choose a run for a particular partition, corner, or activity input, list the saved runs from the project root. The newest appears first. Use `--limit 0` to see all runs.
+A project accumulates one artefact directory per partition, corner and power mode. `rb phys runs` lists them, newest first (`--limit 0` for all):
 
 ```bash
 rb phys runs
 rb phys summary --phys-dir verif/blk/artefacts/nightly
 ```
 
-Each row shows the run name and top, the backends, the power mode and activity source, a short identifier for the configuration, and when the run wrote its data. Runs under `artefacts/xplr/<exp-id>/` also show the `rb xplr` experiment. The row marked `*` is the one the other commands read by default.
+Each row shows the run name and top, the backends, the power mode and activity source, a configuration fingerprint, the `rb xplr` experiment when the run sits under `artefacts/xplr/<exp-id>/`, and the generation time. The row marked `*` is the newest, which the other verbs read by default.
 
 The artefact directory of each run is printed under the table, ready to pass to `--phys-dir`. An unreadable manifest is listed with its error. A project with no physical artefacts lists nothing and exits 0.
 
 ## Tell two runs apart
 
-Before comparing numbers, check that the runs used the settings and activity you intended. For models that lack these details, the fields show as not recorded.
+Both producers record what shaped a run beside what it measured, so two runs of one design are two measurements. A model written by an older rtl-buddy lacks these fields and shows them as not recorded.
 
 - **Power mode and activity.** `rb power` records its mode (`static` or `dynamic`) and its activity source: `default`, `synthetic`, `saif` or `vcd`. For a trace it also records the path, sha256, the test that produced it (derived from the artefact layout) and the scope. For `synthetic` it records the toggle rate and duty. A trace re-captured under the same path has a different sha256 and counts as a different measurement.
 - **Config fingerprint.** Both flows record the platform, effort, constraints file and its sha256, and a short digest of the effective tool options, for example `nangate45 · timing-opt · sdc a1b2c3d4 · opts 5655beea1f20`. The digest covers only settings the backend uses, so equivalent spellings match. Power runs also identify the netlist or routed database they measured.
 
 ## Read a model with only one half
 
-Synthesis supplies cells and area by module in `modules`. Power analysis supplies power by instance in `instances`. To see both for the same top and netlist in one directory, set `phys-run: <synth run>` in `power.yaml` so power analysis saves its results beside that synthesis. The results can arrive in either order. [Pair the model with a synthesis run](power.md#pair-the-model-with-a-synthesis-run) · [Synthesis artefacts](synthesis.md#inspect-artefacts) · [Power artefacts](power.md#inspect-artefacts)
+A synthesis fills the model's `modules` half and a power run fills its `instances` half. The halves meet in one artefact directory, for the same top and netlist, in either order. To pair them, set `phys-run: <synth run>` in `power.yaml` so the power run publishes beside that synthesis. See [Pair the model with a synthesis run](power.md#pair-the-model-with-a-synthesis-run), [Synthesis](synthesis.md#inspect-artefacts) and [Power Analysis](power.md#inspect-artefacts).
 
-If you have only one set of results, the commands report what is available and name the command that produces the rest.
+With one half absent, every verb still answers from the half present and names the command that produces the other.
 
 - The merge requires both halves to record the same netlist sha256. When it refuses, the power run warns and publishes its half alone; rerun the synthesis in that directory to pair them.
 - A power half from a routed database (`netlist-source: pnr`) has no netlist to hash and cannot be paired. Synthesise, then rerun `rb power` on the netlist the synthesis wrote.
@@ -2815,17 +2784,17 @@ If you have only one set of results, the commands report what is available and n
 
 ## What the module join can answer
 
-To find the power used by one RTL block, query its instance path with `rb phys instance u_cpu`. This adds up the leaf instances under `u_cpu`. To find the power of all instances of a library cell, use `rb phys module DFF_X1`.
+The two halves use `module` in different namespaces. In the synthesis half it is an RTL module name. In the power half it is the Liberty cell each leaf instance is an instance of, such as `DFF_X1` or `NAND2_X1`.
 
-The two result sets use `module` differently. In synthesis it is the RTL module name. In power it is the Liberty cell type of a leaf instance, such as `DFF_X1` or `NAND2_X1`. The cell query reports every instance of the selected cell and its combined power.
+`rb phys module` therefore answers Liberty-cell questions: `rb phys module DFF_X1` reports every flop instance and their combined power.
 
-If the module name exists only in synthesis, the console says so and leaves the power instance list empty. Query the block’s instance path to see its total. [Roll up a hierarchy](#roll-up-a-hierarchy) · [Known Issues](../known-issues.md#rb-phys-module-reports-no-power-for-an-rtl-module)
+It cannot attribute power to an RTL module such as `u_cpu`, because no leaf row carries that name. When a name resolves in the synthesis half only, the console says so. An empty instance list does not mean the block burns nothing; use `rb phys instance u_cpu`, which sums the leaf rows under that path. See [Roll up a hierarchy](#roll-up-a-hierarchy) and [Known Issues](../known-issues.md#rb-phys-module-reports-no-power-for-an-rtl-module).
 
 A name can exist in both namespaces, such as an RTL module called `DFF_X1`. `rb phys module` then lists both in `namespaces`, prints a collision note, and reports the module row and the cell instances without adding them together.
 
 ## Roll up a hierarchy
 
-Use `rb phys instance <path>` to find a block’s power. The command adds the saved leaf values under that path when you query it.
+The model stores leaf values only. `rb phys instance <path>` sums the leaves under the path at query time.
 
 - `match` is `exact` for a path that names a row and `prefix` for a subtree.
 - A path that is both a row and a prefix of other rows rolls up to the row alone. The rows below it are listed and counted in `child_count` for navigation, and the console says they are not in the total.
@@ -2833,24 +2802,24 @@ Use `rb phys instance <path>` to find a block’s power. The command adds the sa
 
 ## Browse the model in the hub
 
-After a synthesis or power run, start the hub from the project root and open `/phy` at the printed URL.
+Start the browser layer and open `/phy`:
 
 ```bash
 rb hub start --serve-viewer
 ```
 
-Pick a run and sort the modules or instances by the number you want to inspect. If the pane is empty, check that `rb phys runs` lists a run with a readable manifest.
+`GET /phy.json` returns the `rb phys summary` payload with no row limit plus the `rb phys runs` listing, so the pane and the CLI agree. `GET /phy.json?dir=<phys dir>` selects a run.
 
 - **Run dropdown.** Entries read `run · top · backends · mode (activity) · experiment`. The newest run is the default; choose the newest entry to return to following it. Hover shows the artefact directory and fingerprint.
 - **Tables.** The pane ranks modules by cells or area and instances by leakage, dynamic or total power, and filters the instance table to a module when you click it. If the clicked name is an RTL module, nothing matches and the pane says so; if it is in both namespaces, the pane prints the collision note.
 - **Large tables.** The instance table shows 500 rows at a time (`show more`, `show all`). Sorting, filtering and totals cover the whole set.
 - **Totals.** `dynamic` is internal plus switching power, summed in the browser. The header shows the flow's own scraped total beside the sum of the rows and says when they disagree.
 
-`GET /phy.json` returns the `rb phys summary` payload with every row plus the `rb phys runs` listing. Use `GET /phy.json?dir=<phys dir>` to select a run from a client. [Area and power pane](hub.md#synthpower-pane)
+See [Hub](hub.md#synthpower-pane) for the routes and the peer contract.
 
 ## Focus the pane from another app
 
-With the hub running, send a module or leaf instance to focus it in the pane.
+Point the pane at a target from anywhere:
 
 ```bash
 rb hub send phys-focus module:sub --metric area
@@ -2861,11 +2830,11 @@ rb hub send phys-focus instance:u_sub/_64_
 - The message names a target and a metric, never a run, so it applies to the run the pane shows. The hub replays the latest focus when the pane opens.
 - Clicking a module broadcasts `graph_focus` and clicking an instance broadcasts `selection_changed`, which the schematic follows.
 
-If a selection fails to highlight the schematic, open `/sch` on the synthesis `top:`. Both panes need the same hierarchy, and a testbench around the design changes instance paths. [Known Issues](../known-issues.md#phys-pane-and-schematic-selections-cross-only-within-one-hierarchy)
+The schematic and the pane share paths only when both show the same design. A `/sch` showing a testbench around the DUT, or another design, selects nothing. Open the schematic on the synthesis `top:`. See [Known Issues](../known-issues.md#phys-pane-and-schematic-selections-cross-only-within-one-hierarchy).
 
 ## Paint the graph with physical heat
 
-To see which parts of the design use the most area or power, open `/gph` and turn on `heat`. Cells and area come from synthesis, matched by module name. Power comes from the leaf values under every instance of that module, matched by instance path. The pane shows how many instances and rows it counted. [Physical Heat on the Graph](graph.md#physical-heat-on-the-graph)
+Open `/gph` and tick `heat` to fill the design graph's module nodes with this model's numbers. Cells and area come from the synthesis half by module name. Power is the sum of the leaf rows inside every instantiation of the module, joined by instance path. The pane shows how many instantiations and rows went into each figure. See [Physical Heat on the Graph](graph.md#physical-heat-on-the-graph).
 
 The graph's run dropdown selects the same runs as this pane, and a `phys-focus` turns the overlay on.
 
@@ -2876,7 +2845,7 @@ The graph's run dropdown selects the same runs as this pane, and a `phys-focus` 
 - **Run identity.** The header carries `power_mode`, `power_activity`, `config` (`synth` and `power` fingerprints with a `summary`), and `xplr` (`{"id", "label"}` or `null`).
 - **Halves.** `halves` and `missing_halves` report which halves the model has and which command fills each. `null` means not measured; `0` means measured zero.
 - **Module join.** The `module` payload adds `namespaces` (`["rtl"]`, `["liberty"]` or both) and `instance_join`: `null`, or a sentence for the Liberty-cell limit or a name collision.
-- **Runs.** `rb --machine phys runs` emits `count`, `limit` and `runs`, newest first. Each entry carries the listing's columns, `phys_dir` (pass it to `--phys-dir`), `manifest`, `newest` and `error`, which is set only for an unreadable manifest.
+- **Runs.** `rb phys runs --machine` emits `count`, `limit` and `runs`, newest first. Each entry carries the listing's columns, `phys_dir` (pass it to `--phys-dir`), `manifest`, `newest` and `error`, which is set only for an unreadable manifest.
 
 `--limit` truncates the machine payload as well as the table, and `--limit 0` asks for all rows. On `summary`, the `limits` block reports the limit each ranking used. A ranking set to `none` is an empty list, and `counts` still reports the rows the model holds (`null` means a missing half).
 
@@ -6444,16 +6413,16 @@ Without `root_config.yaml`, built-in locations and version floors apply. See [YA
 <!-- source: concepts/wave -->
 
 ---
-description: Inspect a saved simulation or formal waveform in Surfer. Jump to RTL declarations and see values from the waveform cursor in your editor.
+description: Open simulation and formal waveforms in Surfer, configure editor navigation, and use live signal annotation safely.
 ---
 
 # Waveform Viewer
 
-Use `rb wave` to see how a test’s signals change over time in Surfer. For example, check the ALU’s inputs and result at a clock edge. With the RTL Buddy build of Surfer and the Neovim plugin, you can jump from a signal to its RTL declaration, see its value at the waveform cursor, and add more signals from the editor. [See the example waveform](../gui-features.md#look-at-the-waveform)
+`rb wave` opens a test waveform in Surfer. With the RTL Buddy Surfer fork and the nvim plugin it also navigates to source, annotates signals with live values, and adds signals from the editor.
 
 ## Install Surfer
 
-Use mainline Surfer to open FST and VCD waveform files directly. For the live editor features in this guide, build the `rtl-buddy` branch of the Surfer fork.
+Mainline Surfer is enough to view FST and VCD files. Live editor annotation needs the `rtl-buddy` branch of the [RTL Buddy Surfer fork](https://github.com/rtl-buddy/surfer/tree/rtl-buddy):
 
 ```bash
 git clone https://github.com/rtl-buddy/surfer.git ../surfer
@@ -6462,24 +6431,22 @@ git checkout rtl-buddy
 cargo build --release
 ```
 
-Put the binary on `PATH` or set its path in `cfg-surfer` in `root_config.yaml`. Check that RTL Buddy can find it with `uv run rb tool-check --explain surfer`. [RTL Buddy Surfer fork](https://github.com/rtl-buddy/surfer/tree/rtl-buddy)
+Put the binary on `PATH` or set its path in `cfg-surfer`.
 
 ## Open a test waveform
 
-Run from the suite directory containing `tests.yaml`. Use a test name from that file. The first command opens the latest waveform, and the second runs a fresh debug simulation before opening it.
+Run from a suite that contains `tests.yaml`:
 
 ```bash
 uv run rb wave basic
 uv run rb wave basic --resim
 ```
 
-Look for the waveform from `artefacts/basic/` in Surfer. If `basic.surfer` exists beside `tests.yaml`, Surfer loads its saved signal layout. RTL Buddy runs the test in debug mode when the test has no trace yet. To open a test from another suite, pass `-c` with the path to its `tests.yaml`.
-
-If the debug run fails, start with `rtl_buddy.log` beside `tests.yaml`. If simulation started, also read `test.log` and `test.err` under `artefacts/basic/`. If it passes with no trace, check that the testbench dumps a waveform in debug mode. When the newest trace is a VCS VPD, rerun with a Verilator or Icarus builder that produces FST or VCD for Surfer.
+`rb wave` opens the newest supported FST or VCD under the test's artefacts. If none exists it first runs the test in debug mode; `--resim` always reruns the test. If `basic.surfer` exists beside `tests.yaml`, it is passed to Surfer as the initial signal layout.
 
 ## Configure Surfer and the editor
 
-Add a named entry under `cfg-surfer` in the project’s `root_config.yaml`. Set `surfer:` on the active platform to choose that entry.
+Add a named `cfg-surfer` entry to `root_config.yaml` and route it from the active platform:
 
 ```yaml
 cfg-platforms:
@@ -6500,21 +6467,19 @@ cfg-surfer:
 
 - `%f` and `%l` in `editor-cmd` expand to the source file and line.
 - `wcp-port: 0` lets the OS pick a free port.
-- `editor-sock` lets RTL Buddy reuse Neovim and update signal annotations.
-- `ctrl-sock` lets Neovim send commands to Surfer.
+- `editor-sock` enables nvim reuse and annotations.
+- `ctrl-sock` enables editor-to-Surfer actions.
 
 With another editor, omit both sockets to get one-way source navigation. See [YAML Formats](../reference/yaml.md#root_configyaml) for all fields.
 
 ## Install the nvim integration
-
-Install the Neovim plugin for jumping to declarations and seeing waveform values in the editor. `--update` refreshes an existing installation.
 
 ```bash
 rb nvim-install
 rb nvim-install --update
 ```
 
-Online installation needs Git and network access. The installer selects a compatible `rtl-buddy-nvim` revision and writes a setup file Neovim loads automatically. For an offline checkout, pass its path and branch.
+This installs a compatible revision of `rtl-buddy-nvim` and writes an auto-loaded setup file, so `init.lua` needs no change. It needs Git and network access. For an offline checkout:
 
 ```bash
 rb nvim-install --source /path/to/rtl-buddy-nvim --ref <branch>
@@ -6524,7 +6489,7 @@ rb nvim-install --source /path/to/rtl-buddy-nvim --ref <branch>
 
 ## Navigate and annotate signals
 
-In Surfer, select a signal and choose **Go to declaration**. Neovim opens the declaration and shows values for signals in that instance at the waveform cursor. Move the waveform cursor to see the values at a different time.
+In Surfer, select a signal to set the active instance scope, then choose **Go to declaration**. The editor opens the declaration and annotates the signals in that scope with their values at the waveform cursor. Moving the cursor refreshes the annotations.
 
 To annotate only the selected signal:
 
@@ -6538,19 +6503,17 @@ If the nvim socket is stale, the next navigation request starts a new editor. If
 
 ## Open a formal counterexample
 
-If a formal check finds a sequence that violates a property, open that counterexample as a waveform. Run from the directory containing `fpv.yaml`.
-
 ```bash
 uv run rb wave-fpv demo_fpv_counter_safety
 ```
 
-`rb wave-fpv` opens the first counterexample trace under the verification’s artefacts in the configured Surfer entry. Use `-c` for another config and `--surfer <name>` to choose a different entry. Mainline Surfer works for viewing these traces. Editor annotation is available on simulation waveforms opened with `rb wave`.
+`rb wave-fpv` reads `fpv.yaml`, finds the first counterexample trace under the verification's artefacts, and opens it in the configured Surfer entry. Use `-c` for another config and `--surfer <name>` to override the routing. There is no editor annotation, so mainline Surfer works.
 
-If the trace is missing, check the formal run’s result. The command reports when the verification has not run, passed without a counterexample, or produced no trace.
+It fails with a message if the verification has not run, passed without a counterexample, or produced no trace.
 
 ## Use correct time units
 
-Convert the time value to the unit used by the command or API you’re calling.
+Three interfaces use three units. Convert between them; never pass a value across unchanged.
 
 - pywellen signal reads use waveform timescale ticks. Convert with `Waveform.timescale`.
 - Hub and WCP navigation, including `rb hub send wave-cursor` and `wave-zoom`, use femtoseconds.
@@ -6560,7 +6523,7 @@ With a 10 ps waveform tick, 95 ns is 9,500 ticks and 95,000,000 fs.
 
 ## Use the coordination hub
 
-When the hub is running, `rb wave` connects automatically. The connected views share the waveform cursor position, instance scope, signal selection, and values. The hub can also move the cursor or change which signals Surfer displays. You can view waveforms and annotate your editor on their own when the hub is unavailable. [Hub](hub.md)
+When [the hub](hub.md) is running, `rb wave` connects automatically. It shares cursor, scope, selection and waveform values with other peers and accepts hub requests to navigate and curate the displayed signals. Without a reachable hub, waveform viewing and editor annotation work standalone.
 
 
 ---
@@ -7362,9 +7325,9 @@ Open a saved test waveform, see how the blocks in a design connect, or explore c
 
 ## Look at the waveform
 
-In Surfer, follow the ALU’s `op`, `a`, and `b` inputs, then look at the result `y` and the mismatch counter. To load the groups shown here, save a copy of `verif/demo_tiny_alu/tb_top.surfer` as `verif/demo_tiny_alu/basic.surfer` before opening the waveform.
+In Surfer, follow the ALU’s `op`, `a`, and `b` inputs, then look at the result `y` and the mismatch counter. A saved waveform layout in the template groups these signals so you can find them again on the next run.
 
-Install the RTL Buddy build of Surfer. From the template root, open the trace from the `basic` test. If you have not run the test yet, `rb wave` runs it in debug mode to create a trace. [Install Surfer](concepts/wave.md#install-surfer)
+Install [the RTL Buddy build of Surfer](concepts/wave.md#install-surfer) and [run the `basic` test](tour.md#run-one-test) to create a trace. Run the command below from the template root to open it.
 
 ```bash
 (cd verif/demo_tiny_alu && uv run rb wave basic)
@@ -7410,7 +7373,7 @@ uv run rb hub start --serve-viewer --model demo_tiny_alu_subsys_top \
     --models-file design/demo_tiny_alu_subsys/models.yaml
 ```
 
-Open the local URL printed by `rb hub start`. The schematic and graph can use the design files you already have. To fill the coverage and area and power views, measure coverage and run synthesis and power analysis. Reload the landing page after the runs finish if a card is still disabled. [Measure coverage](tour.md#measure-coverage) · [Synthesize](tour.md#synthesize) · [Analyze power](tour.md#analyze-power)
+Open the local URL printed by `rb hub start`. The schematic and graph can use the design files you already have. To fill the coverage and area-and-power views, [measure coverage](tour.md#measure-coverage) and [run synthesis](tour.md#synthesize) and [power analysis](tour.md#analyze-power). [Hub](concepts/hub.md#quick-start)
 
 ![Hub start page with cards for the schematic, graph, coverage, and area and power](../static/img/tour/hub-index.png)
 
