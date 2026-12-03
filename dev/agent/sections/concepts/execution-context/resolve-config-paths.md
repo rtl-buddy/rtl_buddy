@@ -1,6 +1,6 @@
 ## Resolve config paths
 
-A relative path in YAML resolves from the file that declares it, never from `invocation_cwd`. Absolute paths pass through unchanged.
+A relative path in YAML starts from the directory containing that YAML file. RTL Buddy uses absolute paths as written.
 
 - Regression manifests resolve their suite and flow configs from the manifest directory.
 - `tests.yaml` resolves testbench filelists, hook scripts and suite assets from the suite directory.

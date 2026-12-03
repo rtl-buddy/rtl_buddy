@@ -295,7 +295,7 @@
       "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/concepts/coverage.md"
     },
     {
-      "description": "Run tests concurrently on one host or Slurm, configure resources and retries, and diagnose dispatched builds and jobs.",
+      "description": "Run tests on one machine or a Slurm cluster, set job reservations, and recover from failed or interrupted runs.",
       "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/dispatch/",
       "sections": [
         {
@@ -323,34 +323,16 @@
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/dispatch/follow-a-slurm-run.md"
         },
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/dispatch/#check-that-every-build-compiles",
-          "slug": "check-that-every-build-compiles",
-          "title": "Check that every build compiles",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/dispatch/check-that-every-build-compiles.md"
-        },
-        {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/dispatch/#configure-dispatch",
           "slug": "configure-dispatch",
           "title": "Configure dispatch",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/dispatch/configure-dispatch.md"
         },
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/dispatch/#run-the-coverage-tail-as-a-job",
-          "slug": "run-the-coverage-tail-as-a-job",
-          "title": "Run the coverage tail as a job",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/dispatch/run-the-coverage-tail-as-a-job.md"
-        },
-        {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/dispatch/#set-per-test-resources",
           "slug": "set-per-test-resources",
           "title": "Set per-test resources",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/dispatch/set-per-test-resources.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/dispatch/#size-a-reservation-per-builder-mode",
-          "slug": "size-a-reservation-per-builder-mode",
-          "title": "Size a reservation per builder mode",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/dispatch/size-a-reservation-per-builder-mode.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/dispatch/#set-compile-resources-per-suite-and-testbench",
@@ -371,10 +353,16 @@
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/dispatch/split-verilation-from-the-c-build.md"
         },
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/dispatch/#split-large-groups-into-several-arrays",
-          "slug": "split-large-groups-into-several-arrays",
-          "title": "Split large groups into several arrays",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/dispatch/split-large-groups-into-several-arrays.md"
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/dispatch/#check-that-every-build-compiles",
+          "slug": "check-that-every-build-compiles",
+          "title": "Check that every build compiles",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/dispatch/check-that-every-build-compiles.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/dispatch/#run-the-coverage-tail-as-a-job",
+          "slug": "run-the-coverage-tail-as-a-job",
+          "title": "Run the coverage tail as a job",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/dispatch/run-the-coverage-tail-as-a-job.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/dispatch/#use-a-non-default-or-several-slurm-clusters",
@@ -389,22 +377,10 @@
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/dispatch/tag-job-names-for-one-caller.md"
         },
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/dispatch/#reuse-shared-builds-and-force-a-rebuild",
-          "slug": "reuse-shared-builds-and-force-a-rebuild",
-          "title": "Reuse shared builds and force a rebuild",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/dispatch/reuse-shared-builds-and-force-a-rebuild.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/dispatch/#start-simulations-as-each-build-finishes",
-          "slug": "start-simulations-as-each-build-finishes",
-          "title": "Start simulations as each build finishes",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/dispatch/start-simulations-as-each-build-finishes.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/dispatch/#recover-when-a-gated-job-cannot-use-the-build",
-          "slug": "recover-when-a-gated-job-cannot-use-the-build",
-          "title": "Recover when a gated job cannot use the build",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/dispatch/recover-when-a-gated-job-cannot-use-the-build.md"
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/dispatch/#monitor-and-stop-a-run",
+          "slug": "monitor-and-stop-a-run",
+          "title": "Monitor and stop a run",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/dispatch/monitor-and-stop-a-run.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/dispatch/#interrupted-runs-warn-cancel-adopt",
@@ -419,34 +395,10 @@
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/dispatch/retry-license-queue-timeouts.md"
         },
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/dispatch/#monitor-and-stop-a-run",
-          "slug": "monitor-and-stop-a-run",
-          "title": "Monitor and stop a run",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/dispatch/monitor-and-stop-a-run.md"
-        },
-        {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/dispatch/#apply-reservation-advice",
           "slug": "apply-reservation-advice",
           "title": "Apply reservation advice",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/dispatch/apply-reservation-advice.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/dispatch/#read-advice-for-the-build-and-verilate-jobs",
-          "slug": "read-advice-for-the-build-and-verilate-jobs",
-          "title": "Read advice for the build and verilate jobs",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/dispatch/read-advice-for-the-build-and-verilate-jobs.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/dispatch/#judge-cpu-advice-against-requested-cpus",
-          "slug": "judge-cpu-advice-against-requested-cpus",
-          "title": "Judge cpu advice against requested cpus",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/dispatch/judge-cpu-advice-against-requested-cpus.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/dispatch/#handle-cpu-overrides-in-sbatch-args",
-          "slug": "handle-cpu-overrides-in-sbatch-args",
-          "title": "Handle cpu overrides in sbatch-args",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/dispatch/handle-cpu-overrides-in-sbatch-args.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/dispatch/#troubleshoot-reservations-arrays-and-waits",
@@ -459,12 +411,6 @@
           "slug": "troubleshoot-builds",
           "title": "Troubleshoot builds",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/dispatch/troubleshoot-builds.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/dispatch/#troubleshoot-early-release",
-          "slug": "troubleshoot-early-release",
-          "title": "Troubleshoot early release",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/dispatch/troubleshoot-early-release.md"
         }
       ],
       "slug": "concepts/dispatch",
@@ -511,7 +457,7 @@
       "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/concepts/elaboration.md"
     },
     {
-      "description": "Resolve RTL Buddy command roots, configuration paths, logs, artefacts, hook paths, and concurrent-run conflicts.",
+      "description": "Find the files a run writes, resolve relative paths in YAML and on the command line, and keep concurrent runs in separate directories.",
       "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/execution-context/",
       "sections": [
         {
@@ -2910,12 +2856,6 @@
           "slug": "install-the-agent-skills",
           "title": "Install the agent skills",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/install/install-the-agent-skills.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/install/#dependency-types",
-          "slug": "dependency-types",
-          "title": "Dependency types",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/install/dependency-types.md"
         }
       ],
       "slug": "install",
@@ -3053,24 +2993,6 @@
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/known-issues/local-parallel-enforces-only-the-job-count.md"
         },
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/known-issues/#oversized-resource-groups-are-split-into-several-arrays",
-          "slug": "oversized-resource-groups-are-split-into-several-arrays",
-          "title": "Oversized resource groups are split into several arrays",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/known-issues/oversized-resource-groups-are-split-into-several-arrays.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/known-issues/#quote-dispatch-time-values",
-          "slug": "quote-dispatch-time-values",
-          "title": "Quote dispatch time values",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/known-issues/quote-dispatch-time-values.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/known-issues/#dispatch-build-jobs-cover-the-whole-suite",
-          "slug": "dispatch-build-jobs-cover-the-whole-suite",
-          "title": "Dispatch build jobs cover the whole suite",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/known-issues/dispatch-build-jobs-cover-the-whole-suite.md"
-        },
-        {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/known-issues/#preprocessors-run-in-every-dispatched-job",
           "slug": "preprocessors-run-in-every-dispatched-job",
           "title": "Preprocessors run in every dispatched job",
@@ -3081,18 +3003,6 @@
           "slug": "simulation-jobs-reuse-the-build-stamp",
           "title": "Simulation jobs reuse the build stamp",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/known-issues/simulation-jobs-reuse-the-build-stamp.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/known-issues/#design-compile-errors-under-dispatch-are-compilefail",
-          "slug": "design-compile-errors-under-dispatch-are-compilefail",
-          "title": "Design compile errors under dispatch are CompileFail",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/known-issues/design-compile-errors-under-dispatch-are-compilefail.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/known-issues/#slurm-retry-reuses-artifact-paths",
-          "slug": "slurm-retry-reuses-artifact-paths",
-          "title": "Slurm retry reuses artifact paths",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/known-issues/slurm-retry-reuses-artifact-paths.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/known-issues/#slurm-memory-advice-depends-on-accounting-samples",
@@ -3509,40 +3419,10 @@
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/quickstart/run-your-first-test.md"
         },
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/quickstart/#run-tests",
-          "slug": "run-tests",
-          "title": "Run tests",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/quickstart/run-tests.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/quickstart/#run-a-regression",
-          "slug": "run-a-regression",
-          "title": "Run a regression",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/quickstart/run-a-regression.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/quickstart/#run-randomized-tests",
-          "slug": "run-randomized-tests",
-          "title": "Run randomized tests",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/quickstart/run-randomized-tests.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/quickstart/#run-synthesis",
-          "slug": "run-synthesis",
-          "title": "Run synthesis",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/quickstart/run-synthesis.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/quickstart/#inspect-results",
-          "slug": "inspect-results",
-          "title": "Inspect results",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/quickstart/inspect-results.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/quickstart/#configure-a-project",
-          "slug": "configure-a-project",
-          "title": "Configure a project",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/quickstart/configure-a-project.md"
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/quickstart/#where-to-next",
+          "slug": "where-to-next",
+          "title": "Where to next?",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/quickstart/where-to-next.md"
         }
       ],
       "slug": "quickstart",

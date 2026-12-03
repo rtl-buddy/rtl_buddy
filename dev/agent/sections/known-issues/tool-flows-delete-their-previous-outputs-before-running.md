@@ -1,6 +1,6 @@
 ## Tool flows delete their previous outputs before running
 
-`rb cdc`, `rb synth`, `rb fpga`, `rb pnr` and `rb power` remove the outputs they are about to write before invoking the tool, and `rb hub` clears the `view.json` and domain map it caches under `.rtl-buddy/cache/`. A failed rerun therefore leaves no output instead of the previous run's. Copy out anything you want to compare first.
+Copy any outputs you want to compare before rerunning the command. `rb cdc`, `rb synth`, `rb fpga`, `rb pnr`, and `rb power` clear the outputs they are about to write before they invoke the tool, so a failed rerun can leave that output missing. `rb hub` also clears its cached `view.json` and domain map under `.rtl-buddy/cache/`.
 
 - A failed `rb synth` leaves no netlist, so `rb pnr` and `rb power` tell you to run `rb synth` first. `rb fpga` without `--bitstream` removes a previously built `<top>.bit`.
 - A rerun that fails early, on a filelist or config error, also leaves nothing. With the backend tool missing, only `rb synth` and `rb pnr` still clear.

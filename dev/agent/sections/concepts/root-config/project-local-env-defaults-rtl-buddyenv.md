@@ -1,6 +1,6 @@
 ## Project-local env defaults: `.rtl-buddy/.env`
 
-Put untracked, machine-specific values in `.rtl-buddy/.env` beside `root_config.yaml`:
+Keep paths that vary by machine in `.rtl-buddy/.env` beside `root_config.yaml`. This lets you set up your machine using the same project YAML as your teammates.
 
 ```sh
 RTL_BUDDY_SLANG_PLUGIN=/opt/rtl-buddy-tools/yosys-slang/build/slang.so

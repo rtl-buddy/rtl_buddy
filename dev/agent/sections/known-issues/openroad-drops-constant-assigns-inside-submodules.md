@@ -1,3 +1,3 @@
 ## OpenROAD drops constant assigns inside submodules
 
-OpenROAD's `read_verilog` and `link_design` drop an `assign` of a constant inside a submodule of a hierarchical netlist, so the net it drives is left undriven and P&R ties nothing to it. A pad's output enable or a configuration input fed by such a constant floats in the routed netlist, and only gate-level simulation or LVS of the whole chip shows it. Flatten the netlist at synthesis, for example with `tool_overrides: {yosys: {synth_args: "-flatten"}}`, so the constant reaches the top level, where P&R ties it off. rtl_buddy#1132 tracks this.
+A constant `assign` inside a submodule can disappear when OpenROAD links a hierarchical netlist. A pad enable or other input then floats in the routed netlist. Check with gate-level simulation or whole-chip LVS. Flatten in synthesis with `tool_overrides: {yosys: {synth_args: "-flatten"}}` so P&R can tie the constant off. rtl_buddy#1132 tracks this.

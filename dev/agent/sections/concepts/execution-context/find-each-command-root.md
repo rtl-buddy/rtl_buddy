@@ -13,4 +13,4 @@
 | `filelist`, `saif` | Config root for reads; shell CWD for explicit output | Explicit output path |
 | `hub` | Project root | `.rtl-buddy/` |
 
-External tools run inside the listed artefact directory. A regression re-anchors each suite's outputs and log to that suite, then writes its final log and merged outputs beside `regression.yaml`.
+External tools run inside the listed artefact directory. Look beside each suite’s config for its results and detailed log. A regression writes its final log and merged outputs beside `regression.yaml`.

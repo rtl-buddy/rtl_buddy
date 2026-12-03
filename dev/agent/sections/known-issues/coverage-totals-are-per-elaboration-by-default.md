@@ -1,6 +1,6 @@
 ## Coverage totals are per elaboration by default
 
-Verilator scores each coverage point once per module elaboration. If a suite builds the same RTL under different defines or parameters, a block can look short on coverage when it is fully covered once the copies are collapsed.
+If a suite builds the same RTL with different defines or parameters, check coverage by source as well as by elaboration. Verilator counts each coverage point separately in each built version of the module. The combined source view shows whether any of those versions covered the point.
 
 - `rb cov summary` and merged totals report the per-elaboration figure.
 - For the collapsed figure, read `source_totals`: the `run (source)` row of `rb cov summary`, `rb cov summary --by-source`, `--coverage-source-summary` on `test` and `regression`, `--coverage-dir-summary`, or the `/cov` pane's `figures` picker.

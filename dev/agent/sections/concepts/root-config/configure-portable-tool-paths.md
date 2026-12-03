@@ -1,6 +1,6 @@
 ## Configure portable tool paths
 
-Executable fields accept a bare name, a relative or absolute path, or an ordered list of candidates:
+Use an ordered list of tool locations when teammates install a tool in different places. This example checks a path under `RB_TOOLS`, a shared installation, and then `PATH`. A single name or path also works.
 
 ```yaml
 cfg-surfer:

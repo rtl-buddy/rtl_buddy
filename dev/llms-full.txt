@@ -12,15 +12,15 @@ description: Setup, authoring rules, and validation required for rtl_buddy contr
 
 # Contributing
 
-The guides below are the source of truth. Link to them from contributor and agent files instead of copying their rules.
+Start with a local checkout and run the checks for the part of RTL Buddy you’re changing. Use the guides below when you need a project convention or a review requirement.
 
 ## Environment Setup
 
-[Environment Setup](development/setup.md) covers cloning the repository, installing dependencies, and running local checks.
+Follow [Environment Setup](development/setup.md#clone-and-sync) to clone the repository, install dependencies, and confirm the CLI runs from your checkout.
 
 ## Development Guidelines
 
-Read [Engineering Guidelines](development/guidelines.md) before changing a public contract, dependency, command execution, logging, the release workflow, or the bundled skill.
+Use the [Engineering Guidelines](development/guidelines.md) when changing a CLI or YAML contract, dependency, command execution, logging, the release workflow, or a bundled skill.
 
 ## Documentation Guidelines
 
@@ -28,7 +28,7 @@ Read [Documentation Guidelines](development/docs.md) before editing `docs/`.
 
 ## Validation
 
-Run the narrowest checks that prove the change:
+Choose the local checks that cover your change.
 
 - Docs only: `uv run python scripts/check_docs_frontmatter.py --check` and `npm run build`.
 - CLI help: regenerate `docs/reference/cli.md` with `uv run python scripts/gen_cli_reference.py`, then check the docs build.
@@ -750,420 +750,179 @@ After `rb graph results`, the design graph also joins declared `covers:` relatio
 <!-- source: concepts/dispatch -->
 
 ---
-description: Run tests concurrently on one host or Slurm, configure resources and retries, and diagnose dispatched builds and jobs.
+description: Run tests on one machine or a Slurm cluster, set job reservations, and recover from failed or interrupted runs.
 ---
 
 # Parallel dispatch
 
-Dispatch runs `test`, `randtest`, or regression work in parallel. It plans the run, shares compilations where possible, and runs builds and simulations on one host or as Slurm jobs.
-
-```bash
-rb regression --dispatch local-parallel
-rb regression --dispatch slurm
-rb randtest my_test 500 --dispatch slurm
-rb test smoke reset_error --dispatch slurm
-rb test --filter '^smoke_' --dispatch slurm
-```
+Use parallel dispatch when a regression takes too long to run one test at a time. Start with the cores on your own machine. If your project uses Slurm, you can send the same regression to the cluster.
 
 ## Choose a backend
 
-| Backend | Execution | Concurrency | Resources enforced | Reservation advice |
-|---|---|---|---|---|
-| `local` | Current process | 1 | No | No |
-| `local-parallel` | Subprocesses on this host | `--jobs` or `cfg-dispatch.jobs` | No | No |
-| `slurm` | Cluster jobs | Per-array throttle | Yes | From `sacct` |
+| Backend | Use it when |
+| --- | --- |
+| `local` | You want one job at a time in the calling process. This is the default. |
+| `local-parallel` | You want several jobs on the current machine, limited by `-j` or `cfg-dispatch.jobs`. |
+| `slurm` | You have a cluster and want scheduler reservations and per-array concurrency limits. |
 
-- `local` is the default. `rb test` dispatches only when `--dispatch` is given; it does not inherit `cfg-dispatch.backend`.
-- `rb test` takes the same name list or regex filter locally and under dispatch. See [Run tests](tests.md#run-tests).
-- Of the early stops, dispatch takes only `-E comp`, which runs the build jobs and no simulation. See [Check that every build compiles](#check-that-every-build-compiles).
+Use `--dispatch` on `rb test` or `rb elab` to opt in. Regressions and randomized tests can take their default from [`cfg-dispatch.backend`](../reference/yaml.md#parallel-dispatch).
+
 - Dispatch implies [`--share-build`](tests.md#sharing-compiled-builds-across-tests).
 - `rb pnr --dispatch slurm` runs each stage of a P&R run as a chained job, sized by the run's `resources:` over `cfg-dispatch.resources`. See [Dispatch the stages to Slurm](pnr.md#dispatch-the-stages-to-slurm).
 
 ## Run on one host
 
-`local-parallel` runs one subprocess pool across all suites. The default pool size is `min(4, CPU count)`.
+From a project with a regression configured, run:
 
 ```bash
-rb regression --dispatch local-parallel
-rb regression --dispatch local-parallel -j 8
-rb randtest my_test 20 --dispatch local-parallel -j 4
+rb regression --dispatch local-parallel -j 4
 ```
 
-- Builds run first. A simulation starts only after its build succeeds; if the build fails, its simulations are reported as failed.
-- CPU, memory, and time reservations are not enforced. Choose `--jobs` for the memory demand of your heaviest concurrent tests.
-- `Ctrl-C` stops the run and its child processes. `SIGKILL` can leave children running.
-- Verilation is never split off and simulations are never released early.
+Read the usual regression results when the run finishes. If a build fails, open the test's `compile.log`. Tests that share a build compile once. A simulation waits for its suite's build job to finish if the suite has one.
+
+`-j` limits concurrent jobs across all suites. Choose a number whose heaviest jobs fit in your machine's memory. The local pool doesn't enforce Slurm reservations. Press Ctrl-C to stop the run and its children.
 
 ## Meet the Slurm requirements
 
-Before using `--dispatch slurm`, provide:
+Run `rb tool-check --explain slurm` from the submit host. Make `sbatch`, `squeue`, and `scancel` available there. Use `sacct` for accounting and reservation advice. Put `scontrol` on the submit host to read array limits and on the build nodes to let simulations start as their builds finish.
 
-- `sbatch`, `squeue`, `sacct`, and `scancel` on the submit host, plus `scontrol` for the array-size probe. Check with `rb tool-check --explain slurm`.
-- A shared filesystem that exposes the project, artefacts, and Python environment at identical absolute paths on submit and compute hosts.
-- The project's Python environment on compute hosts. Workers run `python -m rtl_buddy` from the interpreter that started the run.
+Use shared storage. The project, tools, Python environment, and artefacts must be accessible at the same absolute paths on the submit and compute hosts. Workers use the Python interpreter that started the run.
 
 ## Follow a Slurm run
 
-For each suite, dispatch submits one build job that compiles each distinct build once, then groups simulations with identical resolved resources into Slurm arrays that start after the build succeeds. Where [verilation is split off](#split-verilation-from-the-c-build), the build is two chained jobs. Results come back into the normal summary and exit status.
+```bash
+rb regression --dispatch slurm
+rb randtest my_test 500 --dispatch slurm
+rb test smoke reset_error --dispatch slurm
+```
 
-A compile or verilate failure fails its tests with the compiler's exit status and error lines. Unrelated builds continue; the build job exits 0 so dependent jobs can report results. Tests with identical inputs reuse the latest failed compile's status and transcript in `compile.log`.
+The terminal prints job IDs. Each suite builds once per distinct set of compile inputs. Slurm groups simulations with matching reservations into arrays, which are groups of jobs the scheduler manages together. A compile failure marks the tests that need that build as failed and leaves unrelated builds running. A compile failure and a scheduler failure both report `FAIL`. Check `fail_stage` in the result for `compile` or `dispatch` and read the corresponding log.
 
-License waits and out-of-memory failures are treated as transient, so the next test recompiles. Recognized memory signatures include `Killed signal terminated program`, `virtual memory exhausted`, `out of memory`, `Cannot allocate memory`, and make's `Error 137`. A transient failure cannot replace a recorded non-transient failure, including when a test with different inputs attempts compilation. A job that returns no result (scheduler kill, node failure, dependency failure) counts as failed.
+Start with the final results table, just as you would for a local run. If a job has no result or stalls in the queue, see [Monitor and stop a run](#monitor-and-stop-a-run).
 
-`max-jobs-per-array` throttles each array, so total concurrency can approach the throttle times the number of arrays (or slices, for [large groups](#split-large-groups-into-several-arrays)).
+## Configure dispatch
 
-Verilator, VCS, Icarus, and xezim can share a build. Other builders, and builders with an absolute `builder-simv`, compile inside each simulation job, which then reserves the field-wise maximum of its simulation and compile reservations. If no planned test can share a build and none is fanned out over seeds, no build job is submitted (`dispatch.build_job_skipped`).
+For example, set the partition and default simulation and compile reservations in `root_config.yaml`:
+
+```yaml
+cfg-dispatch:
+  backend: slurm
+  sbatch-args: [--partition=verif, --account=chip]
+  resources: {cpus: 2, mem: 4G, time: "01:00:00"}
+  compile: {cpus: 8, mem: 16G, time: "02:00:00"}
+  max-jobs-per-array: 200
+```
+
+Quote every `time` value. The array throttle applies separately to each array, including when Slurm's [array-size limits](../reference/yaml.md#array-limits) split one group. See the [YAML reference](../reference/yaml.md#parallel-dispatch) for defaults and valid fields.
+
+## Set per-test resources
+
+Start from the project defaults. Override the testbench in `tests.yaml` when most of its tests need similar resources, or override a single test when it needs more. In this fragment of an existing suite, the tests keep the same CPU request and use different amounts of memory and time.
+
+```yaml
+testbenches:
+  - name: axi_tb
+    resources: {cpus: 2, mem: 8G, time: "00:30:00"}
+tests:
+  - name: axi_smoke
+    testbench: axi_tb
+  - name: axi_soak
+    testbench: axi_tb
+    resources: {mem: 24G, time: "04:00:00"}
+```
+
+Use `modes: {cov: {mem: 32G}}` inside a reservation if the extra memory is only needed for a coverage build. See [Per-mode reservations](../reference/yaml.md#per-mode-reservations) for how builder modes and overrides combine.
+
+## Set compile resources per suite and testbench
+
+Set top-level `compile:` in `tests.yaml` when a suite needs more time or memory than the project default. Set `testbenches[].compile:` when one testbench needs an exception. A simulator that builds inside its simulation job reserves enough for both phases.
+
+The suite reservation is the floor for its build jobs. When several builds run at once, allow for their combined memory and total elapsed time. Follow the [compile reservation reference](../reference/yaml.md#compile-reservations) if you set both suite and per-testbench limits.
+
+## Compile several builds at once
+
+Set `compile.parallel` at the project or suite level to compile several distinct builds in one build job. Start with a size that fits the partition's nodes and, for VCS, the available licenses. With no per-testbench memory overrides, `compile.mem` must cover the whole job. Allow enough `compile.time` for all the batches of builds to finish.
+
+Keep `preproc` hooks from editing another test's compile inputs while it builds. When a hook generates a build input, skip the write if the bytes would stay the same. Write changed inputs to a temporary file, then rename it over the target. If an input changes during compilation, its build may run again.
+
+## Split verilation from the C++ build
+
+Verilator first translates RTL to C++, then builds the executable. Slurm gives these phases separate jobs by default. Tune `compile.verilate.mem` when translation runs out of memory. Use `compile` for the C++ build and set `compile.cpus` to match the threads each build uses, before the `parallel` multiplier.
+
+Set `compile.split-verilate: false` if you want one build job. If the log says `compile.build_phase_fallback`, that build ran both phases in its build job.
+
+With `scontrol` available on the build node, a completed build can release its simulations while the remaining builds continue. If you need your own Slurm dependency to hold simulations, set it in `sbatch-args`. See [`sbatch-args` behavior](../reference/yaml.md#sbatch-args-behavior).
 
 ## Check that every build compiles
-
-`-E comp` under dispatch submits each suite's build job, and its verilate job where [verilation is split off](#split-verilation-from-the-c-build), and no simulation:
 
 ```bash
 rb -E comp regression --dispatch slurm
 rb -E comp regression --dispatch local-parallel -j 4
 ```
 
-- Each test reports as an in-process `-E comp` run does: `NA` with `early_stop: true` once its build compiled, and `FAIL` with the build job's error line when it did not, or with the `preproc` or filelist error that stopped it first. A failure exits 1.
-- Each test gets its `result.json`, and the earlier logs and coverage of its `randtest` runs are removed. No simulation job runs, so no `dispatch/result-<tag>.json` is written.
-- The build job compiles every planned test, including those whose builder cannot share a build. Tests on one compile key share its build and its result.
-- Builds compile `compile.parallel` at a time in each suite's build job (see [Compile several builds at once](#compile-several-builds-at-once)). `-j` runs several suites' build jobs at once; it does not raise the concurrency within one suite.
-- A later full run reuses the builds and compiles nothing for unchanged inputs. Under Slurm its verilate job finds them built and releases their simulations at once.
-- `-E pre` and `-E sim` are rejected under dispatch. Run them with `--dispatch local`.
-- A compile-only run is adopted only by another compile-only run, and a full run only by a full run (see [Interrupted runs](#interrupted-runs-warn-cancel-adopt)).
-
-## Configure dispatch
-
-Set defaults in `root_config.yaml`:
-
-```yaml
-cfg-dispatch:
-  backend: slurm
-  jobs: 4
-  resources:
-    cpus: 2
-    mem: 4G
-    time: "01:00:00"
-  compile:
-    cpus: 8
-    mem: 16G
-    time: "02:00:00"
-    parallel: 4          # builds compiled at once in the build job
-    split-verilate: true # Verilator suites verilate in their own Slurm job
-  sbatch-args:
-    - --partition=verif
-    - --account=chip
-  max-jobs-per-array: 200
-  max-array-size: 1001   # omit to read MaxArraySize from `scontrol show config`
-  progress-interval: 60
-  max-wait: 7200
-  retry:
-    attempts: 2
-    backoff-sec: 60
-  rightsize:
-    report: true
-    over-threshold: 0.5
-    near-limit: 0.9
-    margin: 1.5
-```
-
-`jobs` sizes the local-parallel pool. `max-jobs-per-array` throttles each Slurm array. See [YAML formats](../reference/yaml.md#root_configyaml) for defaults and validation.
-
-Quote every `time` value; an unquoted `4:00:00` is rejected.
+This runs the builds and skips simulation. A successful compile reports `NA` with `early_stop: true` in its `result.json`. An unexpected compile failure reports `FAIL` and the command exits 1. A configured [expected compile failure](expected-failures.md#expect-a-compile-failure) can report `XFAIL`. A later full run can reuse the builds for unchanged inputs. Use `--dispatch local` for the other early stops.
 
 ## Run the coverage tail as a job
 
-Under Slurm, `test`, `randtest`, and `regression` submit one coverage job after collecting all simulations. It merges raw coverage, builds `coverage-model.json`, exports LCOV, and writes the manifest. The head waits under `max-wait`, then reads its summary and machine payload.
+On Slurm, RTL Buddy submits coverage merging and report generation after the simulations finish. A run with only a manifest to write stays in the submitting process. Without Slurm, run on a host with enough memory for the merge.
 
-No job is submitted without recorded coverage. A manifest-only tail (`--coverage-model none` without merge, LCOV, HTML, Coverview, directory or source summaries) runs in the head, as do tails without Slurm dispatch.
-
-Size it with `cfg-dispatch.coverage`, which inherits `cfg-dispatch.resources` field by field and takes a `modes:` block. The tail only exists under a coverage build, so `modes.cov` is the usual place:
-
-```yaml
-cfg-dispatch:
-  coverage:
-    time: "01:00:00"
-    modes:
-      cov: {mem: 8G}
-```
-
-The raw merge runs up to `cpus` concurrent `verilator_coverage --write` processes, limited by `mem` at about eight times the largest raw database per process. The default is one. See [Merge and export results](coverage.md#merge-and-export-results).
-
-The job writes `cov_dir/` under the head's command root, logs to `.dispatch/coverage/` under the artefact root, and is named `rb:coverage`. If it fails, see [Read a failed merge](coverage.md#read-a-failed-merge).
-
-Once accepted, the job is recorded in `.dispatch/coverage/run-<pid>-<token>.json`, like a fleet. If the head dies while waiting on it, the next run finds it there (see [Interrupted runs](#interrupted-runs-warn-cancel-adopt)).
-
-## Set per-test resources
-
-Reservations resolve field by field in this order: test, testbench, `cfg-dispatch.resources`, built-in defaults.
-
-```yaml
-testbenches:
-  - name: axi_tb
-    resources: {cpus: 2, mem: 8G, time: "00:30:00"}
-
-tests:
-  - name: axi_smoke
-  - name: axi_soak
-    resources: {mem: 24G, time: "04:00:00"}
-```
-
-Tests with identical resolved reservations share an array.
-
-## Size a reservation per builder mode
-
-A `modes:` sub-block sizes the same test for the builder mode it runs in. A `-M cov` build carries coverage counters and a `-M debug` build dumps waves, so a test that fits in 1 GB under `-M reg` can need far more memory and about twice the wall clock. Every reservation block takes one: `cfg-dispatch.resources`, `.compile` and `.coverage`, a suite's `compile:`, and a testbench's or test's `resources:` and `compile:`.
-
-```yaml
-resources:
-  cpus: 1
-  mem: 1G
-  time: "00:15:00"
-  modes:
-    cov: {mem: 16G, time: "00:30:00"}
-    debug: {mem: 4G}
-```
-
-- Any mode block beats every base field. Layers resolve most specific first: `test.modes[m] > testbench.modes[m] > cfg-dispatch.modes[m] > test > testbench > cfg-dispatch > built-in default`. A field a mode block omits keeps its base value.
-- The mode is the effective `--builder-mode`: `debug` for `rb test` and `reg` for `rb regression` when the flag is absent.
-- Mode names are your own `cfg-rtl-builder.builder-opts` keys and are not checked. Quote a name that YAML reads as a boolean (`on`, `no`).
-- A mode block takes `cpus`, `mem`, and `time`, plus `verilate` inside `compile:` (`compile.modes.cov.verilate`). Other keys are rejected at load.
-
-## Set compile resources per suite and testbench
-
-`cfg-dispatch.compile` is one reservation for every suite's build job. A suite that needs something different sets `compile:` at the top level of its `tests.yaml`:
-
-```yaml
-compile:
-  mem: 48G          # cpus and time inherited
-  parallel: 1       # builds run at once in this suite's build job
-```
-
-A testbench can set its own `compile:` when a suite's entries verilate at different scales:
-
-```yaml
-compile:
-  mem: 8G           # the small geometry, which most runs use
-
-testbenches:
-  - name: tb_chip_t1
-    compile:
-      mem: 256G
-      time: "06:00:00"
-```
-
-- Fields resolve in this order: testbench `compile`, suite `compile`, `cfg-dispatch.compile`, `cfg-dispatch.resources`, built-in defaults.
-- A testbench block wins over the suite block field by field, in both directions. Each field must be greater than zero, and `parallel` is not allowed there.
-- `compile.verilate` sizes the verilate job of a split suite and `compile` sizes the C++ build alone. See [Split verilation from the C++ build](#split-verilation-from-the-c-build). `compile.split-verilate` belongs to `cfg-dispatch.compile` or the suite block, not a testbench.
-
-The suite block is the floor for the build job. The job aggregates the testbench blocks of the tests in the run:
-
-- `cpus`: the largest block, times `compile.parallel`.
-- `mem`: the sum of the largest `min(parallel, n)` builds, since concurrent builds each hold their own peak.
-- `time`: the finish time of the job's work queue, where each build starts on the first free of `parallel` workers in plan order. Builds of 30, 30, and 20 minutes on two workers take 50 minutes.
-
-Only testbenches with selected tests count, so a run that skips `tb_chip_t1` reserves the suite's `8G`. The head counts one build per distinct testbench, plusdefines, builder, model and `assertions`, except that a test with a `preproc` hook counts as its own build, because the hook may set plusdefines. Set `preproc-sets-plusdefines: false` on the test or the suite when the hook only writes stimulus, so twenty such tests on one testbench reserve one build, not twenty. With no testbench `compile:` block, suite `compile.mem` is the whole job, so size it for `parallel` concurrent builds from elaboration, not simulation. Once any testbench states its own `mem`, the suite value is read as one build's peak for each build that has none. A 256G testbench beside an unannotated build under `compile: {mem: 8G, parallel: 2}` reserves 264G.
-
-## Compile several builds at once
-
-The build job compiles one build at a time by default. `compile.parallel` raises that to N concurrent builds. Set it in `cfg-dispatch.compile` or a suite's `compile:` block, which wins. It must be at least 1.
-
-- Only `cpus` is scaled by `parallel`. Keep the total within the widest node of the partition.
-- `compile.time` should cover the longest batch, not one build. `ceil(distinct builds / N)` times the slowest build is a safe upper bound.
-- A suite that compiles one build sets `parallel: 1` so it does not reserve `cpus` times the cluster-wide value.
-- At `parallel: 1`, each config runs `preproc` and then compiles before the next starts. Above 1, `preproc` runs config by config while builds compile: a build starts as soon as the first config that resolves to it is through `preproc`. Hooks must not modify another config's inputs.
-- Above 1, a `preproc` hook that writes a file a build reads must leave the file untouched when its content would not change, and write a changed file atomically (to a temporary file, then rename it over the target). A build whose inputs were rewritten while it compiled, even with the same bytes, discards that build and compiles again once every `preproc` has run (`build_job.compile_inputs_moved`), which costs one extra compile of that build.
-- Configs that resolve to the same build are compiled once. A config whose inputs differ from that build fails with `build_job.group_input_drift`.
-
-## Split verilation from the C++ build
-
-Verilation is single-threaded and the C++ build is not, so one job wastes cores during elaboration. Under `--dispatch slurm`, a suite that uses the Verilator family runs the two phases as chained jobs:
-
-| Job | Reservation | Work |
-|---|---|---|
-| `rb-verilate-<hash>` | `compile.verilate` | Emits C++ sources and the Makefile, builds nothing |
-| `rb-build-<hash>` | `compile` | Compiles and links what the verilate job emitted |
-
-Simulation arrays wait on the build job unless a job releases them earlier (see [Start simulations as each build finishes](#start-simulations-as-each-build-finishes)). `compile.verilate.cpus` defaults to 2; its `mem` and `time` inherit the resolved `compile` values, and `compile.parallel` applies to each phase.
-
-- The verilate job runs `preproc` for every config. The build job runs it for one config per build it still has to make, and the other configs of that build take the result without running it. A config whose recorded inputs differ from that build's runs `preproc` and is checked like any other (`build_job.group_input_drift`).
-- A build the verilate job finds already built, or compiles whole because its line has no separate build step, is finished there: the build job records it without running `preproc` or the compiler, once it has checked that the build's stamp is still the one the verilate job recorded (a stamp whose directory listing another config of the same build refreshed still counts), that the executable is the one the stamp names, that no input the build consumed has changed, and that its `+incdir+` and `-y` directories hold the same files, and releases its simulations if the verilate job could not. A build whose stamp has gone or changed since is compiled in the build job (`build_job.settled_build_changed`), unless the verilate job already released a simulation of that build. The build job then neither runs `preproc` for any test of that build, including one the verilate job failed, nor rebuilds it, even when the verilate job died before its final record, because `preproc` clears the outputs of a simulation that may be running and a rebuild replaces the executable under it. It logs `build_job.released_build_changed` and records the reason. A simulation of that build that finds it unusable fails with that reason (see [Recover when a gated job cannot use the build](#recover-when-a-gated-job-cannot-use-the-build)).
-- A config the verilate job left no usable build for, such as one whose `preproc` failed there, runs `preproc` in the build job, because its build is unknown until then. If that `preproc` puts it in a build with a released simulation, the build job does not compile it and holds it as above: `build_job.released_build_changed` with `preproc_ran: true`. Its simulations run on that build if it validates for them, and otherwise fail with the reason. Such a config's own simulations were never released, so its `preproc` clears no running simulation's outputs.
-- When the verilate job leaves the build job nothing to compile and its record of every build is on disk, it lowers the pending build job to 1 node, 1 CPU per task and 1G (`dispatch.build_job_shrunk`), starting from what the scheduler holds for that job, so an `sbatch-args` override of its reservation is lowered too, so the end of a warm run does not queue for a compile reservation. A site that refuses the change logs `dispatch.build_job_shrink_failed`; the run is unaffected except for that wait. If a stamp changes after the shrink and none of that build's simulations was released, the build job still compiles it, with 1 CPU and 1G; `build_job.settled_build_changed` says so. A changed build with a released simulation is reported, not compiled.
-
-- If the verilate output is missing or stale, or the Verilator lacks `--no-verilate`, the build job verilates that build itself and warns `compile.build_phase_fallback`.
-- With a `shared-build-root` shared by several checkouts, only a finished, stamped build is reused across checkouts. Verilate output from another checkout whose build job has not finished is never built on. The verilate job defers to it (`compile.verilate_deferred`) without verilating or overwriting it. The build job then reuses that checkout's stamp if it has finished by then, and otherwise compiles in full (`marker-foreign`). However many checkouts race on one key, the key is verilated at most twice, and no job waits for another checkout.
-- To have checkouts queue instead of race, set `compile.serialise-checkouts: true` in `cfg-dispatch.compile`. With a cache root in force, a suite's verilate and build jobs are then named after its cache directory (`<cache root>/<suite namespace>`) rather than the checkout. Every checkout sharing the cache submits under the same names, so `--dependency=singleton` holds a later checkout's jobs in the queue, with no allocation, until the earlier checkout's jobs end. The later build job then reuses the earlier stamp: one verilation and one C++ build per key. If the earlier checkout fails or is cancelled, its jobs end and the later one builds for itself. It is off by default because the name covers the whole suite: a checkout with different sources queues behind an unrelated build of the same suite. `singleton` only orders jobs of one user, so checkouts run by different users still race. The setting does nothing without a cache root or off Slurm.
-- Builds that differ only in `-CFLAGS`/`-LDFLAGS` share one verilation (see [Changing only C++ compile or link flags](tests.md#changing-only-c-compile-or-link-flags)). The verilate job verilates it once, into the build directory of the compile line without those options, and each build job copies it into its own build directory and runs only the make.
-- Set `compile.split-verilate: false` in `cfg-dispatch.compile` or a suite's `compile:` block to run one build job instead.
-
-An `OUT_OF_MEMORY` on a large design is normally a `compile.verilate.mem` edit; `compile.mem` then only needs one compiler process's memory. Size the build job's `cpus` at the Verilator `-j` or `--build-jobs` value in `builder-opts.<mode>.compile-time` times `compile.parallel`.
-
-## Split large groups into several arrays
-
-Slurm refuses an array larger than `MaxArraySize` or `SchedulerParameters=max_array_tasks`. rtl_buddy reads both from `scontrol show config` and splits a larger group into arrays of at most `min(max_array_tasks, MaxArraySize - 1)` elements.
-
-- Each slice logs under `slice-N/` in the run's dispatch directory and has a `/N` job-name suffix. Summary, cancellation, and advice treat the slices as one group.
-- `cfg-dispatch.max-array-size` and `max-array-tasks` override the probed values independently. Either alone is enough to slice.
-- If neither limit is known, the group is submitted whole. If sbatch refuses it, or refuses an array within every known limit, the error names the field to set or lower. A cluster can enforce a ceiling it does not report.
+Size the Slurm job with `cfg-dispatch.coverage`. Check `cov_dir/` for the reports and `artefacts/.dispatch/coverage/` for the job logs. See [Read a failed merge](coverage.md#read-a-failed-merge) for which memory or timeout setting to change.
 
 ## Use a non-default or several Slurm clusters
 
-When `sbatch-args` selects a cluster (`-M name` or `--clusters=name`), or `SBATCH_CLUSTERS` does, the array-size probe, polling, cancelling, and accounting all target that cluster. `sbatch-args` wins over the environment. A `max-wait` failure prints ready-to-run commands, such as `squeue -M alpha -j '77_[1-2]'`.
-
-With several clusters selected (`--clusters=a,b` or `all`), Slurm picks the cluster at submit and no single array limit applies. Set `cfg-dispatch.max-array-size`, or `max-array-tasks` alone if that is the ceiling you know. The `dispatch.build_job_deduped` warning that names the job being waited on is not printed. The build job is still submitted with singleton, but a site with `disable_remote_singleton` may not serialise across clusters.
+Select a cluster with `-M name` in `sbatch-args` or with `SBATCH_CLUSTERS`. The submit arguments win. When you pass a list of clusters, their array limits may differ. Set [an array limit](../reference/yaml.md#array-limits) that works on any cluster Slurm can select.
 
 ## Tag job names for one caller
 
-Set `RTL_BUDDY_JOB_TAG` to prefix every Slurm job name an invocation submits with the tag and `:`. A CI system that submits as the same user as developers uses it to find one pipeline's jobs. The tag leads because default `squeue` output shows only the first eight characters of a name.
+When CI shares a Slurm account with developers, use a job tag to find the pipeline's Slurm jobs:
 
 ```bash
-RTL_BUDDY_JOB_TAG=ci-1234-1 rb regression -c regression.yaml --dispatch slurm
+RTL_BUDDY_JOB_TAG=ci-1234-1 rb regression --dispatch slurm
 squeue --me --noheader --format='%i %j' | grep ' ci-1234-1:'
-sacct -X --noheader --format=JobID,JobName%80,State | grep ' ci-1234-1:'
 ```
 
-| Job | Untagged name | Tagged name |
-|---|---|---|
-| Build | `rb-build-<hash>` | `<tag>:rb-build-<hash>` |
-| Verilate | `rb-verilate-<hash>` | `<tag>:rb-verilate-<hash>` |
-| Single simulation or elaboration | `rb:<name>` | `<tag>:rb:<name>` |
-| Array | `rb:<first>+<N>[/<slice>]` | `<tag>:rb:<first>+<N>[/<slice>]` |
-
-- A tag is 1 to 64 characters from `A-Z a-z 0-9 . _ -`. Any other value fails the command with exit code 2 and `dispatch.job_tag_invalid` before anything is submitted. Unset or empty leaves names untagged.
-- Build jobs serialise per user, tag and suite. A tagged CI run and an untagged developer run of one suite do not wait for each other; if they share a build tree, the build lock serialises them instead.
-- The tag is independent of `--run-tag`, which never changes a job name, and does not affect [adoption](#interrupted-runs-warn-cancel-adopt). A `--job-name` in `sbatch-args` replaces a simulation job's whole name, tag included.
-- `local-parallel` names no jobs and ignores the variable.
-
-## Reuse shared builds and force a rebuild
-
-A shared build is reused when no tracked input under the project root has changed. Inputs are compared by content, so a `preproc` hook that regenerates a file identically still reuses the build. See [Sharing compiled builds](tests.md#sharing-compiled-builds-across-tests).
-
-- `compile.build_reused` names the reused directory and its age; the test's `compile.log` adds the command a rebuild would run.
-- `--rebuild` compiles even where the build would be reused, once per build directory per run. Under dispatch the build job performs the rebuild, or the simulation jobs do when the suite has no build job.
-- `compile.build_lock_wait` means another process is compiling into the same directory. It is not a hang.
-- Build jobs are named `rb-build-<hash>` from the suite directory, behind any [job tag](#tag-job-names-for-one-caller), and use `--dependency=singleton`, so one build job per suite and tag runs at a time per cluster. A re-run after `Ctrl-C` waits for the interrupted build job, then reuses its build if the inputs are unchanged. Concurrent `--run-tag` runs of one suite serialise their builds while their simulations overlap.
-- A `--dependency` in `sbatch-args` or `SBATCH_DEPENDENCY` is combined with the singleton (`afterok:7,singleton`). An expression using `?` cannot be combined, so the singleton is dropped. A `--job-name` in `sbatch-args` renames simulation jobs only, replacing any job tag.
-- A site with `DependencyParameters=disable_remote_singleton` may not serialise across clusters. Pin one cluster with `-M` in `sbatch-args`, or see [known issues](../known-issues.md).
-- When a build fails, Slurm removes the dependent jobs. Override with `--kill-on-invalid-dep=no` in `sbatch-args`.
-
-## Start simulations as each build finishes
-
-Simulation jobs wait on the suite's build job, but the build job releases each build's simulations as soon as that build is done, so a fast build does not wait for the slowest. Where verilation is split off, the verilate job releases the simulations of every build it finds already built, so a warm run's simulations do not wait for the build job at all. A released array element still honours the array's throttle.
-
-These jobs start only when the build job ends:
-
-- Jobs whose build failed or left no usable build, and retried jobs.
-- Every job of a suite whose `sbatch-args` has its own `--dependency=...`, because clearing it would drop your gate (`dispatch.gates_skipped`). An exported `SBATCH_DEPENDENCY` does not disable release (`dispatch.env_dependency_overridden`); put the expression in `sbatch-args` if it must hold these jobs.
-- All jobs, when `scontrol` is not on the PATH of the compute node running the build or verilate job (`dispatch.release_unavailable`).
-
-## Recover when a gated job cannot use the build
-
-When a simulation job finds the build unusable, the outcome depends on what the build job recorded for that test, or, for a job the verilate job released before the build job recorded anything, what the verilate job recorded. The job keeps its simulation reservation.
-
-- **The build failed on the same inputs.** The job does not recompile. Its row reports the build job's exit status and error lines.
-- **The build succeeded but is missing or does not match.** The job does not recompile. The row and `compile.build_stamp_rejected` say what was found. A mismatch usually means `preproc` generates different bytes on this node, or an edit landed mid-run.
-- **The build changed after the verilate job released its simulations.** The build job did not rebuild it (`build_job.released_build_changed`), and the job does not recompile. The row names the reason the build job found.
-- **The build succeeded but could not be recorded.** The build job logged `compile.stamp_write_failed`, usually from a read-only or full filesystem. Fix it and re-run.
-- **Nothing proves the build cannot work.** This covers a crashed or cancelled build job, a `preproc` or filelist error, and inputs changed since the failure. The job recompiles at its simulation size, writes `compile.retry.log` in its run directory, and logs `compile.prebuilt_stamp_invalid`.
-
-`cfg-dispatch.compile` does not size that recompile. Fix whatever changes the inputs, or size the simulation reservation for compilation.
-
-## Interrupted runs: warn, cancel, adopt
-
-If the head process dies (late `Ctrl-C`, dropped SSH session, login node reboot), its Slurm jobs keep running. Every `--dispatch slurm` run checks the suite's `artefacts/.dispatch/` records at start-up for other runs whose jobs are still queued. `--orphans` (or `cfg-dispatch.orphans`) chooses what to do with them:
-
-| Policy | Effect |
-|---|---|
-| `warn` (default) | Logs `dispatch.orphans_found` with the run and job IDs, then submits a fresh fleet. The old jobs keep running. |
-| `cancel` | Cancels the old jobs and waits until the queue no longer holds them, then submits. If jobs remain after 30 seconds, nothing is submitted and the run fails with `dispatch.orphans_cancel_failed` naming the IDs to cancel by hand. |
-| `adopt` | Submits nothing. Waits on the old jobs, collects their results, and reports them as this run's (`dispatch.orphans_adopted`). |
-
-The head records each array slice as soon as the scheduler accepts it, and a retry round's jobs before each wait to resubmit a refused `sbatch` and before it waits on the round. `cancel` therefore reaches every job a killed head had queued, except retry jobs accepted since the round's last record when the head was killed during a later `sbatch` of that round. A run that died while still submitting can never be adopted. `--orphans` has no effect for `local` and `local-parallel`; `--orphans adopt` there is a fatal error.
-
-A head can also die while it waits on its [coverage tail job](#run-the-coverage-tail-as-a-job), which keeps writing `cov_dir/`. `rb test`, `rb randtest` and `rb regression` check the command root's `artefacts/.dispatch/coverage/` records at start-up too:
-
-- `cancel` cancels that job before submitting anything, as for a fleet.
-- `warn` logs `dispatch.coverage_orphan_found` and leaves it running. This run's coverage tail then waits for it to leave the queue before writing `cov_dir/` (`coverage.tail_awaiting_orphan`). If `max-wait` expires first, this run's tail fails as `tail_failed` (exit 1) and the job is left running; it may still write its own manifest and model into `cov_dir/` afterwards.
-- `adopt` logs the same warning, but a coverage job cannot be adopted: the head that would read its answer is gone. `adopt` still needs an interrupted fleet to collect, so with only a coverage job left the run stops with the usual `--orphans adopt found no interrupted run` error. When it does adopt a fleet, the coverage tail waits as under `warn`.
-- Under `--run-tag` the records live in that tag's `artefacts/.runs/<tag>/.dispatch/coverage/`, while `cov_dir/` is shared by every tag. A coverage job orphaned under another tag, or untagged, is not seen.
-- Without a Slurm backend (`local`, `local-parallel`, and always for a `rb randtest -r` replay) nothing is checked: the tail writes `cov_dir/` even if an earlier Slurm run's coverage job is still running there.
-
-`adopt` needs exactly one orphan recorded from the same invocation: the same test config, tests, run IDs, per-test plan, builder options, `--extra-sim-timeout`, `--rebuild`, and reservations. Any difference is a fatal error naming the test and field. A `rb randtest` run that draws fresh seeds can never be adopted, and two orphans with live jobs are also fatal.
-
-## Retry license-queue timeouts
-
-Retry is off until `retry.attempts` is nonzero. It applies to simulation jobs only and only when the evidence points at a VCS license wait: the Slurm state is `TIMEOUT`, `NODE_FAIL`, or `PREEMPTED`, the captured output ends in license-queue banner text after the last `-licqueue` marker, and the suite's build job succeeded or, for a build the verilate job released, the verilate job recorded it built. For `local-parallel`, the queue text alone is enough.
-
-Retry delay grows as `backoff-sec * 2^(n-1)` up to `backoff-max-sec`, with jitter; a `--begin` in `sbatch-args` overrides it. `max-wait` bounds each collection round, not the whole run. Each retry writes `slurm-<tag>-retry<N>.log`, and `rtl_buddy.log` gives the reason. An exhausted retry stays a failure.
-
-Where available, prefer Slurm `Licenses=` with `--licenses=<name>:1`, so jobs wait without holding an allocation. VCS waits under `-licqueue` count against the time limit, so give `compile.time` headroom and keep `parallel` within the license pool.
+Use 1 to 64 letters, digits, dots, underscores, or hyphens. A [run tag](execution-context.md#namespace-concurrent-runs) changes artefact paths. A job tag changes names in the scheduler. A custom `--job-name` replaces the tag on simulation jobs.
 
 ## Monitor and stop a run
 
-At normal verbosity the console shows submission lines with job IDs, progress at each `progress-interval`, a line when each suite drains, and a warning with outstanding IDs when `max-wait` expires. Set `progress-interval: 0` to silence progress; events stay in the log.
+Watch the console for submitted job IDs, progress, and cancellation or timeout messages. Use the printed `squeue` command if a run reaches `max-wait`. On timeout or Ctrl-C, RTL Buddy attempts to cancel outstanding jobs. If jobs survive, the log names them. A process killed before it can cancel jobs can leave them running.
 
-On timeout or `Ctrl-C`, the head cancels the outstanding jobs. If jobs survive `scancel`, `dispatch.orphans_cancel_failed` names them, and the next run finds them as orphans.
+| What to inspect | Where to look |
+| --- | --- |
+| Submission and collection | Suite `rtl_buddy.log` |
+| Simulation worker and scheduler output | `artefacts/<test>/dispatch/rtl_buddy-<tag>.log` plus `slurm-<tag>.log` or `local-parallel-<tag>.log` |
+| Build or translation worker | `artefacts/.dispatch/build-rtl_buddy-*.log` or `verilate-rtl_buddy-*.log` |
 
-Logs are separated by process:
+In the simulation paths, `<tag>` is the run ID or `single`. With [`--run-tag`](execution-context.md#namespace-concurrent-runs), look under `artefacts/.runs/<name>/`. Runs with several test configs in one directory can also have suite-specific subdirectories in `.dispatch/`.
 
-| Process | rtl_buddy log | Related files |
-|---|---|---|
-| Head | `<suite>/rtl_buddy.log` | Console output |
-| Simulation | `artefacts/<test>/dispatch/rtl_buddy-<tag>.log` | `result-<tag>.json`, `slurm-<tag>.log` or `local-parallel-<tag>.log` |
-| Verilate | `artefacts/.dispatch/verilate-rtl_buddy-<pid>.log` | `verilate-<pid>.log` |
-| Build | `artefacts/.dispatch/build-rtl_buddy-<pid>.log` | `build-<pid>.log` |
+## Interrupted runs: warn, cancel, adopt
 
-`<tag>` is the run ID or `single`; `<pid>` is the head process ID. In `.dispatch`, every `<pid>` is followed by `-<token>`, for example `build-rtl_buddy-<pid>-<token>.log`; use a glob.
+If the submitting process dies, Slurm jobs may keep running. Use the same artefact tree and add one of these options to the next Slurm command.
 
-- Regressions that list several test configs from one directory get a namespace directory under `.dispatch`, such as `artefacts/.dispatch/tests-7a91c2d4e6f8/`. If two configs expand tests onto the same per-test directory, the regression exits before submitting; rename one test or separate the configs.
-- `--run-tag <name>` moves these paths into `artefacts/.runs/<name>/`. The shared build directory stays put, so tagged runs reuse one build. See [Namespace concurrent runs](execution-context.md#namespace-concurrent-runs).
-- Each test's `result-<tag>.json` includes its build record, which [`rb graph results`](graph.md#results-overlay) shows.
+| Policy | What it does |
+| --- | --- |
+| `--orphans warn` (default) | Lists live jobs and submits a fresh run. |
+| `--orphans cancel` | Cancels the previous jobs before submitting. If cancellation fails, cancel the reported IDs before rerunning. |
+| `--orphans adopt` | Collects the results from one matching interrupted run without submitting more jobs. |
+
+Adoption needs the same tests, seeds, build settings and reservations. A fresh random-seed run can't adopt its previous jobs. A compile-only run can be adopted by another compile-only run.
+
+An orphaned coverage job can still write to `cov_dir/`. If only the coverage job survived, choose `warn` to wait for it or `cancel` to stop it. Adoption requires an interrupted test run. Check other run tags and local reruns yourself, because they can share that output directory. See [Orphaned jobs](../reference/yaml.md#orphaned-jobs).
+
+## Retry license-queue timeouts
+
+Set `cfg-dispatch.retry.attempts` to retry simulation jobs that ran out of time waiting for a VCS license. The [retry settings](../reference/yaml.md#parallel-dispatch) control the delay. Read the per-attempt scheduler log, such as `slurm-<tag>-retry<N>.log`. On `local-parallel`, the filename starts with `local-parallel-`. Retries reuse the simulation log and get a separate `max-wait` window. For builds that wait on licenses, give `compile.time` headroom, lower `compile.parallel`, or request a license through Slurm if your cluster supports it.
 
 ## Apply reservation advice
 
-After a Slurm run, rtl_buddy compares reservations with `sacct` usage and reports suggested edits. It never changes configuration. Disable advice with `rightsize: {report: false}`; it requires accounting data. Query `sacct` without `-X` for step rows.
+After a Slurm run with accounting, RTL Buddy suggests CPU, memory, or time changes. Apply the reported `edit_hint` and rerun with representative tests and seeds. Smoke-test usage may underestimate what a full regression needs. The hint names the setting that actually controls the reservation, including a builder mode or an [`sbatch-args` override](../reference/yaml.md#sbatch-args-behavior).
 
-Advice uses each test's peak across this invocation:
+Fix increases first. If there's no CPU advice for a parallel build, try a representative run with `compile.parallel: 1` to size one build. Review VCS time limits with license waits in mind. An accounting interval longer than the run can also leave too little data for advice.
 
-- Below `over-threshold`, reduce the reservation. Lower the threshold to report fewer reductions.
-- Above `near-limit`, or after `TIMEOUT` or `OUT_OF_MEMORY`, raise it. Increases appear first because under-reservation fails work.
-- Suggestions are peak times `margin`, floored at 5 minutes and 128 MiB.
-- Simulation time advice requires Verilator; VCS license waits distort elapsed time. Memory advice needs a run longer than the accounting interval, except after an OOM kill.
+In machine output, read `payload.reservation_advice`. Each `edit_hint.file` is absolute and `edit_hint.path` is the controlling YAML field. An environment override uses `path: env` without a file. `phase` is `sim`, `compile+sim`, `compile`, or `verilate`. Inapplicable `reg_level`, `allocated`, `suggested_total`, and `aggregate_delta` are omitted. Findings have no `event` field. The log's `rightsize.summary` event counts increases and reductions. Enable `--debug` to log each finding. A CPU suggestion gives the whole-job count, so check the tasks and CPUs per task before applying it.
 
-Apply the explicit `edit_hint`, rerun, and confirm the finding clears. Use representative levels and seeds; a smoke run cannot size a nightly reservation.
-
-Machine output always includes all findings in `payload.reservation_advice`:
-
-- `edit_hint.file` is absolute; `edit_hint.path` names the controlling YAML field. Environment overrides use `path: env` without a file. Never derive the target from a test name: inheritance and modes can point elsewhere.
-- `phase` is `sim`, `compile+sim`, `compile`, or `verilate`.
-- Inapplicable `reg_level`, `allocated`, `suggested_total`, and `aggregate_delta` are omitted; treat absence as null. Regression levels are per finding; build jobs have no simulation-level filter. Findings have no `event` field.
-
-A nonempty list logs one INFO `rightsize.summary` with `total` and direction `counts` (`raise`, `reduce`). Individual `rightsize.advice` events require `--debug`.
-
-## Read advice for the build and verilate jobs
-
-The build job gets a row named `(build job)` with `phase: compile`, and a split suite also gets `(verilate job)` with `phase: verilate`. Both suggest `time` in either direction, `cpus` only downward, and `mem` upward after an `OUT_OF_MEMORY` kill. Memory suggestions use the larger of the reservation and observed peak, multiplied by the configured margin; sampled memory alone produces no build advice.
-
-- The `cpus` suggestion appears only when the job ran one build at a time. With `compile.parallel` above 1, size `parallel` first, then read `cpus` from a `parallel: 1` run.
-- A `reduce` is withheld when every build was reused, when the head has no per-build records, or when the job ended within one accounting interval. `rightsize.build_advice_withheld` records why. `raise` advice is unaffected.
-- When the value is a sum of several builds, or a figure that two builds or the whole-job floor produce equally, no single entry can lower it, so `reduce` is withheld. A `raise` names the contributing testbench and translates the total into that entry's own new value.
-- `edit_hint` identifies the winning testbench, suite, or root compile field, including its mode and `.verilate` layer where applicable.
-
-## Judge cpu advice against requested cpus
-
-Cpu efficiency is measured against the cpus requested, not allocated, so a partition that allocates whole cores does not make single-threaded runs look half used. The table shows `4 (8 allocated)` when the two differ. `mem` and `time` advice use the scheduler's own figures.
-
-## Handle cpu overrides in sbatch-args
-
-`cfg-dispatch.sbatch-args` is appended after the generated reservation flags, so these options change what jobs actually request:
-
-- `-c` / `--cpus-per-task`
-- `-n` / `--ntasks`, `--ntasks-per-node`, `-N` / `--nodes`
-- A GPU count with `--ntasks-per-gpu` and no `--ntasks`
-
-`SBATCH_NTASKS`, `SBATCH_NTASKS_PER_NODE`, and `SBATCH_NODES` count too; a command-line option beats its variable. `SBATCH_CPUS_PER_TASK`, `--exclusive`, `--overcommit`, and placement options do not.
-
-While an override is in force, `cpus` findings point at `cfg-dispatch.sbatch-args` (`path: env` when only the environment set it) and say which field it superseded. `suggested` is the whole-job cpu count, and the note says which fields can take it:
+<details>
+<summary>Examples of CPU advice when submit flags override a reservation</summary>
 
 ```
 sbatch-args `--cpus-per-task=4` sets this job's cpu request, superseding
@@ -1182,45 +941,29 @@ whole-job cpu count — decompose it across them per sbatch's own precedence; no
 single one of them takes it.
 ```
 
-A test whose retries ran under different cpu requests gets no `cpus` row (`rightsize.cpus_advice_withheld`). A direct `--cpus-per-task` in `sbatch-args` also removes the compile `cpus` floor.
+</details>
 
 ## Troubleshoot reservations, arrays, and waits
 
-- **`config.unknown_key_rejected`:** an unknown reservation or `cfg-dispatch` key stops configuration loading with exit code 2. Rename it to the suggested key or remove it. See [Parallel dispatch](../reference/yaml.md#parallel-dispatch).
-- **`dispatch.reservations_ignored`:** `local-parallel` does not enforce `cpus`, `mem`, or `time`. Lower `--jobs` if memory runs out.
-- **`OUT_OF_MEMORY` (Slurm) or `Killed` / exit 137 (local):** raise the field named by `reservation_advice[*].edit_hint`, not `sim_timeout`. Elaboration of large generated structures can be the memory peak.
-- **sbatch refuses an array:** set `cfg-dispatch.max-array-size` or `max-array-tasks`. `dispatch.max_array_size_unknown` (INFO) means no limit could be read.
-- **`dispatch.submit_deferred`:** sbatch refused a submission because the cluster's job queue is full (`MaxJobCount`) or the controller reported `I/O error writing script/environment to file`. Every submission is retried this way: verilate, build, sim and elab jobs and arrays, test retries, the coverage job and P&R stage jobs. The head waits 30 s, doubling up to 5 min, and resubmits. It stops 30 min after the first attempt; the run then exits 2 with a message naming the job (`sbatch failed for build job ...`, `sbatch failed for sim job <test> ...`, `sbatch array submit failed (<N> jobs, ...)`), the retry count and sbatch's message, and cancels what it already submitted. Rerun once the controller accepts submissions again. For `rb pnr --dispatch slurm`, a cancel or `Ctrl-C` ends the wait at once. Other refusals are not retried.
-- **`dispatch.submit_unanswered`:** sbatch reported `Socket timed out on send/recv operation`, so the controller may have queued the job without answering. Resubmitting could run the job twice, so the head never does. It searches the queue for a job with the submission's name and directory, submitted by you since the attempt, after 30 s, 90 s and 210 s. A job found is taken as the submission's (`dispatch.submit_adopted`) and the run goes on. With several clusters in `sbatch-args` there is no one queue to search. Otherwise, or when several such jobs are found, the run exits 2 with `sbatch failed for <job> (... not resubmitted ...)` and the `squeue` command that finds the job if the controller queued it after all; cancel it before rerunning. A P&R stage submission stopped by its own timeout (`sbatch did not answer within ...`) fails at once, since its job may already be queued.
-- **`dispatch.max_wait_exceeded`:** jobs were still outstanding at `max-wait`. Run the printed `squeue` command. The head cancels them.
-- **`dispatch.wait_poll_failed`:** `squeue` timed out, the cluster is unreachable, or the head could not start `squeue` (`squeue could not be started: ...`, such as `Resource temporarily unavailable` on a submit host out of processes). The jobs are still treated as outstanding, never as finished, and polling continues until `max-wait`.
-- **`dispatch.wait_states_unfiltered`:** an old `squeue` refused the state filter, so a held job can be reported finished early.
-- **`dispatch.result_missing`:** a job produced no result. It counts as a failure unless the message says it is being retried.
-- **`dispatch.retry_abandoned`:** a retry could not be submitted; the earlier result stays scored.
-- **`dispatch.orphans_found` / `dispatch.orphans_cancel_failed` / `dispatch.coverage_orphan_found`:** see [Interrupted runs](#interrupted-runs-warn-cancel-adopt).
+| Symptom | What to do |
+| --- | --- |
+| `OUT_OF_MEMORY` on Slurm or a local job exits 137 | On Slurm, raise the compile, translation, or test reservation named in the advice. For `local-parallel`, lower `-j`. |
+| Slurm refuses an array | Check the site limit and set [`max-array-size` or `max-array-tasks`](../reference/yaml.md#array-limits). |
+| `dispatch.submit_deferred` | The controller is temporarily refusing submissions. RTL Buddy retries for up to 30 minutes. Rerun after the controller accepts jobs if that window expires. |
+| `dispatch.submit_unanswered` | The controller may have queued the job. Use the printed `squeue` command to check. If you find a leftover job, cancel it before rerunning. |
+| `dispatch.wait_poll_failed` | Check the submit host and cluster connection. The run still treats those jobs as outstanding. |
+| `dispatch.result_missing` | Inspect the job log and Slurm state for a kill, node failure, or failed dependency. A missing result counts as a failure. |
 
 ## Troubleshoot builds
 
-- **`dispatch.build_job_deduped` and the build job stays `PENDING`:** inspect the job it waits for with `squeue -j <ids> -O JobID,State,Reason` and `scontrol show job <id>`. `RUNNING`, or `PENDING` for `Resources` or `Priority`, is normal; cancelling it discards a build this run will reuse. `scancel` it only if it is held (`JobHeldUser`, `JobHeldAdmin`), unschedulable (`PartitionConfig`, `BadConstraints`), or an abandoned run.
-- **`build_job.group_input_drift`:** configs that share one build have different inputs. Give the config its own build, or fix the hook that rewrites the input per test.
-- **`build_job.group_failure_adoption_declined`:** a config shares a build whose most recent compile failed (the event's `leader` names that compile's test), but its inputs differ, the compiler was killed by a signal, or the failure may be transient (a license wait or an out-of-memory signature in the transcript), so it compiles again. A hook that rewrites a listed input per test causes the first; for an out-of-memory failure, raise `compile.mem` or lower `compile.parallel`.
-- **`compile.build_stamp_rejected`, `compile.stamp_write_failed`, `compile.prebuilt_stamp_invalid`:** see [Recover when a gated job cannot use the build](#recover-when-a-gated-job-cannot-use-the-build).
-- **`build_job.released_build_changed`:** a build with a released simulation changed before the build job checked it, because another run rebuilt or pruned the shared directory, or an input the build consumed was edited mid-run. With `preproc_ran: true`, the verilate job left the test no usable build, often because its `preproc` failed there, and its `preproc` in the build job put it in that build. Simulations that found the build usable ran on it; those that did not fail naming the reason. Re-run, and find what touches the directory, or why the verilate job's `preproc` failed, if it recurs.
-- **`postproc.log_unreadable`:** a simulation ran but its `test.log` could not be read when it was graded, so the row has no verdict. Under a split compile the row names the build job's log, which says whether that job ran the test's `preproc` meanwhile.
-- **`dispatch.binary_mismatch`:** runs of one build directory did not all use the same executable, because one run rebuilt it while others used it. Results are scored as they ran; re-run to confirm.
-- **`compile.verilation_incomplete`:** the successful verilation record lacks a generated-file inventory, or a recorded makefile, C++ source, or header is missing, including hierarchical sub-model files. The event names the record and missing files. The job regenerates under the build lock with `--no-skip-identical`, so Verilator's timestamp shortcut cannot preserve incomplete output; do not delete another running job's cache. A record without an inventory requires one regeneration before reuse.
-- **`compile.build_phase_fallback`** (`marker-missing`, `marker-stale`, `marker-foreign`, `verilation-incomplete`, `no-verilate-unsupported`, and for a build with `-CFLAGS`/`-LDFLAGS` `verilation-missing`, `verilation-foreign`, `verilation-unusable`): the build job verilated for itself. The result is correct but unsplit.
-- **`compile.verilate_failed`:** verilation failed; the build job reports it per test.
-- **`compile.verilate_marker_write_failed`:** the verilate output could not be recorded, so the build job compiles that build in full.
-- **`compile.license_queued`:** a VCS build waited for a license. Add `compile.time` headroom or lower `parallel`.
-- **`build_job.compile_worker_error`:** the build job's compile raised an error. The test counts as a compile failure and its simulation job retries the compile.
+- **`dispatch.build_job_deduped` or `compile.build_lock_wait`** means another run is building for the same suite or directory. Check the job in `squeue` or `scontrol show job <id>`. If it's running or waiting for resources, let it finish and reuse its build.
+- **`build_job.group_input_drift`** means tests sharing a build ended up with different inputs. Check for a hook that generates different bytes per test or host. Give tests that need different inputs their own builds.
+- **`compile.build_stamp_rejected`** means the worker couldn't use the shared build it was assigned. Use the logged reason to check for a missing or invalid build record, changed inputs, or a path that differs across hosts.
+- **`compile.stamp_write_failed`** means the build could not save its result for the simulations. Check for a full or read-only filesystem and rerun.
+- **`build_job.released_build_changed` or `dispatch.binary_mismatch`** can mean another run rebuilt or removed files while simulations were using them. Rerun once the build directory is stable. Preserve compiled files while jobs still use them.
+- **`compile.prebuilt_stamp_invalid`** means the simulation job retried compilation with its own reservation. See its `compile.retry.log` for the result. Fix the changed inputs or give that job enough memory and time to compile.
 
-## Troubleshoot early release
-
-- **`dispatch.gates_unavailable` / `dispatch.release_failed`:** the build or verilate job could not release its simulations, or the scheduler refused. Those jobs start when the build job ends. A timeout or unusable `scontrol` turns release off for the rest of that job.
-- **`dispatch.release_skipped`:** a build's record could not be written, so its jobs are not released.
-- **`dispatch.release_unavailable`:** `scontrol` is not on the compute node's PATH; nothing is released early.
-- **`dispatch.build_result_partial` / `dispatch.build_result_final_write_lost`:** the build job did not finish, or its final record was lost. The head uses the records it has; tests without one count as missing results.
+Use [`--rebuild`](tests.md#sharing-compiled-builds-across-tests) to bypass reuse when an input isn't tracked. For several checkouts sharing one cache, [`compile.serialise-checkouts`](../reference/yaml.md#parallel-dispatch) makes builds from the same Slurm user wait in the queue instead of racing.
 
 
 ---
@@ -1333,31 +1076,33 @@ artefacts/elab/<model>/<base-or-profile>/
 <!-- source: concepts/execution-context -->
 
 ---
-description: Resolve RTL Buddy command roots, configuration paths, logs, artefacts, hook paths, and concurrent-run conflicts.
+description: Find the files a run writes, resolve relative paths in YAML and on the command line, and keep concurrent runs in separate directories.
 ---
 
 # Execution Context
 
-Config-driven commands anchor generated work to their primary configuration file, whichever directory you run `rb` from. This page tells you where outputs land, how YAML paths resolve, and how to run the same suite twice at once.
+Look for a test’s results and logs beside its `tests.yaml`, even if you start `rb` from another directory. Other flows use the same rule for their own configuration files. Give concurrent runs different tags so each writes to its own directory.
 
 ## Resolve command paths
 
-RTL Buddy uses three anchors:
-
-| Anchor | Meaning |
-| --- | --- |
-| `invocation_cwd` | The shell directory where `rb` was invoked |
-| `command_root` | The directory containing the command's primary config |
-| `artifact_root` | `<command_root>/artefacts/`, or `<command_root>/artefacts/.runs/<tag>/` under `--run-tag` |
-
-Artefacts, builder scratch and `rtl_buddy.log` use the command root. Explicit CLI input and output paths use normal shell semantics and resolve from `invocation_cwd`.
+For example, run `basic` from `repo/design/block` and point to its suite in `repo/verif/block`.
 
 ```bash
 cd repo/design/block
 rb test basic -c ../../verif/block/tests.yaml
 ```
 
-This runs under `repo/verif/block/artefacts/basic/` and writes `repo/verif/block/rtl_buddy.log`. An explicit output such as `rb filelist model out.f ...` still writes `out.f` in `repo/design/block`.
+Open `repo/verif/block/artefacts/basic/` for the test output and `repo/verif/block/rtl_buddy.log` for the suite log. Relative input and output paths on the command line start from your shell directory. For example, `rb filelist model out.f ...` writes `out.f` in `repo/design/block` when run there.
+
+The path names in this guide identify those directories.
+
+| Anchor | Meaning |
+| --- | --- |
+| `invocation_cwd` | The shell directory where you run `rb` |
+| `command_root` | The directory containing the command's primary configuration, such as `tests.yaml` |
+| `artifact_root` | `<command_root>/artefacts/`, or `<command_root>/artefacts/.runs/<tag>/` under `--run-tag` |
+
+RTL Buddy uses the command root to place artefacts, build scratch files, and `rtl_buddy.log`.
 
 ## Find each command root
 
@@ -1374,11 +1119,11 @@ This runs under `repo/verif/block/artefacts/basic/` and writes `repo/verif/block
 | `filelist`, `saif` | Config root for reads; shell CWD for explicit output | Explicit output path |
 | `hub` | Project root | `.rtl-buddy/` |
 
-External tools run inside the listed artefact directory. A regression re-anchors each suite's outputs and log to that suite, then writes its final log and merged outputs beside `regression.yaml`.
+External tools run inside the listed artefact directory. Look beside each suite’s config for its results and detailed log. A regression writes its final log and merged outputs beside `regression.yaml`.
 
 ## Resolve config paths
 
-A relative path in YAML resolves from the file that declares it, never from `invocation_cwd`. Absolute paths pass through unchanged.
+A relative path in YAML starts from the directory containing that YAML file. RTL Buddy uses absolute paths as written.
 
 - Regression manifests resolve their suite and flow configs from the manifest directory.
 - `tests.yaml` resolves testbench filelists, hook scripts and suite assets from the suite directory.
@@ -1387,18 +1132,17 @@ A relative path in YAML resolves from the file that declares it, never from `inv
 
 ## Write hook outputs safely
 
-`sweep` and `preproc` scripts run with the working directory at `invocation_cwd`. Build output paths from the supplied `suite_dir` and `artifact_dir` variables:
+Build input paths from `suite_dir` and output paths from `artifact_dir`. Hooks run in the current process's working directory, which can be the suite directory when a worker runs `preproc`. The supplied paths work from either directory.
 
 ```python
-out = os.path.join(artifact_dir, "gen.sv")  # correct
-out = os.path.join(os.getcwd(), "gen.sv")  # wrong: invocation cwd
+out = os.path.join(artifact_dir, "gen.sv")
 ```
 
 A configured `postproc` script is accepted but not executed; built-in post-processing decides results. See [Hook execution context](plugins.md#handle-hook-execution-context).
 
 ## Namespace concurrent runs
 
-`rb test`, `rb randtest`, `rb regression`, `rb pnr`, `rb pnr-export`, `rb power` and `rb graph results` accept `--run-tag <name>`, which moves that invocation's whole artefact tree under `artefacts/.runs/<tag>/`. Use it to run the same suite twice at once, for example one run per simulator, or one P&R variant per tag (see [P&R](pnr.md#run-several-pr-calls-at-once)):
+To run the same suite twice at once, give each run a different `--run-tag`. The tag puts its outputs under `artefacts/.runs/<tag>/`. The example runs one regression with each simulator. You can also give each P&R variant its own tag. [Concurrent P&R runs](pnr.md#run-several-pr-calls-at-once)
 
 ```bash
 rb -B verilator regression --run-tag verilator &
@@ -1407,6 +1151,8 @@ wait
 rb graph results --run-tag verilator
 rb graph results --run-tag icarus
 ```
+
+See the [CLI reference](../reference/cli.md) for commands that accept `--run-tag`. [Run-tag caveats](../known-issues.md#--run-tag-covers-the-test-and-pr-flows-not-every-reader) apply when reading outputs from a tagged run.
 
 | Path | Without `--run-tag` | With `--run-tag sim-a` |
 | --- | --- | --- |
@@ -1422,27 +1168,20 @@ rb graph results --run-tag icarus
 - A tag is one path segment of letters, digits, `.`, `_` and `-`, at most 64 characters. `.`, `..` and anything containing a path separator are rejected before any directory is created.
 - Shared builds stay shared. The build key includes the toolchain executable, so two simulators get separate `obj_dir`s, and two tags compiling the same thing reuse one build.
 - Under a tag the compile runs one directory deeper, so a relative path in a builder mode's `compile-time` opts names a different file. Write project files as `${RTL_BUDDY_PROJECT_ROOT}/design/waive.vlt`; see [Simulator builders](../reference/yaml.md#simulator-builders).
-- Without `--run-tag` the layout is the flat one in the left column.
 
 ## Handle an artefact lock
 
-Every artefact-writing command takes a non-blocking advisory lock on `<artifact_root>/.rtl-buddy.lock`. A second writer to the same tree fails immediately and reports the holder's PID, command, start time and host. It takes the lock before opening its `rtl_buddy.log`, so a refused call leaves the holder's log untouched. Listing commands do not lock, and neither do `rb verible`, `rb filelist` and `rb saif`. They run alongside each other and alongside a run that holds the tree. A `rb filelist`, `rb saif` or `rb verible filelist -o` whose output lies inside the artefact tree does lock, since a run holding the tree may be reading that file.
+Artefact writers lock their whole output tree with `<artifact_root>/.rtl-buddy.lock`. A second writer on the same host reports the holder and stops before touching the log. Wait for the holder or give each run its own [run tag](#namespace-concurrent-runs). Use your own coordination when launching from several hosts that share the same filesystem.
 
-- Wait for the first process to finish, or terminate it if it is stale.
-- The lock is released on a clean exit, a tool failure and `Ctrl-C` (exit 130). The kernel also releases it on crash or kill, so the metadata file never needs removal.
-- A lock naming this host and a dead process, or a PID since reused by another process, is reclaimed by the next run, which logs `artifact_lock.reclaimed`.
-- A lock recorded on another host is never judged by PID. On a shared filesystem, clear a cross-machine lock deliberately.
-- The lock covers the whole artefact tree, so different commands anchored to the same directory contend even when they write different subdirectories. Runs with different artefact roots do not, which is what [`--run-tag`](#namespace-concurrent-runs) provides. Two runs naming the same tag still contend.
-- A tagged `rb pnr` that copies a block abstract or synthesis netlist out of another tree, or runs `--synth` into an untagged tree, holds that tree's lock only for that step, and waits for it rather than failing, logging `artifact_lock.wait`. A tagged command whose own tree another `rb pnr` holds only to copy out of it waits for the copy to end instead of failing. See [P&R](pnr.md#run-several-pr-calls-at-once).
-- The lock is host-local. Do not run the same suite from several machines on a shared filesystem without your own coordination.
+The lock releases when the process exits. The next run can reclaim a record for a dead process on the same host. For a record from another host, confirm that the writer has exited there before clearing it. The metadata file can stay between normal runs.
+
+Read-only commands don't take the lock. `rb filelist`, `rb saif`, and `rb verible filelist -o` take it if you write their output inside the artefact tree. Tagged P&R runs may briefly lock a second tree while reading its inputs or running synthesis. [Concurrent P&R runs](pnr.md#run-several-pr-calls-at-once)
 
 ## Find the log
 
-Read `<command_root>/rtl_buddy.log`: plain text by default, JSON Lines under `--machine`. For a regression, read the suite's log for test detail and the manifest-root log for the final summary.
+Read `<command_root>/rtl_buddy.log` for the most recent run. A regression puts test details in each suite's log and the final summary beside the regression manifest. With `--run-tag`, read the log under the tagged artefact root.
 
-Each run's first open of the log truncates it, so the file holds one run. That is why `--run-tag` moves the log into the tagged artefact root: concurrent runs sharing one file would erase each other's record.
-
-Commands that take no lock attach no file log: `rb phys`, `rb cov`, the `rb graph` read verbs, `rb xplr`, `rb filelist`, `rb saif`, `rb verible` (each writing outside the artefact tree), and `--list` on any flow command. They report on the console and, under `--machine`, in the JSON result. See [Agent Use](../agents.md#know-which-commands-write-a-log).
+Logs are plain text by default and JSON Lines under `--machine`. Read-only and listing commands report to the console. See [which commands write a log](../agents.md#know-which-commands-write-a-log).
 
 
 ---
@@ -5147,17 +4886,19 @@ description: Configure project-wide platforms, simulation builders, tool paths, 
 
 # Root Config
 
-`root_config.yaml` holds the project-wide platform and tool configuration. Use it to map hosts to simulator builders, locate tools, and set regression defaults.
+Choose the tools and defaults your team uses in `root_config.yaml`. For example, set the simulator to use on a Mac, where to find Verible, and which regression file to read by default. Keep this file alongside your design so those choices are easy to review and reuse.
 
 ## Place and discover the config
 
-Keep `root_config.yaml` at the project root. RTL Buddy walks upward from the command root, the directory containing the primary command config, and uses the first root config it finds. A command with no primary config walks upward from the shell's current directory. The search checks the starting directory and at most eight parent directories. A config outside the project tree does not fall back to the working directory's project; the error names the directory the search started from and the last one it checked.
+Put `root_config.yaml` at the project root. When you run a test, RTL Buddy looks in the directory containing `tests.yaml`, then in its parent directories, and uses the first root config it finds. Other flows start from their own primary config. Commands without one start from your shell directory.
+
+The search checks its starting directory and up to eight parents. If the config you passed is outside the project tree, move it under the project or give that tree its own `root_config.yaml`. The error reports the first and last directories searched.
 
 Paths inside `root_config.yaml` resolve from its directory. See [Execution Context](execution-context.md) for command-root behavior.
 
 ## Configure a simulation platform
 
-A minimal configuration maps the host `uname` to a builder:
+A platform entry tells RTL Buddy which tools to use on a host. In this example, a Mac reports `Darwin` and selects the `osx` entry. That entry refers to the `verilator` builder, which describes how to compile and run simulations. It also selects a Verible installation and a Surfer executable for viewing waveforms.
 
 ```yaml
 rtl-buddy-filetype: project_root_config
@@ -5201,7 +4942,7 @@ cfg-rtl-reg:
 
 ## Configure portable tool paths
 
-Executable fields accept a bare name, a relative or absolute path, or an ordered list of candidates:
+Use an ordered list of tool locations when teammates install a tool in different places. This example checks a path under `RB_TOOLS`, a shared installation, and then `PATH`. A single name or path also works.
 
 ```yaml
 cfg-surfer:
@@ -5220,14 +4961,7 @@ This applies to `cfg-rtl-builder[].builder`, `cfg-surfer[].path`, the tool field
 
 ## Configure the builder
 
-Each `cfg-rtl-builder` entry sets:
-
-- the simulator executable and the compiled `simv` path;
-- the simulator family and seed syntax;
-- named compile-time and run-time option sets;
-- optionally, timeout allowances and the waveform format.
-
-A test's builder comes from the CLI, then the test or suite config, then the platform default. See [Simulation Backends](simulators.md#select-a-builder) and the [root config schema](../reference/yaml.md#root_configyaml). Surfer editor and socket settings live under `cfg-surfer`; see [Waveform Viewer](wave.md#configure-surfer-and-the-editor).
+Change `cfg-rtl-builder` to set the simulator executable, name the compiled binary, or give a builder mode different options. The [simulation guide](simulators.md#select-a-builder) shows how the CLI and suite can override that choice. Use the [builder schema](../reference/yaml.md#simulator-builders) when editing an entry.
 
 ## Set regression defaults
 
@@ -5235,7 +4969,7 @@ A test's builder comes from the CLI, then the test or suite config, then the pla
 
 ## Project-local env defaults: `.rtl-buddy/.env`
 
-Put untracked, machine-specific values in `.rtl-buddy/.env` beside `root_config.yaml`:
+Keep paths that vary by machine in `.rtl-buddy/.env` beside `root_config.yaml`. This lets you set up your machine using the same project YAML as your teammates.
 
 ```sh
 RTL_BUDDY_SLANG_PLUGIN=/opt/rtl-buddy-tools/yosys-slang/build/slang.so
@@ -6402,31 +6136,27 @@ description: Check external-tool availability and versions, diagnose blocked sub
 
 # Tool dependency check
 
-`rb tool-check` reports which external tools are detected and which `rb` subcommands are blocked by a missing or outdated dependency. It works without a project. Inside one, it applies the paths and version pins from `root_config.yaml`. It diagnoses and explains; it does not install tools.
+Before you start a workflow, use `rb tool-check` to see whether RTL Buddy can find the tools it needs. Run it from your project to include the tool paths and version pins in `root_config.yaml`. You can also run it on its own to check the built-in requirements.
 
 ## Check the environment
 
+Before checking a model with `rb elab`, run this from the project to check its Python frontend.
+
 ```bash
-rb tool-check                         # informational text report
-rb tool-check --required-for fpv      # only FPV dependencies; enforced
-rb tool-check --explain surfer        # status and install instructions
-rb tool-check --strict                # gate all required tools
-rb tool-check --format json           # bare JSON for scripts
-rb --machine tool-check               # standard machine envelope
+rb tool-check --required-for elab
 ```
 
-The report has two parts:
+Exit 0 means the required tools for `elab` are ready. If the check exits 2, look for the missing or incompatible tools under **Subcommand readiness**. Run `rb tool-check --explain pyslang` for the frontend’s detected location, version, and installation hints.
 
-- **Tools:** name, status (`ok`, `missing`, `outdated` or `unsupported`), detected version, path, minimum version and whether the tool is optional. `unsupported` marks a tool newer than the range rtl-buddy is built against (pyslang 12 and later, for example) and blocks commands as `outdated` does.
-- **Subcommand readiness:** each `rb` command and the dependencies blocking it. An optional tool can still block the commands that need it: pyslang does not block the core install, but blocks `elab` and `elab-regression`.
+Run `rb tool-check` for the full report. Under **Tools**, look for the detected path, version, minimum version, and status. A status of `missing` means the tool wasn’t found. `outdated` and `unsupported` mean the version falls outside the supported range, as with pyslang 12 and later. An optional tool can still block the commands that need it. For example, `rb elab` and `rb elab-regression` need pyslang.
 
-Optional tools are shown by default; `--no-include-optional` hides them. `--required-for <subcommand>` is a preflight for one command. `--explain <tool>` prints the detected state, the commands using the tool and platform install hints; use it after a wrapper reports a missing dependency. Aliases work, so `rtl-buddy-sch` resolves to `rtl-buddy-view`. An unknown name exits 1.
+Optional tools appear by default. Pass `--no-include-optional` to hide them. `--explain <tool>` also lists the commands that use the tool and accepts aliases such as `rtl-buddy-sch` for `rtl-buddy-view`. An unknown name exits 1.
 
-Versions are cached per binary path and modification time. `--no-probe-versions` skips probing for a faster presence-only check; versions show as unknown.
+Use `--no-probe-versions` for a faster presence-only check. Versions show as unknown.
 
 ## Optional binaries
 
-A tool may list `Optional binaries (not required; not detected as this tool)`, each with what it buys. They never change a tool's status: a host with `scontrol` but no `sbatch` reports slurm `missing`.
+A tool may list `Optional binaries (not required; not detected as this tool)` and describe what each adds to the workflow. These binaries leave the tool’s status unchanged. For example, a host with only `scontrol` still reports Slurm as `missing`.
 
 Slurm's `scontrol` is the main case:
 
@@ -6435,20 +6165,7 @@ Slurm's `scontrol` is the main case:
 
 ## In-process readers
 
-The report ends with an `In-process readers` section:
-
-```text
-In-process readers
-----------------------------------------------------------------------
-  constraint reader: tcl (Tcl 9.0.3)
-```
-
-`constraint reader` is the backend that reads SDC/XDC files:
-
-- `tcl`: a safe Tcl interpreter in a short-lived worker process.
-- `tokenizer`: a word splitter used when no interpreter can start, typically a Python without `_tkinter`. It does not evaluate `$variables` or `[expr ...]`.
-
-`RTL_BUDDY_CONSTRAINT_READER=tokenizer|tcl` pins the choice. See [How the SDC is read](synthesis.md#how-the-sdc-is-read).
+Check **In-process readers** for the active SDC/XDC reader. If it shows `tokenizer`, it cannot evaluate Tcl variables or expressions. See [How the SDC is read](synthesis.md#how-the-sdc-is-read) for how to enable Tcl or select the reader explicitly.
 
 ## Gate scripts and CI
 
@@ -6463,8 +6180,8 @@ In-process readers
 `--required-for` implies enforcement. Optional dependencies do not fail the global `--strict` check, but do fail a focused check for a command that requires them.
 
 ```bash
-rb tool-check --required-for fpv --strict || {
-  echo "rb fpv is not ready"
+rb tool-check --required-for elab || {
+  echo "rb elab is not ready"
   exit 1
 }
 ```
@@ -6496,9 +6213,6 @@ Without `root_config.yaml`, built-in locations and version floors apply. See [YA
 | ``<tool> not found — run `rb tool-check --explain <tool>` for install instructions`` | Run the suggested command and install the tool |
 | Tool `missing` although installed | Put it on `PATH`, or set its path in `root_config.yaml` (see [Apply project configuration](#apply-project-configuration)) |
 | Tool `outdated` or `unsupported` | Install a version in the supported range, or adjust `cfg-tools` minimums |
-| Command blocked by an optional tool | Install that tool, or do not run the command |
-| `--explain` exits 1 | The tool name is unknown; use a name or alias from `rb tool-check` |
-| `--required-for` exits 2 | The named command is blocked; read the readiness section |
 | Slurm reports `missing` with only `scontrol` present | None of `sbatch`, `squeue`, `sacct` or `scancel` was found on `PATH`; install them, since `scontrol` alone is not detected as Slurm |
 
 
@@ -6876,6 +6590,7 @@ Give each rule, schema, or workflow one canonical home and link to it elsewhere.
 
 - Link to `reference/cli.md` for command options and `reference/yaml.md` for YAML field definitions.
 - Fold new behavior into the section that owns it. Replace superseded text and merge overlapping sections.
+- Keep observable behavior and inputs that readers or their scripts rely on. Leave implementation details such as cache record layout and polling internals with the code unless a reader needs them to diagnose a failure.
 
 ## Structure for Retrieval
 
@@ -7053,7 +6768,7 @@ Pass an explicit `cwd` to every external tool. Use the artifact directory unless
 
 ## Dependencies
 
-Classify dependencies as required, integrated, pluggable, or pluggable curated; see [Installation](../install.md#dependency-types). Keep required Python dependencies minimal and use optional tools for feature-specific functionality.
+Required Python dependencies install with RTL Buddy. Integrated tools are chosen by a workflow. Projects select pluggable tools through a supported interface. Curated pluggable tools also have tool-specific handling. Keep required Python dependencies minimal and use optional tools for feature-specific functionality.
 
 For every external tool, update `docs/install.md`, `src/rtl_buddy/tool_manifest.py`, and `tests/test_tool_manifest.py` together. Keep `used_by`, optional status, minimum version, detector, install hint, and notes aligned. Document:
 
@@ -7278,7 +6993,7 @@ This page is for contributors working on `rtl_buddy`. For the published package,
 - [`uv`](https://docs.astral.sh/uv/).
 - `git`.
 
-`uv` manages the environment from `pyproject.toml` and `uv.lock`. External EDA tools are required only for their matching commands; see [Installation](../install.md#external-tools-by-feature).
+`uv` manages the Python environment from `pyproject.toml` and `uv.lock`. Install external EDA tools when you need to run a feature that uses them. [External tools by feature](../install.md#external-tools-by-feature)
 
 ## Clone And Sync
 
@@ -7288,9 +7003,9 @@ cd rtl_buddy
 uv sync --group dev
 ```
 
-This installs the package and the lint and test groups. Add `--extra graph-extract` when working on the optional graph binding tier or matching the CI test environment.
+This installs the package from your checkout along with its lint and test dependencies. Add `--extra graph-extract` when working on the optional graph binding extractor or matching the CI test environment.
 
-Verify the install:
+Check that the CLI prints the version from your checkout.
 
 ```bash
 uv run rb --version
@@ -7315,16 +7030,15 @@ uv run ruff format          # rewrite files
 
 ## Tests
 
+Run the test file that covers your change. The first example checks CLI behavior with a fixture project. Use `-k` to select individual cases by name, or run the full suite for shared code and fixtures.
+
 ```bash
-uv run pytest                                # full suite
-uv run pytest tests/test_cli_with_fixture.py # one file
-uv run pytest -k "list"                      # by keyword
-uv run pytest --collect-only -q              # collection and case count
-uv run pytest --durations=25                 # runtime without coverage overhead
-uv run pytest --cov --cov-report=term-missing
+uv run pytest tests/test_cli_with_fixture.py  # one file
+uv run pytest -k "list"                       # by keyword
+uv run pytest                                 # full suite
 ```
 
-Coverage is opt-in; plain `pytest` stays fast. Coverage includes Python subprocesses and enforces a combined statement/branch floor of 87%. CI also checks an 80% floor for each elaboration and Tcl worker, so missing subprocess measurements fail visibly. For a focused coverage investigation, select the affected source with `--cov=rtl_buddy.<module>` and set an appropriate `--cov-fail-under` for that subset; the full-suite floor applies to CI.
+Use `--collect-only -q` to list cases without executing them or `--durations=25` to find slow tests. To measure coverage, run `uv run pytest --cov --cov-report=term-missing`. CI measures Python subprocesses too. It checks a combined statement and branch floor of 87% and an 80% floor for each elaboration and Tcl worker. To investigate a single module, select it with `--cov=rtl_buddy.<module>` and set a `--cov-fail-under` threshold for that subset.
 
 CI uses managed Python 3.12 and the graph extractor extra:
 
@@ -7337,14 +7051,15 @@ Compare timings using the same interpreter, optional dependencies and tool avail
 
 ## Docs
 
+Install Node.js 20 or newer for the documentation site. Check the page descriptions, install the locked Node dependencies, and build the site.
+
 ```bash
 uv run python scripts/check_docs_frontmatter.py --check
 npm ci
 npm run build
-npm run start
 ```
 
-`npm run start` previews the Docusaurus site at <http://localhost:3000/>.
+The site is written to `build/`. To preview your changes in a browser, run `npm run start` and open <http://localhost:3000/>.
 
 The build also writes `llms.txt`, `llms-full.txt`, a JSON page catalog, raw Markdown pages, and section-level Markdown under `build/agent/`. These static resources mirror `rb docs` for networked agents; the CLI remains the offline, installed-version interface.
 
@@ -7589,12 +7304,7 @@ To check whether RTL Buddy can find a tool and see its installation instructions
 
 ## Slurm dispatch tools
 
-To run tests in parallel on one machine, use `--dispatch local-parallel`. To send jobs to a Slurm cluster, use `--dispatch slurm` with `sbatch`, `squeue`, and `scancel` on the machine where you submit jobs. Add these tools if your cluster provides them.
-
-- `sacct` supplies past job usage so RTL Buddy can suggest resource settings.
-- `scontrol` tells RTL Buddy the cluster's job array limits. If RTL Buddy cannot read those limits, set `cfg-dispatch.max-array-size` and, if your cluster sets a lower limit on tasks per array, `cfg-dispatch.max-array-tasks`.
-
-Make `scontrol` available to the build on the compute node as well. It lets each set of simulation jobs start when its build is ready. See [Parallel dispatch](concepts/dispatch.md#meet-the-slurm-requirements).
+Install the scheduler commands on the submit host. Add `sacct` for resource advice. Add `scontrol` on the submit and build hosts for array limits and early simulation starts. See [Meet the Slurm requirements](concepts/dispatch.md#meet-the-slurm-requirements).
 
 ## Update RTL Buddy
 
@@ -7630,15 +7340,6 @@ uv run rb skill install --project
 
 Run the skill installation command again after upgrading RTL Buddy. See [Agent Use](agents.md#bundled-agent-skills) for install locations and status checks.
 
-## Dependency types
-
-Contributors use these terms when deciding how to add support for an external tool or package.
-
-- Required Python dependencies install with RTL Buddy.
-- An integrated tool is chosen by the workflow.
-- Pluggable tools can be selected by a project and use a supported interface.
-- Curated pluggable tools also have tool-specific handling in RTL Buddy.
-
 
 ---
 
@@ -7650,7 +7351,14 @@ description: Current rtl_buddy limitations, surprising behavior, and required wo
 
 # Quirks & Known Issues
 
-Find limitations and workarounds by workflow, from CDC and simulation through dispatch, synthesis, formal, FPGA and tools.
+If a run behaves unexpectedly, look for the command name, result, or error code in this page. Start with the part of the workflow where you saw the problem.
+
+- [CDC checks](#xpm-cdc-macros-require-rtl-buddy-cdc-04-or-later) and [coverage](#coverage-totals-are-per-elaboration-by-default)
+- [Simulation setup and results](#verilator-randomized-runs-may-not-reproduce)
+- [Parallel runs and Slurm](#local-parallel-enforces-only-the-job-count)
+- [Synthesis, layout, and power](#yosys-backed-flows-do-not-support-whitespace-in-paths)
+- [Graph, schematic, and physical metrics](#rb-phys-module-reports-no-power-for-an-rtl-module)
+- [Formal verification](#compilation-unit-bind-requires-the-slang-frontend) and [FPGA](#fpga-bitstream-generation-relaxes-two-io-drcs)
 
 ## XPM CDC macros require rtl-buddy-cdc 0.4 or later
 
@@ -7658,11 +7366,11 @@ rtl-buddy-cdc 0.3.x treats `xpm_cdc_*` instances as dual-clock blackboxes. It re
 
 ## Filelist `+incdir+` needs rtl-buddy-cdc 0.7 or later
 
-`rb cdc` and the hub's domain-map build pass each `+incdir+` to rtl-buddy-cdc as `--incdir`, but only when `rtl-buddy-cdc lint --help` lists that option (rtl-buddy-cdc#311, released after 0.6.0). An older analyzer gets no include directories, and the run warns `cdc.filelist_incdirs_unsupported`, naming the directories. A header that resolves only through one of them then fails with `Cannot find include file`. Upgrade with `uv tool install -U rtl-buddy-cdc`, write the `` `include `` path relative to the including file, or use the `vivado` cdc tool.
+`rb cdc` and the hub's domain-map build pass each `+incdir+` to rtl-buddy-cdc as `--incdir`, but only when `rtl-buddy-cdc lint --help` lists that option. An older analyzer gets no include directories, and the run warns `cdc.filelist_incdirs_unsupported`, naming the directories. A header that resolves only through one of them then fails with `Cannot find include file`. Upgrade with `uv tool install -U rtl-buddy-cdc`, write the `` `include `` path relative to the including file, or use the `vivado` cdc tool.
 
 ## Coverage totals are per elaboration by default
 
-Verilator scores each coverage point once per module elaboration. If a suite builds the same RTL under different defines or parameters, a block can look short on coverage when it is fully covered once the copies are collapsed.
+If a suite builds the same RTL with different defines or parameters, check coverage by source as well as by elaboration. Verilator counts each coverage point separately in each built version of the module. The combined source view shows whether any of those versions covered the point.
 
 - `rb cov summary` and merged totals report the per-elaboration figure.
 - For the collapsed figure, read `source_totals`: the `run (source)` row of `rb cov summary`, `rb cov summary --by-source`, `--coverage-source-summary` on `test` and `regression`, `--coverage-dir-summary`, or the `/cov` pane's `figures` picker.
@@ -7679,16 +7387,11 @@ rtl_buddy scores a xezim toggle bit as hit only when it both rose and fell, whil
 
 ## Coverage merging runs in the submitting process without a Slurm backend
 
-Under `--dispatch slurm` the coverage tail (merge, model build, LCOV exports and manifest) runs as one job sized by `cfg-dispatch.coverage` (see [Run the coverage tail as a job](concepts/dispatch.md#run-the-coverage-tail-as-a-job)). Without dispatch, and under `--dispatch local-parallel`, it runs in the process that invoked `rb`.
-
-- A few hundred inputs can peak in the gigabytes. A memory cap on that host can kill the merge; coverage then reports `FAIL` and the command exits 1 (see [Read a failed merge](concepts/coverage.md#read-a-failed-merge)).
-- The merge has no time limit unless `cfg-coverage` sets `merge-timeout`, so a hung merge hangs the run.
-
-Without Slurm, run the coverage command on a host with the memory it needs.
+If local coverage merging fails due to memory, move the run to a host with more memory or use [the Slurm coverage job](concepts/dispatch.md#run-the-coverage-tail-as-a-job). For a merge that stalls, set `cfg-coverage.merge-timeout`. See [Read a failed merge](concepts/coverage.md#read-a-failed-merge) for logs and result codes.
 
 ## An orphaned coverage job is only found within its own artefact tree
 
-Under `--dispatch slurm` a coverage tail job whose head died is recorded in the artefact root's `.dispatch/coverage/` and found by the next Slurm run there (see [Interrupted runs](concepts/dispatch.md#interrupted-runs-warn-cancel-adopt)). `cov_dir/` is shared by every `--run-tag`, so a job orphaned under another tag, or untagged, is not seen and can still write `cov_dir/` during this run. Runs without a Slurm backend, including every `rb randtest -r` replay, do not check at all. Cancel a leftover `rb:coverage` job by hand (`scancel`) before re-running coverage in that directory.
+If coverage results change after your run finishes, check for a previous Slurm job named `rb:coverage`. A job from a different run tag or an untagged run can still write to the shared `cov_dir/`. Cancel it with `scancel` before rerunning. Local runs and `rb randtest -r` don't look for orphaned jobs. [Interrupted runs](concepts/dispatch.md#interrupted-runs-warn-cancel-adopt)
 
 ## Verilator randomized runs may not reproduce
 
@@ -7696,25 +7399,15 @@ Verilator can behave differently for the same random seed. When reproducibility 
 
 ## ccache entries of a Verilator build stay with its build directory
 
-rb sets `CCACHE_NAMESPACE` to the absolute build directory of each compile of a Verilator builder (an executable named `verilator*`, which rb passes that directory as `--Mdir`, or `simulator-family: verilator`), unless the environment already sets it.
-
-- Verilator's `verilated.mk` compiles through ccache (`OBJCACHE ?= ccache` when Verilator's build found ccache) and, for a design that splits into several C++ files, builds a precompiled header. Clang records the absolute paths of the headers in it, and ccache does not hash the build directory.
-- Without a namespace, a build in another directory (another test, a shared build, another checkout) can take that header from the cache. Once the first directory is rebuilt with another design, the build stops with `fatal error: file '<other dir>/V<top>__Syms.h' has been modified since the precompiled header 'V<top>__pch.h.fast.gch' was built`.
-- The cost: ccache reuses Verilator's runtime objects (`verilated.o` and the like) only within one build directory, not across them.
-- ccache before 4.8 ignores `CCACHE_NAMESPACE` and can still fail this way. There, set `CCACHE_DISABLE=1` for `rb test`.
-- An empty `CCACHE_NAMESPACE=` in the environment shares the cache across directories again, with the failure above.
-
-rb drops the namespace once Verilator or ccache keeps a precompiled header to the directory that built it; rtl_buddy#1083 tracks that.
+If Clang says `V<top>__Syms.h` was modified after a precompiled header was built, check whether ccache reused the header from another build directory. RTL Buddy sets `CCACHE_NAMESPACE` per build directory unless you set it yourself. An empty or shared value can cause this error. On ccache older than 4.8, disable ccache for the run with `CCACHE_DISABLE=1 rb test`.
 
 ## Tool-path fallback can select another installation
 
-A configured tool directory wins only when it contains the requested executable. Otherwise rtl_buddy may use a matching executable on `PATH` and warns once per process. After changing `root_config.yaml`, `.rtl-buddy/.env` or the environment, restart long-running `rb hub` and `rb mcp` processes.
+If you see a warning that RTL Buddy selected a tool from `PATH`, check that the directory in `root_config.yaml` contains the requested executable. Without that executable, RTL Buddy may use a matching one on `PATH` and warns once per process. After changing `root_config.yaml`, `.rtl-buddy/.env`, or your environment, restart long-running `rb hub` and `rb mcp` processes.
 
 ## Hook scripts are not normal standalone scripts
 
-`sweep` and `preproc` hooks run with the invocation directory as CWD and `__name__ == "__rtl_buddy_hook__"`. Use the injected `suite_dir`, `artifact_dir` and `run_artifact_dir` paths, and do not put required logic behind `if __name__ == "__main__":`.
-
-Python `print()` output is captured as `hook.stdout` events, but child-process output bypasses the capture, so capture it and print it. See [Plugins](concepts/plugins.md).
+If a hook produces no output, keep the required code at module scope and use the [paths supplied to hooks](concepts/plugins.md#handle-hook-execution-context). To capture a child process's output in the run log, print it from the hook.
 
 ## `toplevel:` must name the testbench in a plain SystemVerilog test
 
@@ -7751,13 +7444,7 @@ When `sim_timeout` expires, the simulator can be killed before it flushes output
 
 ## Artifact locking is per tree and per host
 
-Artifact-writing commands take `<artifact_root>/.rtl-buddy.lock` and fail at once if another process on the same host holds it.
-
-- A lock left by a dead process on this host is reclaimed by the next run with the warning `artifact_lock.reclaimed`. A lock from another host is never reclaimed; clear it by hand once that machine is idle.
-- The lock does not coordinate different NFS hosts. Dispatched worker jobs skip it, so do not start another command against a tree with a dispatch run in flight.
-- A filesystem that cannot `flock` fails with `cannot lock this artefact tree`.
-
-Give concurrent runs of one suite a [`--run-tag`](concepts/execution-context.md#namespace-concurrent-runs) so each locks its own tree.
+The artefact lock coordinates writers on one host. It cannot protect a shared tree across NFS hosts, and dispatched workers skip it. Give concurrent runs separate [run tags](concepts/execution-context.md#namespace-concurrent-runs). If the filesystem cannot lock or a previous run holds the tree, see [Handle an artefact lock](concepts/execution-context.md#handle-an-artefact-lock).
 
 ## `--run-tag` covers the test and P&R flows, not every reader
 
@@ -7772,7 +7459,7 @@ Give concurrent runs of one suite a [`--run-tag`](concepts/execution-context.md#
 
 ## Tool flows delete their previous outputs before running
 
-`rb cdc`, `rb synth`, `rb fpga`, `rb pnr` and `rb power` remove the outputs they are about to write before invoking the tool, and `rb hub` clears the `view.json` and domain map it caches under `.rtl-buddy/cache/`. A failed rerun therefore leaves no output instead of the previous run's. Copy out anything you want to compare first.
+Copy any outputs you want to compare before rerunning the command. `rb cdc`, `rb synth`, `rb fpga`, `rb pnr`, and `rb power` clear the outputs they are about to write before they invoke the tool, so a failed rerun can leave that output missing. `rb hub` also clears its cached `view.json` and domain map under `.rtl-buddy/cache/`.
 
 - A failed `rb synth` leaves no netlist, so `rb pnr` and `rb power` tell you to run `rb synth` first. `rb fpga` without `--bitstream` removes a previously built `<top>.bit`.
 - A rerun that fails early, on a filelist or config error, also leaves nothing. With the backend tool missing, only `rb synth` and `rb pnr` still clear.
@@ -7783,41 +7470,19 @@ Runs of different commands with the same name share one artifact directory. Give
 
 ## local-parallel enforces only the job count
 
-The `local-parallel` backend ignores CPU, memory, time and array settings. `-j` or `cfg-dispatch.jobs` is the only limit, so size it for the heaviest test's memory. `SIGKILL` of the head can orphan `rb _test-job` children; find and stop them. See [Run on one host](concepts/dispatch.md#run-on-one-host).
-
-## Oversized resource groups are split into several arrays
-
-A resource group larger than the cluster's array limit is submitted as several arrays, and `max-jobs-per-array` throttles each one, so peak concurrency is the throttle times the number of slices. With several clusters selected, or no `scontrol` on the submit host, the limit is unknown and sbatch refuses an oversized group; set `cfg-dispatch.max-array-size`. See [Split large groups into several arrays](concepts/dispatch.md#split-large-groups-into-several-arrays).
-
-## Quote dispatch time values
-
-YAML 1.1 reads an unquoted `time: 4:00:00` as an integer, and rtl_buddy rejects it. Quote every `time` value in `resources:`, `compile:` and `modes:` blocks.
-
-## Dispatch build jobs cover the whole suite
-
-One build job compiles every build of a suite. `compile.parallel` runs that many builds at once, but only `cpus` is scaled for you: size `compile.mem` for the concurrent builds and `compile.time` for the longest batch. Each build job reserves `cpus` times `min(parallel, planned tests)`, so set `parallel` to the expected number of distinct builds. See [Compile several builds at once](concepts/dispatch.md#compile-several-builds-at-once) and [Split verilation from the C++ build](concepts/dispatch.md#split-verilation-from-the-c-build).
+If the submitting process was killed with `SIGKILL`, its `rb _test-job` children can keep running. Find and stop them before rerunning. If concurrent tests use too much memory, [lower the local job count](concepts/dispatch.md#run-on-one-host).
 
 ## Preprocessors run in every dispatched job
 
-Under dispatch, `sweep` runs once on the head. `preproc` runs in the build job and again in every simulation job; where verilation is split off, the verilate job runs it for every config and the build job only for one config per build it still has to make. Make `preproc` idempotent, write shared generated files atomically to `artifact_dir`, and write run-dependent files to `run_artifact_dir`.
-
-With `compile.parallel` above 1, `preproc` for later configs runs while earlier builds compile, so no config's `preproc` may modify an input that another config compiles. Configs with the same compile key share one build, and a hook that rewrites an input per config on one key makes every config after the first fail with `build_job.group_input_drift`. A hook should skip the write when a shared input would not change: a build whose inputs were rewritten while it compiled, even with identical bytes, is compiled again (`build_job.compile_inputs_moved`).
+If a dispatched test generates a file twice, make its `preproc` safe to run in both the build and simulation jobs. Write shared generated inputs under `artifact_dir` and files specific to one run under `run_artifact_dir`. See [compile concurrency](concepts/dispatch.md#compile-several-builds-at-once) for safely updating shared inputs.
 
 ## Simulation jobs reuse the build stamp
 
-A simulation job whose build stamp does not validate, against a build the build job recorded as built, fails with `compile.build_stamp_rejected` instead of recompiling. The usual cause is a `preproc` that writes different bytes on the simulation node. `build_job.group_leader_unstamped` means the first config of a build wrote no stamp, so the others compiled again; fix the directory as for `compile.stamp_write_failed`. There is no per-test opt-out of the shared directory under `--dispatch`. See [Recover when a gated job cannot use the build](concepts/dispatch.md#recover-when-a-gated-job-cannot-use-the-build).
-
-## Design compile errors under dispatch are CompileFail
-
-A design compile error is `CompileFail`; infrastructure failures stay `DispatchFail`. Simulation jobs do not recompile a config the build job recorded as failed, and the row carries the build job's error and logs. Fix the design or the build reservation, not the simulation one.
-
-## Slurm retry reuses artifact paths
-
-A retry overwrites the first attempt's simulation capture and per-job rtl_buddy log. Only `slurm-<tag>-retry<N>.log` stays per attempt, so diagnose retries from the scheduler logs. `max-wait` applies to each attempt. A `--begin` in `sbatch-args` overrides the retry delay, so remove it when you use retry backoff.
+If Slurm compiled the design but a simulation gets `compile.build_stamp_rejected`, compare the build inputs on both nodes. A hook that writes different bytes on the simulation node can cause the failure. See [Troubleshoot builds](concepts/dispatch.md#troubleshoot-builds) for the error and recovery steps.
 
 ## Slurm memory advice depends on accounting samples
 
-rtl_buddy requests one-second task accounting unless `sbatch-args` sets `--acctg-freq`. When the longest run ends within the sampling interval, `MaxRSS` is unreliable and memory advice is suppressed. Reduction advice needs at least 25% savings and floors of five minutes and 128 MB, so a small reservation gets none.
+If a short run produces no memory advice, check whether it finished within one task accounting interval. RTL Buddy requests one-second samples unless you set `--acctg-freq` in `sbatch-args`. Use representative runs that last long enough to measure their peak.
 
 ## Generated `run.f` files are checkout-specific
 
@@ -7871,176 +7536,123 @@ Yosys scripts split on whitespace and treat `#` as a comment, and quoting does n
 
 ## Static-lifetime functions corrupt the netlist under the slang frontend
 
-A `function` or `task` outside a class declared without `automatic` has one shared storage location per formal, and yosys-slang models this literally. Calls can alias their arguments or leave a net with conflicting drivers, which folds to `x` and can drop a register and everything downstream. Simulation is unaffected, so the defect can go unnoticed.
-
-`rb synth` scans the filelist's sources and included headers before Yosys runs:
-
-- With `frontend: slang`, `static-functions: error` (the default) fails the run. The `verilog` frontend only warns.
-- Add `automatic` to the declaration, or set `static-functions: warn` to stage a migration.
-- Yosys `multiple conflicting drivers` warnings fail the run unless `conflicting-drivers: allow` is set. Tristate buses are not counted.
-
-The scan reports declarations, so a subroutine with one call site can still fail, and it misses declarations produced by macros or in `-y` directories. A synth.yaml `defines:` that overrides a filelist `+define+` warns `synth.filelist_defines_overridden`. See [Synthesis](concepts/synthesis.md#gate-static-lifetime-subroutines).
+Calls to a module-level `function` or `task` without `automatic` can share argument storage under yosys-slang. The resulting netlist can have conflicting drivers or lose logic even when simulation passes. With the slang frontend, synthesis fails on declarations by default. Add `automatic`, or use `static-functions: warn` while correcting declarations. [Synthesis checks and scan limits](concepts/synthesis.md#gate-static-lifetime-subroutines)
 
 ## read_verilog drops an interface instance's own port connections
 
-Yosys's `read_verilog` cannot bind an interface instance to a child module's interface port. It warns ``Could not find interface instance for `<inst>' in `<module>'`` and exits 0, and the instance's own port connections are lost: `bus_if b (.clk(clk));` leaves `\b.clk` undriven, so every flop clocked from it loses its clock, with plausible area and timing numbers.
-
-- `unresolved-interfaces` gates the warning. `warn` (the default) logs `synth.unresolved_interface` per instance, `error` fails the run, and `allow` skips the scan.
-- `frontend: slang` binds the instance properly, but an interface port on the synthesis top itself needs a flat-port wrapper.
-
-See [Synthesis](concepts/synthesis.md#gate-unbound-interface-instances).
+Yosys can exit 0 after warning that it could not find an interface instance for a child module. A clock or reset on the interface can then be undriven. Use `frontend: slang` and give a synthesis top with interface ports a flat-port wrapper. If you stay on `read_verilog`, set `unresolved-interfaces: error` for interfaces with port connections. [Synthesis](concepts/synthesis.md#gate-unbound-interface-instances)
 
 ## An overridden blackbox needs a LEF and Liberty master under OpenROAD
 
-The OpenROAD synthesis backend passes a `(* blackbox *)` module that has no LEF or Liberty master to OpenROAD as a port-only stub. An instance that overrides its parameters keeps its `#(...)` list, which OpenROAD's `read_verilog` rejects (`STA-0171`). Give the module a LEF and Liberty, as `blocks:` does for a hardened block, or instance it with its defaults. See [Instance a parameterised block](concepts/pnr.md#instance-a-parameterised-block).
+If a port-only blackbox has no physical and timing library views, overriding its parameters can make OpenROAD reject the structural netlist with `STA-0171`. Supply LEF and Liberty, or use the module's default parameters. [Instance a parameterised block](concepts/pnr.md#instance-a-parameterised-block)
 
 ## OpenROAD drops constant assigns inside submodules
 
-OpenROAD's `read_verilog` and `link_design` drop an `assign` of a constant inside a submodule of a hierarchical netlist, so the net it drives is left undriven and P&R ties nothing to it. A pad's output enable or a configuration input fed by such a constant floats in the routed netlist, and only gate-level simulation or LVS of the whole chip shows it. Flatten the netlist at synthesis, for example with `tool_overrides: {yosys: {synth_args: "-flatten"}}`, so the constant reaches the top level, where P&R ties it off. rtl_buddy#1132 tracks this.
+A constant `assign` inside a submodule can disappear when OpenROAD links a hierarchical netlist. A pad enable or other input then floats in the routed netlist. Check with gate-level simulation or whole-chip LVS. Flatten in synthesis with `tool_overrides: {yosys: {synth_args: "-flatten"}}` so P&R can tie the constant off. rtl_buddy#1132 tracks this.
 
 ## An antenna violation left after repair does not fail `rb pnr`
 
-`rb pnr` repairs antennas after routing but passes when violations remain. They are in the run's `drt_antennas.rpt` as `VIOLATED` lines; a sign-off antenna deck or a shuttle's precheck fails on them. Reduce the routing layers' capacity with `routing-layer-adjustment` to spread the wires, or check the report before sign-off. rtl_buddy#1133 tracks this.
+Before sign-off, look for `VIOLATED` in the run’s `drt_antennas.rpt`. `rb pnr` can report `PASS` when antenna violations remain after repair. A sign-off antenna check or a shuttle’s precheck fails on them. To spread out the wires, reduce the routing layers’ capacity with `routing-layer-adjustment`. rtl_buddy#1133 tracks this issue.
 
 ## Unknown synthesis overrides are ignored after a warning
 
-`synth.yaml` `tool_overrides` uses snake_case keys such as `plugin_path` and `single_unit`, unlike the kebab-case names under `cfg-synth-tools.opts`. An unknown key logs the warning `synth_tool_config.unknown_override` and the default is used. A non-mapping block, or a non-boolean `single_unit` or `best_effort_hierarchy`, is fatal. See [Synthesis](concepts/synthesis.md).
+If `synth_tool_config.unknown_override` appears, check that the keys in `tool_overrides` use snake case, such as `plugin_path` and `single_unit`. Unknown keys use the default. A block that is not a mapping, or non-Boolean `single_unit` and `best_effort_hierarchy`, fails configuration. [Synthesis](concepts/synthesis.md#systemverilog-frontend)
 
 ## The mapped-run ABC script leaves out two steps of Yosys' default
 
-The `default` ABC script of a Liberty-mapped Yosys run is Yosys' own default Liberty script without `&fraig -x` and `dc2`. ABC's `&fraig -x` SAT sweep does not finish on deep arithmetic, such as a combinational floating-point datapath, and `dc2` rebuilds the log-depth adders, negates and incrementers that `techmap` produces as ripple chains. To run Yosys' default, set `abc-script: "strash; &get -n; &fraig -x; &put; scorr; dc2; dretime; strash; &get -n; &dch -f; &nf {D}; &put"`. rtl_buddy#973 tracks returning to it. See [Synthesis](concepts/synthesis.md#choose-the-mapped-run-abc-script).
+The default Liberty-mapped script omits `&fraig -x`, which can stall on deep arithmetic, and `dc2`, which turns log-depth carry networks into ripple chains. To try the Yosys default, set `abc-script: "strash; &get -n; &fraig -x; &put; scorr; dc2; dretime; strash; &get -n; &dch -f; &nf {D}; &put"`. rtl_buddy#973 tracks this deviation. [ABC settings](concepts/synthesis.md#choose-the-mapped-run-abc-script)
 
 ## Wide adders map as ripple chains unless `synth-args` has `-noabc`
 
-Yosys `synth` runs its generic `abc` pass before the mapped-run ABC step, and that pass's script includes `dc2`, which rebuilds log-depth adders, negates and incrementers as ripple chains. The mapped-run default script omits `dc2`, but it cannot restore depth the earlier pass removed. Add `-noabc` to the effort's `synth-args` for timing-critical datapaths. See [Synthesis](concepts/synthesis.md#choose-the-mapped-run-abc-script).
+Yosys runs an earlier generic ABC pass with `dc2`. Leaving `dc2` out of the mapped-run script cannot undo that pass. Add `-noabc` to the effort's `synth-args` to keep the initial log-depth carry networks. [ABC settings](concepts/synthesis.md#choose-the-mapped-run-abc-script)
 
 ## Prefix adders off the critical path ripple under `abc-script: default`
 
-With the `default` mapped-run script, `&dch -f` choices and `&nf` area recovery under the module's one global required time rebuild Kogge-Stone and other `+/choices/` adders off the critical path as ripple chains. A run whose `synth-args` request a `+/choices/` map uses the `delay` preset unless `abc-script` is set. See [Synthesis](concepts/synthesis.md#keep-prefix-adders-log-depth-with-the-delay-preset).
+ABC's default area recovery can turn `+/choices/` adders into ripple chains when they are off the module's critical path. Use `abc-script: delay` to retain log depth. A run with an explicit `+/choices/` map already selects `delay` when the script is unset. [Prefix adders](concepts/synthesis.md#keep-prefix-adders-log-depth-with-the-delay-preset)
 
 ## OpenROAD's legalizer blocks a rotated macro's unrotated footprint
 
-OpenROAD's default legalizer treats a fixed macro turned by 90 degrees (`R90`, `R270`, `MXR90`, `MYR90`) as covering its unrotated width and height from its lower-left corner (OpenROAD#11735). Cells in that footprint but outside the macro are moved out, some far. By default `rb pnr` blocks the footprint during global placement, so the area stays empty. `placement.rotated-macro-footprint: diamond-legalizer` uses the diamond legalizer, which sees the real box, instead, in every stage over `placement.legalizer`; `none` does neither. The workaround acts only when a macro entry turns a macro or a hook before global placement could.
+The default legalizer can reject cells in the unrotated footprint of a macro turned by 90 degrees (OpenROAD#11735). RTL Buddy keeps that footprint empty during global placement by default. For macros turned by a floorplan entry or early hook, use `placement.rotated-macro-footprint: diamond-legalizer` to legalize using the actual footprint. It overrides the stage's `placement.legalizer`. Set `none` to disable both workarounds.
 
 ## Global route enters a rectilinear block's inner-edge pins through the block
 
-OpenROAD's global router decides which side of a block a pin is entered from by the block's bounding box (OpenROAD#12544). A pin on an inner edge of a [rectilinear block](concepts/pnr.md#build-a-rectilinear-block) is then entered from the far side, through the block, and the parent overflows (`GRT-0116`) or shorts after detailed route. A pin that abuts its partner across the seam needs no route and is unaffected. Abut such pins, or keep the block's pins on its outer edges.
+OpenROAD's global router can route through a block to reach an inner-edge pin because it chooses the entry side from the bounding box (OpenROAD#12544). The parent can overflow (`GRT-0116`) or short after detailed routing. Abut the pin to its partner so it needs no route, or use an outer edge. [Use a rectilinear block in a parent](concepts/pnr.md#build-a-rectilinear-block)
 
 ## Diamond search stays on for the rest of an OpenROAD session
 
-Once `detailed_placement -use_diamond_legalizer` runs, every later legalization in that OpenROAD session uses diamond search. That includes calls without the option and OpenROAD's own, such as the one after antenna repair inserts diodes. So in a one-session run, the stages after the first one `placement.legalizer` sets to `diamond` use diamond search too, including stages it leaves unset. A one-session run that sets a later stage to `negotiation` fails at setup and names the stages. Run with `stages: true` to give each stage its own session; see [Choose the legalizer per stage](concepts/pnr.md#choose-the-legalizer-per-stage).
+After one diamond-search legalization, later legalizations in the same session also use it, even with the stage setting unset. An explicit return to negotiation fails at setup. Use `stages: true` to change engines between stages. [Choose the legalizer per stage](concepts/pnr.md#choose-the-legalizer-per-stage)
 
 ## A hardened block's timing model stops a forwarded clock
 
-OpenSTA's `write_timing_model` writes a block's clock output as clock-to-output arcs: `rising_edge` and `falling_edge` related to the output itself when the SDC declares a generated clock on it, related to the clock input when it does not. Static timing does not propagate a clock through either, so a parent that instances such blocks in a chain sees the clock stop at the first block's clock input. Harden the block with [`abstract: {forwarded-clocks: arc}`](concepts/pnr.md#forward-a-clock-through-a-hardened-block), which rewrites the output's arcs as one combinational arc, or restate the clock on each instance's output in the parent's SDC.
+An ordinary clock-to-output timing arc stops clock propagation through a hardened block. In a chain, downstream blocks can be left unclocked. Use [`abstract: {forwarded-clocks: arc}`](concepts/pnr.md#forward-a-clock-through-a-hardened-block), or declare each forwarded clock on its output in the parent's SDC.
 
 ## CTS puts a buffer in front of every input pin on a clock net
 
-TritonCTS treats each input pin on a clock net as a sink and moves it behind a buffer it inserts. A buffer that forwards the clock to an output port then sits behind part of the tree, so the forwarded clock's delay depends on the tree, and on a dont-touch buffer CTS stops with `ODB-0370`. OpenROAD has no option to leave one pin on the root net: `set_cts_config -skip_nets` skips whole nets. Name such pins in [`cts-root-taps`](concepts/pnr.md#forward-a-clock-with-a-root-tap), which takes them off their net around CTS.
+Clock tree synthesis treats a clock-forwarding buffer's input as another sink. Its output then picks up delay from the clock tree. Use [`cts-root-taps`](concepts/pnr.md#forward-a-clock-with-a-root-tap) to keep that input on the root net.
 
 ## CTS stops on a dont-touch instance whose input is on a clock net
 
-TritonCTS moves every input pin on a clock net it buffers behind a buffer it inserts, and OpenROAD cannot reconnect a pin of a dont-touch instance, so `clock_tree_synthesis` stops with `ODB-0370`. A buffer that forwards a clock to an output port hits this once it is in [`dont-touch`](concepts/pnr.md#keep-instances-unchanged). Name its input pin in [`cts-root-taps`](concepts/pnr.md#forward-a-clock-with-a-root-tap), which takes the pin off its net around CTS and clears the mark for those steps only.
+CTS fails with `ODB-0370` if it tries to move an input pin of a [dont-touch](concepts/pnr.md#keep-instances-unchanged) instance. For a buffer that forwards the clock, name its input in [`cts-root-taps`](concepts/pnr.md#forward-a-clock-with-a-root-tap).
 
 ## `repair_design` does not repair the slew at an output port
 
-OpenROAD's `repair_design` checks a net that ends at an output port only at its driver, so a long net to an output pin keeps its slew even when the SDC sets `set_max_transition` on the port. A port has no limit unless the SDC sets one, so without it the electrical counts do not list the pin either. Set the limit in the SDC and buffer the outputs with `buffer-ports: {outputs: true, hold-outputs-at-pins: true}`; see [Check and repair slew at output ports](concepts/pnr.md#check-and-repair-slew-at-output-ports).
+A long net to an output can remain slow even with `set_max_transition` on the port. Without an SDC limit the port does not appear in the counts. Set the limit and use `buffer-ports: {outputs: true, hold-outputs-at-pins: true}`. [Output slew](concepts/pnr.md#check-and-repair-slew-at-output-ports)
 
 ## A `pin-constraints` file must not constrain a port that has an exact pin
 
-rb leaves exact pins out of the `floorplan.pins` side and group rules but does not read the `pin-constraints` file. A `set_io_pin_constraint -region` there that holds an exact pin outside the region fails `place_pins` with `PPL-0107`, reported on another pin. When every signal port has an exact pin, `place_pins` is skipped and the file's constraints have no effect. See [Place IO pins](concepts/pnr.md#place-io-pins).
+A `set_io_pin_constraint -region` that excludes an exact pin can cause `PPL-0107` on another pin. Leave exact pins out of `pin-constraints`. If every signal port has an exact pin, the flow skips `place_pins` and those constraints have no effect. [Place IO pins](concepts/pnr.md#place-io-pins)
 
 ## Session state does not cross a P&R stage boundary
 
-Each stage of a staged run, and each post-route repair round and the `finish` stage of a run with `post-route-repair`, is a new OpenROAD session. It reads the previous stage's database, SDC and saved flow variables. Anything an earlier session held only in memory is gone: Tcl variables, procedures and `rename` wrappers, `set_wire_rc`, `set_layer_rc` and `set_dont_use` from a hook, STA settings outside the SDC, and the resizer's state. rb warns `pnr.hook_commands_not_kept` when a hook redefines an existing command, and logs `pnr.hook_commands_added` for new ones, which later sessions do not have.
-
-Move such state into a `session` hook, which runs at the start of every session. It then also applies to the steps before its original point: a `set_wire_rc` moved there from `after-cts` also changes placement. See [Run Tcl hooks](concepts/pnr.md#run-tcl-hooks).
+Staged runs and post-route rounds start new OpenROAD sessions. Tcl procedures, in-memory timing and wire settings, and the resizer's state do not carry over. Put required settings in a `session` hook, and account for their effect on earlier steps. For example, moving `set_wire_rc` from `after-cts` to `session` also changes placement. [Run Tcl hooks](concepts/pnr.md#run-tcl-hooks)
 
 ## A staged P&R run can differ from a one-session run
 
-A staged run runs the same flow commands as a one-session run and gives identical results at the same thread count, except where OpenROAD carries in-memory state across a stage boundary:
-
-- The resizer keeps state from `repair_design` and `buffer_ports`. A hook that runs one of them in an earlier stage, such as `repair_design -pre_placement` in `after-pins`, can change a later repair. rb's own `buffer_ports` (floorplan) and `repair_design` (place) also run in different stages; the sky130hd template routes identically either way, which does not guarantee it for every design.
-- OpenSTA keeps the supply ports `pdngen` creates bidirectional in the session that ran `pdngen` (OpenROAD#11850). The `finish` session re-asserts them as supply ports, so `<top>.routed.v` and a hardened `<top>.lib` do not depend on it, but a one-session hook that runs after `pdngen` sees them as signal ports.
-- OpenROAD writes the supply ports after the buses in the session that ran `pdngen` and before them in a session that read the database. rb moves them last, sorted by name, in `<top>.routed.pwr.v` and a hardened `<top>.lib`, so neither depends on it. A file it cannot read that way keeps OpenROAD's order, and the run warns `pnr.supply_order_unverified` naming the file. rtl_buddy#924 tracks removing the rewrite once OpenROAD writes one order.
-- Without `rcx-rules`, `finish` times on the global route restored from the route guides, which can miss a few pins (`EST-0026`), so slack can differ slightly. With `rcx-rules` both time the same SPEF.
-
-Compare a staged run with a one-session run at the same `threads:` before relying on it to reproduce one.
+Compare at the same `threads:`. A staged run loses resizer state, so a hook that calls `buffer_ports` or `repair_design` can affect later repairs differently. A one-session hook can also see newly created supply ports as signal ports (OpenROAD#11850); the final outputs reclassify them. RTL Buddy sorts supply ports last in the powered netlist and abstract Liberty, or warns `pnr.supply_order_unverified` if it cannot verify the order. Without `rcx-rules`, restored route guides can omit pins (`EST-0026`) and change the final slack.
 
 ## Post-route repair works around OpenROAD routing failures
 
-Each post-route repair round runs in fresh sessions and orders its steps to avoid these OpenROAD 26Q4 failures:
-
-- A repair in the session that ran detailed route makes the next detailed route fail with `DRT-0218`, so each round reads the routed database in a new session.
-- On a routed database, `repair_timing` switches to detailed-routing parasitics and builds buffer trees from global routes that a fresh session rebuilds incompletely, failing with `RSZ-0074` (OpenROAD#11852). An `eco` round therefore replaces OpenROAD's `design_is_routed` with one that answers 0 during its repairs, keeping them on placement parasitics. When `repair_timing` does not call that procedure, rb warns `pnr.post_route_eco_unguarded`; if the round then fails `RSZ-0074`, it is set aside and the result names the fix, `post-route-repair.reroute: full`.
-- `global_route -start_incremental` around a resizer command that reroutes by itself delivers each netlist change twice, and a later rip-up fails with `GRT-0229` and `usage=65535` (OpenROAD#11851). A `full` round and the global-route repair run their repairs first and open the incremental route around the legalization only, as ORFS does. An `eco` round, whose repairs do not reroute, opens it before the repairs.
-- `repair_timing` on global-route parasitics fails `RSZ-0074` on nets `repair_design` split until they are rerouted, so a repair that runs both legalizes and reroutes between them.
+If a round warns `pnr.post_route_eco_unguarded` and then fails with `RSZ-0074`, use `post-route-repair.reroute: full`. The failing ECO round is set aside. Repair rounds use fresh sessions to avoid `DRT-0218`. The flow orders repair and reroute to avoid `RSZ-0074` on split nets and `GRT-0229` when the router receives the same change twice. [Post-route repair](concepts/pnr.md#post-route-repair-rounds)
 
 ## Post-route hold repair drops the extracted parasitics of a net it leaves unchanged
 
-In an `eco` post-route repair round, the repairs time unchanged nets on the extracted SPEF and the nets they change on a placement estimate. On OpenROAD 26Q4, `repair_timing -hold` tries a buffer at a driver and rolls it back when the driver's slew grows by more than 20% or the worst setup slack drops below the setup margin. The rollback leaves the net on the estimate, although it has the driver and loads it had.
-
-Where the estimate is slower than the extraction, the endpoint behind the net reads as met and the repair skips the rest of its path. The round's extraction then reports the endpoint failing by what it failed before, and every later round repeats this.
-
-An `eco` round therefore repairs hold twice: first without a hold margin and with no signal wire RC, so no estimate is slower than its route, then with the margin at the round's RC. See [Post-route repair rounds](concepts/pnr.md#post-route-repair-rounds). An OpenROAD without `sta::scenes` or the `est::` wire RC commands (before 26Q2), and a session that sets signal wire RC per technology, run both calls at the session's RC, and `pnr.log` says so.
+An ECO hold repair can try a buffer, undo it, and leave that net on a slower estimate. The endpoint appears to pass until extraction reports the original hold miss again. The [two-pass hold repair](concepts/pnr.md#post-route-repair-rounds) works around that. With OpenROAD older than 26Q2 or signal RC set per technology, both passes use the session's RC. `pnr.log` identifies that case.
 
 ## Post-route `repair_design` sizes its buffering on the placement estimate
 
-A post-route round's `repair_design`, the electrical round's included, finds max-slew and max-capacitance violators on the extracted SPEF, but on OpenROAD 26Q4 it sizes the buffers that repair them on Steiner trees at the placement wire RC. A net whose extraction is far above that estimate is left as it is when the estimate is within the limit less the margin, so a larger margin does not help. It can resize a driver that has a stronger variant, which the timer judges on the SPEF, so a driver at its strongest size, such as a `buf_16` driving a long chain, is the usual case. Running the repair on detailed-routing parasitics instead would build its buffer trees from the global routes, which a fresh session rebuilds incompletely (`RSZ-0074`, see [Post-route repair works around OpenROAD routing failures](#post-route-repair-works-around-openroad-routing-failures)).
-
-When the electrical round is kept, its extraction lists each violator still on its SPEF that the estimate judges within the limit less `electrical-repair`'s margin, each at the scene where its extracted violation is worst; rb warns `pnr.electrical_round_unseen` and records them in `post_route_repair.electrical_round.unseen`. The list leaves out the violators `repair_design` does not repair on any parasitics: ports, and pins on constant-driven, clock, dont_touch, special or abutment nets. Raise `post-route-repair.repair-design.wire-rc` toward the RC the extraction shows, or keep such nets short from the start with `placement.repair-design.max-wire-length`. See [Repair electrical violators after routing](concepts/pnr.md#repair-electrical-violators-after-routing).
+A net can violate the extracted slew or capacitance limit and still look good to the buffering step, which uses placement wire RC. When the electrical round is kept, `pnr.electrical_round_unseen` names these pins. Inspect `post_route_repair.electrical_round.unseen`, then raise `post-route-repair.repair-design.wire-rc` toward the extracted RC or limit wire length during placement. [Electrical repair](concepts/pnr.md#repair-electrical-violators-after-routing)
 
 ## A setup margin repair reports RSZ-0062 on a design with borrowing latches
 
-OpenROAD's `repair_timing -setup -setup_margin` judges each endpoint by its slack. A latch whose data arrives while it is open has a setup slack of exactly 0, so with any margin above 0 every borrowing latch counts as violating, whatever time it has left. The resizer works on each such latch, finds no move that raises its slack, and ends with `[WARNING RSZ-0062] Unable to repair all setup violations`. A real violator is still in the list and still repaired, so nothing is lost but run time; on a design with many borrowing latches the warning is permanent and says nothing. This applies to `post-cts-repair`, `global-route-repair` and `post-route-repair` with a `setup-margin`.
-
-To tell it from a real violator:
-
-- The run's `wns_setup_ps` is not below 0: a real violator leaves a negative worst slack.
-- `latch_borrow_margin_ps` is the latches' real margin, and `latch_borrow.rpt` has each latch's; see [Read setup slack on a design with latches](concepts/pnr.md#read-setup-slack-on-a-design-with-latches).
-
-To avoid the warning, leave `setup-margin` unset or 0 on a design whose latches borrow. The fix, a resizer that measures a latch's margin to its closing edge or leaves borrowing latches out of the margin, belongs in OpenROAD.
+A borrowing latch has setup slack of 0, so a positive `setup-margin` counts it as violating even when it has time left to borrow. OpenROAD can then warn `RSZ-0062`. Check `wns_setup_ps` for an actual negative slack and `latch_borrow_margin_ps` for the tightest latch. Set `setup-margin: 0` or omit the margin to avoid the warning. [Latch timing reports](concepts/pnr.md#read-setup-slack-on-a-design-with-latches)
 
 ## Corners share one SDC mode on an OpenROAD without modes
 
-`rb pnr` gives each corner its own SDC mode only on an OpenROAD that can switch back to an earlier mode, 26Q4 or newer. On an older one, such as 26Q2, every corner is timed in one mode and rb warns `pnr.corner_modes_unsupported`:
-
-- A generated clock's latency comes from one corner at every corner, so a forwarded clock can be timed for hold at a fast corner on a slow corner's latency.
-- A per-corner `constraints:` fails setup with `pnr.corner_constraints_unsupported`.
-- `STA-1140 library ... already exists` is logged once per extra corner for a macro with one Liberty. Per-corner Liberty files of one macro that share a `library` name log it in every session, with or without modes; it is harmless there, because each file is named only by its own corner's scene.
-- Every `<top>.<corner>.routed.sdc` holds that one mode, and checkpoints write no per-corner SDC.
-
-Upgrade OpenROAD, or run each corner on a single-corner platform. See [Sign off at several corners](concepts/pnr.md#sign-off-at-several-corners).
+Before OpenROAD 26Q4, P&R warns `pnr.corner_modes_unsupported` and shares one SDC mode across corners. Generated-clock latencies are therefore shared, per-corner `constraints:` fail with `pnr.corner_constraints_unsupported`, and checkpoints lack per-corner SDCs. A shared macro Liberty can log `STA-1140`, which is harmless when separate corner files share a library name. Upgrade OpenROAD or run each corner on its own platform. [Sign off at several corners](concepts/pnr.md#sign-off-at-several-corners)
 
 ## rb power times every corner in one SDC mode
 
-On a multi-corner platform `rb power` reads one SDC, by default the P&R run's `<top>.routed.sdc` (the primary corner's), and the routed SPEF once for all corners. Every corner then uses the primary corner's generated-clock latencies, and the corners after the first reuse the first corner's reduced parasitics. For one corner's own figures, run `rb power` on a single-corner platform of that corner with `constraints:` set to `<top>.<corner>.routed.sdc`.
+To get a power estimate with one corner’s own timing constraints, run `rb power` on a single-corner platform and set `constraints:` to `<top>.<corner>.routed.sdc`. On a multi-corner platform, `rb power` reads one SDC and the routed SPEF once for all corners. The default SDC is the P&R run’s `<top>.routed.sdc`, so every corner uses the primary corner’s generated-clock latencies. The corners after the first reuse the first corner’s reduced parasitics.
 
 ## Annotated activity on a macro's outputs is not used
 
-OpenSTA's `report_power` gives activity 0 to the output pins of a cell whose Liberty has a clock-to-output arc (`rising_edge`) but no `ff` or `latch` group, such as a RAM macro with a `memory` group, even when the SAIF or VCD annotates them. The pins those outputs drive get activity 0 too. The activity search does not cross a clock-to-output arc, and only `ff` and `latch` cells get their outputs seeded from the annotation. `report_activity_annotation` still counts the pins as annotated. `set_disable_timing` on the arcs does not change it.
-
-`rb power` warns with the count and names (`power.trace_activity_unused`) and records them in `activity_unused`; see [Check how the trace was used](concepts/power.md#check-how-the-trace-was-used). The switching power of those nets is missing from the totals; rb has no workaround, so weigh the named nets against the totals. The same mechanism makes a hardened block's abstract Liberty hide its outputs' activity; see [Give hard macros a library](concepts/power.md#give-hard-macros-a-library).
+OpenROAD can give a macro's annotated outputs and their loads zero activity if its Liberty has clock-to-output arcs and lacks an `ff` or `latch` group. Disabling timing on the arcs does not fix it. Check `power.trace_activity_unused` or `activity_unused` before relying on the total. The same issue applies to a hardened block's timing abstract. [Trace results](concepts/power.md#check-how-the-trace-was-used)
 
 ## An annotated clock is costed at the SDC clock's rate
 
-OpenSTA's `report_power` gives an SDC clock's network the clock's own rate, two transitions per period, even when the SAIF or VCD annotates its pins with another. A clock the trace has stopped is costed as running, and `report_activity_annotation` still counts its pins as annotated. OpenSTA seeds no activity at a clock's source, and a clock-network pin that propagation never sets falls back to the clock period.
-
-For a SAIF, `rb power` compares those pins with the SAIF and records `activity_clock_rate`. By default a run fails when the SAIF's clock is faster than the SDC's, since the watts then understate the workload, and warns when it is slower or stopped (`power.trace_clock_rate_mismatch`); see [Check the trace's clock rates](concepts/power.md#check-the-traces-clock-rates). A run whose testbench clock is faster than its SDC clock therefore fails where it passed before: align the clock, or set `activity.clock-rate-check: warn`. A VCD run is not checked; convert the waveform with `rb saif`. When the stopped clock is the workload, the totals overstate its network's and its registers' power, under `Clock` and `Sequential` in `power.rpt`. Do not remove the clock from the SDC to get the trace's figure: the analysis times the design with the same constraints.
+OpenROAD can account for a slow or stopped simulated clock at its SDC rate. Check `activity_clock_rate` after a SAIF run. Align the testbench clock with the SDC and recapture, or choose the [clock-rate policy](concepts/power.md#check-the-traces-clock-rates) appropriate to the measurement. Convert VCD to SAIF to run the check. Keep the clock in the SDC so timing still uses the required constraints.
 
 ## rb saif leaves out names read_saif cannot read
 
-OpenROAD's `read_saif` reads a name only if it starts with a letter or `_` and holds nothing but letters, digits and `_ $ . [ ]`; any other name fails the whole file. `rb saif` therefore leaves out a net or instance whose name, after dropping an escaped name's leading backslash, breaks that rule (`\a-b`, `\1x`), an instance with everything beneath it, and warns with the count. In a flattened netlist such a net is usually an internal wire, whose cell pins are annotated from their own instance's records, so little or nothing is lost. To keep such a record, give the signal a plain name in the netlist the simulator reads and map it back with [`activity.instance-map`](concepts/power.md#map-renamed-instances) if it is an instance. An instance named like a SAIF keyword (`NET`, `T0`) is left out too; a net gets a backslash the reader removes.
-
-`read_saif` looks an instance name up as written, without removing backslashes, so `rb saif` writes `.` in an instance name unescaped: `u_a\.u0` would read but match no instance.
+Look for `saif.names_skipped` when expected signals are missing. OpenROAD needs names starting with a letter or `_`, and accepts letters, digits, and `_ $ . [ ]` thereafter. `rb saif` skips unsupported names and the contents of skipped instances. SAIF keywords such as `NET` cannot name an instance. If you supply a SAIF, leave dots in instance names unescaped. OpenROAD looks up `u_a\.u0` with its backslash and misses `u_a.u0`. Give the signal a supported name for simulation, then use [`activity.instance-map`](concepts/power.md#map-renamed-instances) when the database uses a different instance name.
 
 ## An unconfirmed dispatched P&R run blocks later runs
 
-While an earlier [dispatched](concepts/pnr.md#dispatch-the-stages-to-slurm) run's stage jobs may still be queued, a new `rb pnr` of the same configuration refuses to start. It also refuses when it cannot confirm the jobs have left: while `squeue` does not answer, on a host without `squeue` while that run's `dispatch/` record changed within the total `time` its jobs asked for, and for up to 11 minutes while an `sbatch` submission has no answer. Run `rb pnr` where `squeue` answers, or, once the jobs have ended, remove the `checkpoints/<run id>/dispatch/` directory the refusal names.
+A later P&R run of the same configuration is refused while jobs from an earlier [dispatched run](concepts/pnr.md#dispatch-the-stages-to-slurm) may still be queued. Run from a host where `squeue` works. Once the jobs have ended, you can remove the `checkpoints/<run id>/dispatch/` directory named in the refusal.
 
 ## `rb phys module` reports no power for an RTL module
 
-The physical model's synthesis half holds RTL module names and its power half holds the Liberty cell of each leaf instance, so `rb phys module u_cpu` reports cell count and area with no instances and no power. Use `rb phys instance u_cpu`, which sums the leaf rows under the instance path. See [Physical Metrics](concepts/phys.md#what-the-module-join-can-answer).
+If an RTL module name returns no power, use the instance path to sum its leaf cells. See [Roll up a hierarchy](concepts/phys.md#roll-up-a-hierarchy).
 
 ## Phys pane and schematic selections cross only within one hierarchy
 
@@ -8088,11 +7700,11 @@ Only the FPV oracle elaborates a top; the simulation oracle runs the suite's own
 
 ## FPGA bitstream generation relaxes two I/O DRCs
 
-Before `write_bitstream`, rtl_buddy downgrades Vivado DRCs NSTD-1 and UCIO-1 so designs without a complete pinout can produce a bitstream. For real hardware, treat either violation as blocking and add the missing `IOSTANDARD` and `LOC` constraints.
+Vivado downgrades NSTD-1 and UCIO-1 for bitstream generation. `drc.rpt` retains their original severity. Add the missing `IOSTANDARD` and `LOC` constraints before programming hardware.
 
 ## FPGA timing is optional unless gated
 
-A completed routed run reports PASS even with negative slack. Read `timing_met`, `wns_ns` and `failing_paths` for closure work, or set `require-timing-met: true` in `fpga.yaml` to fail the run on a miss. A `timing_met: null` cannot trigger the gate.
+A completed route can report `PASS` with negative slack. Set `require-timing-met: true` to fail it on a timing miss. A missing result (`timing_met: null`) cannot trigger the gate. [Read timing results](concepts/fpga.md#read-timing-and-quality-results)
 
 ## pywellen must stay within 0.25.x
 
@@ -8118,16 +7730,15 @@ uv tool install rtl-buddy-sch
 
 ## `rb release` keeps every name a clear file uses
 
-Verible's obfuscator renames a spelling everywhere it appears, so a name used by any file that ships unobfuscated, the release testbench included, is kept in every obfuscated file too. A testbench local called `count` keeps every design signal called `count`. `rb release` refuses a testbench that names a design module, package or interface unless `testbench.allow-design-refs` lists it, and reports the rest in the internal manifest's `forced_clear_units`. Keep the release testbench to the preserved interface and a package published for it. See [Customer releases](concepts/release.md#which-names-are-kept).
+A local called `count` in a readable testbench prevents renaming `count` in design files. Use the preserved interfaces and a package for testbench types. References to other design units require `testbench.allow-design-refs`; the manifest reports separately forced-clear units under `forced_clear_units`. [Which names are kept](concepts/release.md#which-names-are-kept)
 
 ## `rb release` cannot obfuscate token-pasted macro names
 
-Verible renames the pieces of a token-pasted name (`` `define NXT(a) a``_nxt ``) separately, so the pasted result no longer matches its declaration, and a macro string quote is renamed while the string is not. `rb release` refuses both in any file it obfuscates. Rewrite the macro, exclude the file with `obfuscate: false` and a reason, or set `obfuscation.token-paste: preserve` to keep every name the paste can form.
+A token paste that assembles a name, or a macro string quote, can change meaning after obfuscation. Rewrite the macro or set `obfuscate: false` for its file with a reason. For token pastes, `obfuscation.token-paste: preserve` keeps the component and resulting names. A double backtick that just delimits an argument is allowed.
 
 ## Verible picks new obfuscated names on every run
 
-`verible-verilog-obfuscate` has no seed: two runs on the same input give different names. `rb release` keeps names stable by starting each release from the previous release's map, and reproduces a past release only from that release's own map with `--reproduce`. Keep every `maps/<version>.map`.
-
+Verible uses a fresh name map each run unless given one. Keep every `maps/<version>.map` so `rb release --reproduce` can rebuild an earlier release with its original names. [Reproducing a release](concepts/release.md#reproducing-a-release)
 
 
 ---
@@ -8140,7 +7751,7 @@ description: Required project changes for rtl_buddy major-version upgrades and t
 
 # Migrations
 
-Apply each section between your installed and target major versions, in order. The [submodule-to-uv migration](#submodule-to-uv) does not depend on the package version.
+From your project, run `uv run rb --version` to check the installed version. Apply each step between that major version and your target version in order. For example, an upgrade from v6 to v8 needs both [v6 to v7](#v6-to-v7) and [v7 to v8](#v7-to-v8). If the project still installs RTL Buddy from a Git submodule, follow [Submodule to uv](#submodule-to-uv) at any version.
 
 ## v2 to v3
 
@@ -8154,7 +7765,7 @@ Per-test outputs moved from `logs/` to `artefacts/` inside the suite directory.
 | `logs/{test}.coverage.dat` | `artefacts/{test}/coverage.dat` |
 | `logs/{test}.compile.log` | `artefacts/{test}/compile.log` |
 
-`randtest` iterations write to numbered subdirectories such as `artefacts/{test}/run-0001/test.log`. Shared compile outputs (`compile.log`, `run.f`) stay in `artefacts/{test}/`. The suite-root `test.log`, `test.err`, and `test.randseed` are symlinks to the latest run.
+`randtest` iterations write to numbered subdirectories such as `artefacts/{test}/run-0001/test.log`. Shared compile outputs (`compile.log`, `run.f`) stay in `artefacts/{test}/`. The `test.log`, `test.err`, and `test.randseed` symlinks in the suite directory point to the latest run.
 
 Change `logs/` to `artefacts/` in `.gitignore`, CI, and coverage scripts. Coverage is `artefacts/{test}/coverage.dat` for one run and `artefacts/{test}/run-*/coverage.dat` for randomized runs. Build hook paths from `suite_dir`; v5 changed the hook working directory again.
 
@@ -8300,7 +7911,7 @@ A synthesis effort with `openroad.repair: true` runs `repair_design -pre_placeme
 
 ### P&R defaults follow OpenROAD and ORFS
 
-Each default `rb pnr` applies is now the OpenROAD command's own default or the setting ORFS uses, and the flow runs the optimisation steps ORFS runs. Two keys that neither has a default for are required, and the rest of the defaults below changed, so a run that relies on them places, routes and times differently. To keep the v7 flow, set the v7 value:
+Before rerunning P&R, set `pin-layers` for the PDK and set `floorplan.utilization` if the run uses automatic sizing. A floorplan with explicit `die-area` and `core-area` already specifies its size. The other defaults now follow OpenROAD or OpenROAD-flow-scripts (ORFS), which can change placement, routing, and timing. Use the last column to keep a v7 setting where you need it.
 
 | Key | v7 default | v8 default | v7 behaviour |
 | --- | --- | --- | --- |
@@ -8377,7 +7988,7 @@ description: Create a repository from the RTL Buddy project template, set up its
 
 # Quick Start
 
-Open the [RTL Buddy project template](https://github.com/rtl-buddy/rtl-buddy-project-template) on GitHub. Click **Use this template**, then **Create a new repository**. Choose an owner and a name for your project and create it. The walkthrough below uses the example design and tests that come with your new repository. If you already have an RTL Buddy project, you can skip to [Run tests](#run-tests).
+Open the [RTL Buddy project template](https://github.com/rtl-buddy/rtl-buddy-project-template) on GitHub. Click **Use this template**, then **Create a new repository**. Choose an owner and a name for your project and create it. The walkthrough below uses the example design and tests that come with your new repository. If you already have an RTL Buddy project, see [Run tests](concepts/tests.md#run-tests).
 
 You can also point a coding agent at this page or the [RTL Buddy repository](https://github.com/rtl-buddy/rtl_buddy) and ask it to walk you through creating a project from the template and running the first test. If you’ve already created your repository, open it in your coding agent and ask it to start with setup.
 
@@ -8410,76 +8021,13 @@ Look for `PASS` beside `basic` in the results table. Open `verif/demo_tiny_alu/a
 
 If the test cannot start, open `verif/demo_tiny_alu/rtl_buddy.log` for the setup or build error. If RTL Buddy cannot find the simulator, try `uv run rb tool-check --explain verilator`. If the build log says `lz4.h` or `zlib.h` is missing, install the corresponding development package so Verilator can build the code that writes waveforms.
 
-## Run tests
+## Where to next?
 
-In your own project, you need RTL Buddy and the simulator your project uses. See [Installation](install.md).
-
-Change to a directory containing `tests.yaml`. This file lists the tests in one suite. Use `--list` to see their names.
-
-```bash
-uv run rb test --list
-```
-
-Pick a name from that list. For example, if the suite has a test named `basic`, run `uv run rb test basic`. To run every test in the suite, use `uv run rb test`.
-
-From another directory, use `--test-config` to point to the suite file. Replace `path/to/tests.yaml` with the path from your current directory.
-
-```bash
-uv run rb test basic --test-config path/to/tests.yaml
-```
-
-The suite log is `rtl_buddy.log` next to `tests.yaml`. Each test has its own results directory, such as `artefacts/basic/`, in the same place. See [Execution Context](concepts/execution-context.md) for how RTL Buddy finds inputs and places outputs.
-
-## Run a regression
-
-A regression runs tests from several suites and combines their results into one table. Run it from the project directory.
-
-```bash
-uv run rb regression
-```
-
-RTL Buddy reads `regression.yaml` in the current directory if it exists. Otherwise it uses the regression file set in `root_config.yaml`. To choose the file yourself, use `uv run rb regression --reg-config path/to/regression.yaml`. See [Regressions](concepts/regressions.md) for choosing tests and running them in parallel.
-
-## Run randomized tests
-
-From the suite directory, run the same test with a different random seed or run a batch with separate seeds. The replay command below reruns the third iteration of the batch with its saved seed.
-
-```bash
-uv run rb test basic --rnd-new
-uv run rb randtest basic 5
-uv run rb randtest basic 5 --rnd-rpt 3
-```
-
-Look for each iteration's log and seed in its own directory, such as `artefacts/basic/run-0003/`.
-
-## Run synthesis
-
-Synthesis turns your design into a network of gates. With a synthesis tool and a `synth.yaml` configured for your project, list the available runs and choose one. Replace the path with your project's configuration and `smoke_synth` with a run name from the list.
-
-```bash
-uv run rb synth --list --synth-config path/to/synth.yaml
-uv run rb synth smoke_synth --synth-config path/to/synth.yaml
-```
-
-See [Synthesis](concepts/synthesis.md) for tool setup and how to read the reported results.
-
-## Inspect results
-
-The results table shows whether each test passed or failed. If a test fails, read its `test.log` for simulator output and `test.err` for errors. See [Interpret results](concepts/tests.md#interpret-results) for all result codes.
-
-To give a script or coding agent a result it can read as JSON, put `--machine` before the command name.
-
-```bash
-uv run rb --machine test basic
-```
-
-See [Agent Use](agents.md#machine-mode) for the JSON format.
-
-## Configure a project
-
-- Set tool paths and other project-wide defaults. [Root Config](concepts/root-config.md)
-- Choose what to run and how to test it. [Tests](concepts/tests.md)
-- Look up configuration fields. [YAML Formats](reference/yaml.md)
+- Run more tests or replay a failing seed. [Tests](concepts/tests.md)
+- Run several suites together. [Regressions](concepts/regressions.md)
+- Follow this example through verification and layout. [Features Tour](tour.md)
+- Set up your own design and tool choices. [Root Config](concepts/root-config.md) · [YAML Formats](reference/yaml.md)
+- Give a coding agent a design brief and review the settings it proposes. [Agent Use](agents.md)
 
 
 ---
@@ -11534,13 +11082,20 @@ description: Canonical field reference for rtl_buddy project, model, elaboration
 
 # YAML Formats
 
-Use this page for required keys, defaults, path resolution, and validation. Use the linked concept pages for procedures and interpretation.
+Look up required keys, defaults, and path rules by filename. If you are setting up a flow for the first time, start with its guide for an example run.
+
+| To configure | Start with |
+| --- | --- |
+| Shared defaults and tool paths | [`root_config.yaml`](#root_configyaml) |
+| Design sources and top modules | [`models.yaml`](#modelsyaml) |
+| Simulation tests and regression suites | [`tests.yaml`](#testsyaml) and [`regression.yaml`](#regressionyaml) |
+| ASIC implementation and checks | [`synth.yaml`](#synthyaml), [`pnr.yaml`](#pnryaml), and [`signoff.yaml`](#signoffyaml) |
 
 Unless stated otherwise:
 
 - Relative paths resolve from the YAML file that contains them. See [Execution Context](../concepts/execution-context.md).
-- `reglvl` defaults to 0. It is an integer, or a per-tool or per-builder map with a `default` fallback. A run is selected when its level is at most the CLI regression level.
-- `xfail: true` is non-strict; `xfail_strict: true` makes an unexpected pass fail. Neither excuses a failure that happened instead of a verdict, such as a setup or compile failure, a sim timeout, or a lost dispatch job. `xfail_match: "<regex>"` names the expected failure, so a run that fails for another reason stays `FAIL`. A test's `xfail_stage: compile` expects its compile to fail instead. See [Expected failures](../concepts/expected-failures.md).
+- `reglvl` lets a regression filter runs by level. It defaults to 0 and accepts an integer or a per-tool or per-builder map with a `default` fallback. The regression selects runs at or below the CLI regression level.
+- Mark an expected failure with `xfail: true` or use `xfail_strict: true` to make an unexpected pass fail. To require a specific cause, set `xfail_match: "<regex>"`. RTL Buddy searches the recorded error line and result description. Setup errors, compile errors, timeouts, and lost dispatch jobs still fail because they prevent a verdict. For a test that intentionally exercises a compile failure, set `xfail_stage: compile` and use `xfail_match` to check the compiler's first error line. [Expected Failures](../concepts/expected-failures.md)
 - Unknown references and invalid required combinations fail during configuration loading.
 - A missing required key fails during configuration loading. The `load_failed` error names the file, the entry by its `name` (or index), and every required key it leaves out, for example `runs 'top': missing required key 'desc'`.
 - A key written twice in one mapping fails during configuration loading, naming the file, the key and both line numbers. Plain YAML keeps only the last value. A key set after a `<<:` merge overrides the merged value and is not a duplicate.
@@ -12019,9 +11574,7 @@ cfg-dispatch:
 | `retry.jitter` | 0.5; in `[0, 1)` |
 | `retry.classifiers` | `[license-queue]`; unknown classifiers are fatal |
 | `rightsize.report` | true |
-| `rightsize.over-threshold` / `near-limit` / `margin` | 0.5 / 0.9 / 1.5. Lower `over-threshold` to shorten the `reduce` list on a run where most tests fit |
-
-`compile.parallel` multiplies only the build job's `cpus` reservation, capped at the suite's planned test count. `mem` and `time` are submitted as written. Above 1, the job runs every config's `preproc` before any builder starts, so no hook may change another config's inputs. It has no effect where a builder compiles inside its own simulation job, since that job is one serial build.
+| `rightsize.over-threshold` / `near-limit` / `margin` | 0.5 / 0.9 / 1.5. Suggest a reduction below `over-threshold` and an increase above `near-limit` or after a limit-related failure. `margin` scales observed usage for the suggestion |
 
 `parallel` and `split-verilate` are valid only in `cfg-dispatch.compile` and suite-level `compile:`. Per-test/testbench `resources:`, testbench `compile:`, and all mode blocks reject them.
 
@@ -12048,8 +11601,6 @@ A `modes:` block resizes a reservation for the run's `--builder-mode`.
 - A testbench's `compile.modes` is the most specific layer and is aggregated over the planned builds like the base fields.
 - A mode block is not part of the compile fingerprint.
 
-See [Size a reservation per builder mode](../concepts/dispatch.md#size-a-reservation-per-builder-mode).
-
 ### `sbatch-args` behavior
 
 - The build job and the verilate job of a split suite emit their own `--dependency` after `sbatch-args`, composing your expression with the shared-build dedup. They also emit `--job-name` after it, because the dedup serialises on that name. A `--job-name` or `-J` here therefore does not rename those two jobs. It still renames simulation jobs, replacing any `RTL_BUDDY_JOB_TAG` prefix; see [Tag job names for one caller](../concepts/dispatch.md#tag-job-names-for-one-caller).
@@ -12057,7 +11608,7 @@ See [Size a reservation per builder mode](../concepts/dispatch.md#size-a-reserva
 - CPU right-sizing then uses the scheduler's `ReqCPUS` for that run, and its `cpus` advice names `sbatch-args` instead of `resources.cpus` or `compile.cpus`. A direct `--cpus-per-task` also disables the compile `cpus` floor.
 - Not overrides: `--threads-per-core`, `-B`, `--ntasks-per-core`, `--ntasks-per-socket`, a lone `--ntasks-per-gpu`, `--exclusive`, `--cpus-per-gpu`, and `SBATCH_CPUS_PER_TASK`.
 
-See [Judge cpu advice against requested cpus](../concepts/dispatch.md#judge-cpu-advice-against-requested-cpus) for the advice text.
+Use [reservation advice](../concepts/dispatch.md#apply-reservation-advice) to find the flag or field to change.
 
 ### Array limits
 
@@ -12083,7 +11634,7 @@ See [Interrupted runs](../concepts/dispatch.md#interrupted-runs-warn-cancel-adop
 
 `local-parallel` ignores scheduler memory and time reservations and produces no right-sizing advice. An elaboration profile's `cpus` still sizes its pyslang worker, and `compile.parallel` still applies to simulation builds.
 
-Retry applies only to simulation jobs with license-queue evidence. Slurm additionally requires a `TIMEOUT`, `NODE_FAIL`, or `PREEMPTED` state and a successful build. See [Parallel dispatch](../concepts/dispatch.md).
+Retry applies to simulation jobs with VCS license-queue evidence. Slurm also requires a successful build and a `TIMEOUT`, `NODE_FAIL`, or `PREEMPTED` state. A `--begin` in `sbatch-args` overrides the retry delay. See [retrying license waits](../concepts/dispatch.md#retry-license-queue-timeouts).
 
 ### XPLR experiment storage
 
@@ -12309,10 +11860,6 @@ compile-opts:
 
 The compiling mode takes its own entry, else `default`, else no options. An entry present but empty means no options, not `default`. Each entry is a string or a list, as above. Mode names match exactly. The selected options are part of the compile command and so of that mode's shared-build key; a mode that selects no options builds with the same key as a suite without `compile-opts`. A string or list value applies in every mode.
 
-The suite `compile` block layers field by field over `cfg-dispatch.compile`, which layers over `cfg-dispatch.resources`. A testbench's own `compile` overrides it per build, and omitted fields inherit. It sizes the suite's build jobs and the compile half of a simulation job that compiles for itself.
-
-The suite value is the floor for both the verilate job and the build job of a split suite; `split-verilate: false` runs one build job instead. It is not part of the compile fingerprint, so it never invalidates a shared build stamp.
-
 Testbench fields:
 
 | Field | Requirement | Meaning |
@@ -12325,15 +11872,19 @@ Testbench fields:
 | `toplevel` | Required for cocotb and SystemC, optional otherwise | Module the compile elaborates from. Not defaulted to `name`. See [Elaboration top](#elaboration-top) |
 | `cocotb.module` | Required for cocotb | Python module name or list, passed as `COCOTB_TEST_MODULES` |
 
-A testbench `compile` holds `cpus`, `mem`, quoted `time`, a `verilate` sub-block of the same three fields, and a [`modes`](#per-mode-reservations) sub-block.
+### Compile reservations
 
-- It layers field by field over the suite's `compile`, then `cfg-dispatch.compile`. Every field must be greater than zero.
-- `parallel` and `split-verilate` are rejected here and inside any `modes` block, because both are job-wide.
-- The suite's build job aggregates these blocks over the builds its plan runs (largest `cpus`, summed `mem` across overlapping builds, `time` as the makespan of a `parallel`-worker queue) and floors the result at the suite-level value. Each phase of a split build aggregates its own fields the same way. A simulation job that compiles for itself uses its own testbench's value.
+Reservations inherit field by field from `cfg-dispatch.resources`, then `cfg-dispatch.compile`, then the suite's top-level `compile:`. A testbench can override that value for its own builds using `cpus`, `mem`, quoted `time`, `verilate:`, and [`modes:`](#per-mode-reservations). A simulation job planned to compile its own inputs takes the greater of its simulation and compile values field by field. A fallback compile after a shared build goes missing uses the original simulation reservation.
 
-See [Set compile resources per suite and testbench](../concepts/dispatch.md#set-compile-resources-per-suite-and-testbench) for the aggregation rules.
+For a build job, aggregate only the builds for selected tests and apply the suite's reservation as the floor. Each phase of a split build aggregates separately.
 
-Test fields:
+- **CPU:** largest per-build request times `compile.parallel`, with the multiplier capped at the planned test count. A direct `--cpus-per-task` override removes the CPU floor.
+- **Memory:** sum the largest requests up to `compile.parallel`. If any selected testbench supplies its own memory, treat suite memory as the per-build default. Otherwise suite memory covers the whole job. For example, a 256G build alongside an 8G build needs 264G with two concurrent builds.
+- **Time:** queue builds with per-testbench times in plan order on `compile.parallel` workers and reserve enough time for the last of those builds to finish.
+
+A test whose `preproc` may set plusdefines is planned as a distinct build. Use `preproc-sets-plusdefines: false` if the hook only writes stimulus. Changing reservations leaves the build key unchanged. See [setting compile resources](../concepts/dispatch.md#set-compile-resources-per-suite-and-testbench) for when to override the defaults.
+
+### Test fields
 
 | Field | Requirement | Meaning |
 |---|---|---|
@@ -12357,7 +11908,7 @@ Test fields:
 | `covers` | Optional list | Specification coverage IDs; no simulation effect |
 | `resources` | Optional | Per-test dispatch reservation layered over testbench and root defaults; quote `time`. A [`modes`](#per-mode-reservations) sub-block is the most specific such layer |
 | `assertions` | Default false | Enables Verilator `--assert` and user coverage, and counts failed assertions and `$error` reports into the Assertions column. xezim checks SVA without a flag, so only the count applies there. Other builders warn and ignore it |
-| `xfail` / `xfail_strict` | Default false | Expected-failure handling |
+| `xfail` / `xfail_strict` | Default false | [Expected-failure handling](../concepts/expected-failures.md#choose-strictness) |
 | `xfail_match` | Optional regex | The failure an `xfail`/`xfail_strict` marker expects; a `FAIL` that does not match stays `FAIL`. Requires a marker |
 | `xfail_stage` | Optional; only `compile` | The expected failure is the compile: a compile failure whose first error line matches `xfail_match` is `XFAIL`, and a compile that succeeds is `XPASS`. Requires a marker and `xfail_match`. See [Expect a compile failure](../concepts/expected-failures.md#expect-a-compile-failure) |
 
@@ -12517,15 +12068,15 @@ runs:
 | `floorplan.utilization` | Required without `die-area` | Fraction of the core area the cells fill. `initialize_floorplan` has no default |
 | `floorplan.aspect` | 1.0 | Die aspect ratio |
 | `floorplan.core-margin` | 1.0 | Core-to-die margin in µm, as ORFS |
-| `floorplan.die-area`, `floorplan.core-area` | — | `[x0, y0, x1, y1]` in µm, or an outline `[[x, y], ...]` of at least four vertices with horizontal and vertical edges; set together, core inside die. Exclude the three keys above. See [Build a rectilinear block](../concepts/pnr.md#build-a-rectilinear-block) |
-| `floorplan.core-cutouts` | — | Rectangles removed from the core; no macro may overlap one |
+| `floorplan.die-area`, `floorplan.core-area` | — | `[x0, y0, x1, y1]` in µm, or an outline `[[x, y], ...]` of at least four vertices with horizontal and vertical edges. Set both, with the core inside the die. Omit the three keys above. [Build a rectilinear block](../concepts/pnr.md#build-a-rectilinear-block) |
+| `floorplan.core-cutouts` | — | Rectangles to remove from placement. With explicit `core-area`, each cut-out must lie inside it. No macro may overlap one |
 | `floorplan.blockages` | — | Placement blockages; see below |
 | `floorplan.macros`, `floorplan.macros-file` | — | Per-macro directives, inline or from a YAML or JSON file; see below |
 | `floorplan.macro-snap` | `true` | `false` keeps macro locations off the site and row grid |
 | `floorplan.pins`, `floorplan.pins-file` | — | Pin constraints, inline or from a YAML or JSON file; see below |
 | `floorplan.pin-snap` | `true` | `false` keeps exact pin centres instead of moving them to the die edge and a track |
 | `floorplan.pins-complete` | `false` | `true` fails the run when a signal port has no entry, more than one exact pin, or no exact pin and several side or group rules |
-| `floorplan.pad-ring` | — | `south`, `east`, `north`, `west`: each a list of pad instance names along that die edge, in order of increasing x (south, north) or y (east, west), named as the netlist names them without backslashes. Every pad of the netlist must be listed exactly once. Needs `die-area`, `core-area` and the PDK's `pad-ring`; excludes `floorplan.pins`, `pins-file`, `pins-complete`, `pin-constraints`, `buffer-ports` and `harden`. See [Place a pad ring](../concepts/pnr.md#place-a-pad-ring) |
+| `floorplan.pad-ring` | — | `south`, `east`, `north`, `west`: each a list of pad instance names along that die edge, in order of increasing x (south, north) or y (east, west), named as the netlist names them without backslashes. Every pad of the netlist must be listed exactly once. Needs rectangular `die-area` and `core-area` and the PDK's `pad-ring`. Excludes `floorplan.pins`, `pins-file`, `pins-complete`, `pin-constraints`, `buffer-ports` and `harden`. [Place a pad ring](../concepts/pnr.md#place-a-pad-ring) |
 | `reglvl` | 0 | Regression level: an integer, or a map of tool name to level with an optional `default` |
 | `xfail`, `xfail_strict`, `xfail_match` | — | [Expected failures](../concepts/expected-failures.md) |
 | `tool_overrides` | — | Accepted, unused |
@@ -12548,7 +12099,7 @@ Only one entry may set each key for a macro.
 
 Each `floorplan.pins` entry has `names` (a name or glob, or a list) and one of:
 
-- `side`: `left`, `right`, `top` or `bottom`, with optional `start` and `end` in die µm along that edge. Not on an outline `die-area`.
+- `side`: `left`, `right`, `top` or `bottom`, with optional `start` and `end` in die µm along that edge. Requires a rectangular die.
 - `group: true`, with optional `order: true`, alone or with a `side`.
 - `location: [x, y]`: the centre of one pin in die µm, with optional `layer` and `size: [width, height]`.
 
@@ -12606,10 +12157,10 @@ runs:
 | `activity.default-static-prob` | Default 0.5 | Synthetic static probability |
 | `reglvl` | Optional | Regression level |
 | `tool_overrides` | Accepted, unused | Reserved per-tool mapping |
-| `xfail` / `xfail_strict` | Default false | Expected-failure handling |
+| `xfail` / `xfail_strict` | Default false | [Expected-failure handling](../concepts/expected-failures.md#choose-strictness) |
 | `xfail_match` | Optional regex | The failure an `xfail`/`xfail_strict` marker expects; a `FAIL` that does not match stays `FAIL`. Requires a marker |
 
-A P&R source reads the routed ODB and estimates parasitics from global routing. A synthesis source reads the generated netlist. Without `phys-run`, the physical model is written into this run's own `artefacts/<name>/`, so it merges with a synthesis run's half only when both write there.
+A P&R source reads the routed ODB and uses the extracted SPEF when available, otherwise it estimates parasitics from global routing. A synthesis source reads the generated netlist. Without `phys-run`, the physical model is written into this run's own `artefacts/<name>/`, so it merges with a synthesis run's half only when both write there.
 
 Hard-macro Liberty is inherited from the run this one reads: a `pnr` source takes the P&R entry's `lib-paths`, and a `synth` source takes the synthesis entry's `lib-paths` and `lef-paths`. `lib-paths` here adds to that list. A configured file that is not on disk fails the run before OpenROAD starts. See [Power Analysis](../concepts/power.md), [Pair the model with a synthesis run](../concepts/power.md#pair-the-model-with-a-synthesis-run), and [Give hard macros a library](../concepts/power.md#give-hard-macros-a-library).
 
@@ -12704,7 +12255,7 @@ runs:
 | `defines` | Empty map | Preprocessor macros, with the value rules of an elaboration profile's `defines`. A name the model filelist also defines with `+define+` takes this value and logs `fpga.filelist_defines_overridden` |
 | `out-of-context` | Default false | Vivado only: synthesise with `-mode out_of_context` and report the synthesised design, with no placement, routing or bitstream |
 | `require-timing-met` | Default false | Fails a passing run when the backend explicitly reports timing unmet: routed timing, or post-synthesis timing for an `out-of-context` run. No effect when timing status is unavailable |
-| `xfail` / `xfail_strict` | Default false | Expected-failure handling |
+| `xfail` / `xfail_strict` | Default false | [Expected-failure handling](../concepts/expected-failures.md#choose-strictness) |
 | `xfail_match` | Optional regex | The failure an `xfail`/`xfail_strict` marker expects; a `FAIL` that does not match stays `FAIL`. Requires a marker |
 
 Setting both `part` and `platform`, or neither, is fatal. A platform requires `root_config.yaml`. Its XDC files are read first and the run's files afterward.
@@ -12755,7 +12306,7 @@ analyses:
 | `recognized-syncs` | Optional list | Instance regular expressions accepted as synchronizers |
 | `reglvl` | Optional | Regression level |
 | `tool_overrides` | Optional map | Per-analyzer overrides |
-| `xfail` / `xfail_strict` | Default false | Expected-failure handling |
+| `xfail` / `xfail_strict` | Default false | [Expected-failure handling](../concepts/expected-failures.md#choose-strictness) |
 | `xfail_match` | Optional regex | The failure an `xfail`/`xfail_strict` marker expects; a `FAIL` that does not match stays `FAIL`. Requires a marker |
 
 `rb cdc` produces text and JSON analyzer outputs. See the [CLI reference](cli.md) for commands and options.
@@ -12795,7 +12346,7 @@ checks:
 | `exclude` | Optional list | Additional `fnmatch` globs; `*` may cross `/` |
 | `extra_args` | Optional list | Appended after `cfg-verible.extra_args.lint`. Later duplicate flags win |
 | `reglvl` | Optional | Regression level |
-| `xfail` / `xfail_strict` | Default false | Expected-failure handling |
+| `xfail` / `xfail_strict` | Default false | [Expected-failure handling](../concepts/expected-failures.md#choose-strictness) |
 | `xfail_match` | Optional regex | The failure an `xfail`/`xfail_strict` marker expects; a `FAIL` that does not match stays `FAIL`. Requires a marker |
 
 Lint uses the platform-routed `cfg-verible` entry. Model expansion drops `-v`, `-y`, and `+` directives, then applies root and check exclusions. Outputs are `artefacts/<name>/lint.f` and `lint.log`. See the [CLI reference](cli.md) for commands and options.
@@ -12894,13 +12445,13 @@ verifications:
 | `engines` | Default `[smtbmc yices]` | SymbiYosys engine specifications |
 | `params` | Optional map | Top-level parameter overrides, applied to proof, vacuity, and COI elaboration |
 | `reglvl` | Optional | Regression level |
-| `covers` | Optional list | Specification coverage IDs; no proof effect |
+| `covers` | Optional list | [Specification coverage IDs](../concepts/spec-traceability.md#declare-verification-coverage). Proof behavior is independent of these IDs |
 | `tool_overrides` | Optional map | Per-tool `timeout` and `extra_args` |
 | `vacuity` | Default true for bmc/prove, false for cover/live | Derives antecedent reachability covers |
 | `vacuity_engines` | Default: the `smtbmc` entries of `engines`, else `[smtbmc yices]` | SymbiYosys engines for the vacuity cover pass. Cover mode needs a BMC engine, so `abc pdr` cannot run it |
 | `coi` | Default true | Runs cone-of-influence and dead-assume analysis |
 | `frontend` | Default `verilog` | `verilog` or `slang`. Slang requires the configured plugin |
-| `xfail` / `xfail_strict` | Default false | Expected-failure handling |
+| `xfail` / `xfail_strict` | Default false | [Expected-failure handling](../concepts/expected-failures.md#choose-strictness) |
 | `xfail_match` | Optional regex | The failure an `xfail`/`xfail_strict` marker expects; a `FAIL` that does not match stays `FAIL`. Requires a marker |
 
 Design sources, constraints, and properties are read in that order.
@@ -13129,13 +12680,7 @@ The `basic` test checks that the ALU gives the expected result for each operatio
 uv run rb test basic -c verif/demo_tiny_alu/tests.yaml
 ```
 
-Look for `basic` marked `PASS` in the results table.
-
-| Test | Result |
-| --- | --- |
-| `basic` | `PASS` |
-
-If it fails, start with the compile or simulation log in `verif/demo_tiny_alu/artefacts/basic/`. The same directory holds the trace you can open in the [waveform viewer](gui-features.md#look-at-the-waveform). [Tests](concepts/tests.md)
+Look for `PASS` beside `basic` in the results table. If it fails, start with the compile or simulation log in `verif/demo_tiny_alu/artefacts/basic/`. The same directory holds the trace you can open in the [waveform viewer](gui-features.md#look-at-the-waveform). [Tests](concepts/tests.md)
 
 ## Run a regression
 
@@ -13245,16 +12790,7 @@ Sign-off checks the layout against manufacturing rules and compares the circuit 
 uv run rb signoff demo_wafer_space_chip_0p5x0p5_5v -c signoff/demo_wafer_space_chip/signoff.yaml -l 1000
 ```
 
-The example run reported `PASS` with seven checks passed. Open `signoff/demo_wafer_space_chip/artefacts/demo_wafer_space_chip_0p5x0p5_5v/result.json` to see each verdict and the paths to its reports.
-
-| What to look for | Example result |
-| --- | --- |
-| KLayout design-rule, antenna, and density checks | Zero violations |
-| Magic design-rule check | Zero violations in this advisory check |
-| Layout versus schematic (`lvs`) | No differences between the layout and routed netlist |
-| wafer.space `precheck` and `precheck-cob` | Both pass, including the chip-on-board checks |
-
-wafer.space runs its acceptance check when you submit the GDS. [Tape Out on wafer.space](wafer-space.md) · [Sign-off reports](concepts/signoff.md#read-the-results)
+The example reports seven passing checks, including DRC, LVS, and the wafer.space precheck. Open `signoff/demo_wafer_space_chip/artefacts/demo_wafer_space_chip_0p5x0p5_5v/result.json` for the individual verdicts and report paths. For GDS submission and the shuttle’s acceptance check, see [Tape Out on wafer.space](wafer-space.md).
 
 ## Where to next?
 

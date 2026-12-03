@@ -6,9 +6,9 @@ cd rtl_buddy
 uv sync --group dev
 ```
 
-This installs the package and the lint and test groups. Add `--extra graph-extract` when working on the optional graph binding tier or matching the CI test environment.
+This installs the package from your checkout along with its lint and test dependencies. Add `--extra graph-extract` when working on the optional graph binding extractor or matching the CI test environment.
 
-Verify the install:
+Check that the CLI prints the version from your checkout.
 
 ```bash
 uv run rb --version
