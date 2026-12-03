@@ -1,12 +1,14 @@
 ## Read timing and quality results
 
-Use machine mode for automation:
+Use machine mode to inspect the detailed result or read it from automation. Run from the project root:
 
 ```bash
-rb --machine fpga demo_fpga > result.json
+rb --machine fpga demo_fpga -c fpga/demo/fpga.yaml -l 1000 > result.json
 ```
 
 Every passing result carries `design_state`: `routed`, or `synthesized` for an out-of-context run. Vivado results can include LUT, FF, BRAM and DSP utilization; WNS, TNS and hold slack; timing status and failing paths; power; DRC counts; methodology warnings; and the bitstream path. openXC7 emits the smaller set described above.
+
+Start with `wns_ns`, the worst slack in nanoseconds. Slack measures how much time a path has left to meet its constraint. A negative value identifies a timing miss.
 
 To close timing:
 

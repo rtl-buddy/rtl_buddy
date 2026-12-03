@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en" dir="ltr" class="docs-wrapper plugin-docs plugin-id-default docs-version-current docs-doc-page docs-doc-id-concepts/pnr-runs" data-has-hydrated="false">
+<head>
+<meta charset="UTF-8">
+<meta name="generator" content="Docusaurus v3.10.2">
+<title data-rh="true">Manage Long P&amp;R Runs | RTL Buddy</title><meta data-rh="true" name="viewport" content="width=device-width,initial-scale=1"><meta data-rh="true" name="robots" content="noindex, nofollow"><meta data-rh="true" name="twitter:card" content="summary_large_image"><meta data-rh="true" property="og:url" content="https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-runs/"><meta data-rh="true" property="og:locale" content="en"><meta data-rh="true" name="docusaurus_locale" content="en"><meta data-rh="true" name="docsearch:language" content="en"><meta data-rh="true" name="docusaurus_version" content="dev"><meta data-rh="true" name="docusaurus_tag" content="docs-default-dev"><meta data-rh="true" name="docsearch:version" content="dev"><meta data-rh="true" name="docsearch:docusaurus_tag" content="docs-default-dev"><meta data-rh="true" property="og:title" content="Manage Long P&amp;R Runs | RTL Buddy"><meta data-rh="true" name="description" content="Stop and resume an OpenROAD run, compare checkpoints, dispatch stages to Slurm, and run layout variants concurrently."><meta data-rh="true" property="og:description" content="Stop and resume an OpenROAD run, compare checkpoints, dispatch stages to Slurm, and run layout variants concurrently."><link data-rh="true" rel="icon" href="/rtl_buddy/dev/img/favicon.svg"><link data-rh="true" rel="canonical" href="https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-runs/"><link data-rh="true" rel="alternate" href="https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-runs/" hreflang="en"><link data-rh="true" rel="alternate" href="https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-runs/" hreflang="x-default"><script data-rh="true" type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Manage Long P&R Runs","item":"https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-runs"}]}</script><link rel="stylesheet" href="/rtl_buddy/dev/assets/css/styles.41a78007.css">
+<script src="/rtl_buddy/dev/assets/js/runtime~main.dbe0898a.js" defer="defer"></script>
+<script src="/rtl_buddy/dev/assets/js/main.c83b740d.js" defer="defer"></script>
+</head>
+<body>
+<svg style="display: none;"><defs>
+<symbol id="theme-svg-external-link" viewBox="0 0 24 24"><path fill="currentColor" d="M21 13v10h-21v-19h12v2h-10v15h17v-8h2zm3-12h-10.988l4.035 4-6.977 7.07 2.828 2.828 6.977-7.07 4.125 4.172v-11z"/></symbol>
+</defs></svg>
+<script>!function(){var t=function(){try{return new URLSearchParams(window.location.search).get("docusaurus-theme")}catch(t){}}()||function(){try{return window.localStorage.getItem("theme")}catch(t){}}();document.documentElement.setAttribute("data-theme",t||(window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")),document.documentElement.setAttribute("data-theme-choice",t||"system")}(),function(){try{const c=new URLSearchParams(window.location.search).entries();for(var[t,e]of c)if(t.startsWith("docusaurus-data-")){var a=t.replace("docusaurus-data-","data-");document.documentElement.setAttribute(a,e)}}catch(t){}}()</script><div id="__docusaurus"><link rel="preload" as="image" href="/rtl_buddy/dev/img/logo.svg"><div role="region" aria-label="Skip to main content"><a class="skipToContent_fXgn" href="#__docusaurus_skipToContent_fallback">Skip to main content</a></div><aside aria-label="Documentation version" class="alert alert--warning">You are viewing the development documentation.<!-- --> <a href="https://rtl-buddy.github.io/rtl_buddy/latest/">Read the latest release (<!-- -->v8<!-- -->).</a></aside><nav aria-label="Main" class="theme-layout-navbar navbar navbar--fixed-top"><div class="navbar__inner"><div class="theme-layout-navbar-left navbar__items"><button aria-label="Toggle navigation bar" aria-expanded="false" class="navbar__toggle clean-btn" type="button"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-miterlimit="10" stroke-width="2" d="M4 7h22M4 15h22M4 23h22"></path></svg></button><a class="navbar__brand" href="/rtl_buddy/dev/"><div class="navbar__logo"><img src="/rtl_buddy/dev/img/logo.svg" alt="RTL Buddy logo" class="themedComponent_mlkZ themedComponent--light_NVdE"><img src="/rtl_buddy/dev/img/logo.svg" alt="RTL Buddy logo" class="themedComponent_mlkZ themedComponent--dark_xIcU"></div><b class="navbar__title text--truncate">RTL Buddy</b></a><div class="navbar__item dropdown dropdown--hoverable"><a href="#" aria-haspopup="true" aria-expanded="false" role="button" class="navbar__link">dev</a><ul class="dropdown__menu"><li><a href="https://rtl-buddy.github.io/rtl_buddy/latest/" target="_blank" rel="noopener noreferrer" class="dropdown__link">Latest release<svg width="12" height="12" aria-label="(opens in new tab)" class="iconExternalLink_nPIU"><use href="#theme-svg-external-link"></use></svg></a></li><li><a href="https://rtl-buddy.github.io/rtl_buddy/dev/" target="_blank" rel="noopener noreferrer" class="dropdown__link">dev<svg width="12" height="12" aria-label="(opens in new tab)" class="iconExternalLink_nPIU"><use href="#theme-svg-external-link"></use></svg></a></li><li><a href="https://rtl-buddy.github.io/rtl_buddy/v8/" target="_blank" rel="noopener noreferrer" class="dropdown__link">v8<svg width="12" height="12" aria-label="(opens in new tab)" class="iconExternalLink_nPIU"><use href="#theme-svg-external-link"></use></svg></a></li><li><a href="https://rtl-buddy.github.io/rtl_buddy/v7/" target="_blank" rel="noopener noreferrer" class="dropdown__link">v7<svg width="12" height="12" aria-label="(opens in new tab)" class="iconExternalLink_nPIU"><use href="#theme-svg-external-link"></use></svg></a></li><li><a href="https://rtl-buddy.github.io/rtl_buddy/v6/" target="_blank" rel="noopener noreferrer" class="dropdown__link">v6<svg width="12" height="12" aria-label="(opens in new tab)" class="iconExternalLink_nPIU"><use href="#theme-svg-external-link"></use></svg></a></li><li><a href="https://rtl-buddy.github.io/rtl_buddy/v5/" target="_blank" rel="noopener noreferrer" class="dropdown__link">v5<svg width="12" height="12" aria-label="(opens in new tab)" class="iconExternalLink_nPIU"><use href="#theme-svg-external-link"></use></svg></a></li><li><a href="https://rtl-buddy.github.io/rtl_buddy/v4/" target="_blank" rel="noopener noreferrer" class="dropdown__link">v4<svg width="12" height="12" aria-label="(opens in new tab)" class="iconExternalLink_nPIU"><use href="#theme-svg-external-link"></use></svg></a></li><li><a href="https://rtl-buddy.github.io/rtl_buddy/v3/" target="_blank" rel="noopener noreferrer" class="dropdown__link">v3<svg width="12" height="12" aria-label="(opens in new tab)" class="iconExternalLink_nPIU"><use href="#theme-svg-external-link"></use></svg></a></li><li><a href="https://rtl-buddy.github.io/rtl_buddy/v2/" target="_blank" rel="noopener noreferrer" class="dropdown__link">v2<svg width="12" height="12" aria-label="(opens in new tab)" class="iconExternalLink_nPIU"><use href="#theme-svg-external-link"></use></svg></a></li></ul></div></div><div class="theme-layout-navbar-right navbar__items navbar__items--right"><a href="https://rtl-buddy.github.io/rtl_buddy/dev/agent/catalog.json" target="_blank" rel="noopener noreferrer" class="navbar__item navbar__link">Agent docs<svg width="13.5" height="13.5" aria-label="(opens in new tab)" class="iconExternalLink_nPIU"><use href="#theme-svg-external-link"></use></svg></a><a href="https://github.com/rtl-buddy/rtl_buddy" target="_blank" rel="noopener noreferrer" class="navbar__item navbar__link">GitHub<svg width="13.5" height="13.5" aria-label="(opens in new tab)" class="iconExternalLink_nPIU"><use href="#theme-svg-external-link"></use></svg></a><div class="toggle_vylO colorModeToggle_DEke"><button class="clean-btn toggleButton_gllP toggleButtonDisabled_aARS" type="button" disabled="" title="system mode" aria-label="Switch between dark and light mode (currently system mode)"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" class="toggleIcon_g3eP lightToggleIcon_pyhR"><path fill="currentColor" d="M12,9c1.65,0,3,1.35,3,3s-1.35,3-3,3s-3-1.35-3-3S10.35,9,12,9 M12,7c-2.76,0-5,2.24-5,5s2.24,5,5,5s5-2.24,5-5 S14.76,7,12,7L12,7z M2,13l2,0c0.55,0,1-0.45,1-1s-0.45-1-1-1l-2,0c-0.55,0-1,0.45-1,1S1.45,13,2,13z M20,13l2,0c0.55,0,1-0.45,1-1 s-0.45-1-1-1l-2,0c-0.55,0-1,0.45-1,1S19.45,13,20,13z M11,2v2c0,0.55,0.45,1,1,1s1-0.45,1-1V2c0-0.55-0.45-1-1-1S11,1.45,11,2z M11,20v2c0,0.55,0.45,1,1,1s1-0.45,1-1v-2c0-0.55-0.45-1-1-1C11.45,19,11,19.45,11,20z M5.99,4.58c-0.39-0.39-1.03-0.39-1.41,0 c-0.39,0.39-0.39,1.03,0,1.41l1.06,1.06c0.39,0.39,1.03,0.39,1.41,0s0.39-1.03,0-1.41L5.99,4.58z M18.36,16.95 c-0.39-0.39-1.03-0.39-1.41,0c-0.39,0.39-0.39,1.03,0,1.41l1.06,1.06c0.39,0.39,1.03,0.39,1.41,0c0.39-0.39,0.39-1.03,0-1.41 L18.36,16.95z M19.42,5.99c0.39-0.39,0.39-1.03,0-1.41c-0.39-0.39-1.03-0.39-1.41,0l-1.06,1.06c-0.39,0.39-0.39,1.03,0,1.41 s1.03,0.39,1.41,0L19.42,5.99z M7.05,18.36c0.39-0.39,0.39-1.03,0-1.41c-0.39-0.39-1.03-0.39-1.41,0l-1.06,1.06 c-0.39,0.39-0.39,1.03,0,1.41s1.03,0.39,1.41,0L7.05,18.36z"></path></svg><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" class="toggleIcon_g3eP darkToggleIcon_wfgR"><path fill="currentColor" d="M9.37,5.51C9.19,6.15,9.1,6.82,9.1,7.5c0,4.08,3.32,7.4,7.4,7.4c0.68,0,1.35-0.09,1.99-0.27C17.45,17.19,14.93,19,12,19 c-3.86,0-7-3.14-7-7C5,9.07,6.81,6.55,9.37,5.51z M12,3c-4.97,0-9,4.03-9,9s4.03,9,9,9s9-4.03,9-9c0-0.46-0.04-0.92-0.1-1.36 c-0.98,1.37-2.58,2.26-4.4,2.26c-2.98,0-5.4-2.42-5.4-5.4c0-1.81,0.89-3.42,2.26-4.4C12.92,3.04,12.46,3,12,3L12,3z"></path></svg><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" class="toggleIcon_g3eP systemToggleIcon_QzmC"><path fill="currentColor" d="m12 21c4.971 0 9-4.029 9-9s-4.029-9-9-9-9 4.029-9 9 4.029 9 9 9zm4.95-13.95c1.313 1.313 2.05 3.093 2.05 4.95s-0.738 3.637-2.05 4.95c-1.313 1.313-3.093 2.05-4.95 2.05v-14c1.857 0 3.637 0.737 4.95 2.05z"></path></svg></button></div><div class="navbarSearchContainer_Bca1"></div></div></div><div role="presentation" class="navbar-sidebar__backdrop"></div></nav><div id="__docusaurus_skipToContent_fallback" class="theme-layout-main main-wrapper mainWrapper_z2l0"><div class="docsWrapper_hBAB"><button aria-label="Scroll back to top" class="clean-btn theme-back-to-top-button backToTopButton_sjWU" type="button"></button><div class="docRoot_UBD9"><aside class="theme-doc-sidebar-container docSidebarContainer_YfHR"><div class="sidebarViewport_aRkj"><div class="sidebar_njMd"><nav aria-label="Docs sidebar" class="menu thin-scrollbar menu_SIkG"><ul class="theme-doc-sidebar-menu menu__list"><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-1 menu__list-item"><a class="menu__link" href="/rtl_buddy/dev/"><span class="linkLabel_WmDU">RTL Buddy</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-1 menu__list-item"><a class="menu__link" href="/rtl_buddy/dev/install/"><span class="linkLabel_WmDU">Installation</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-1 menu__list-item"><a class="menu__link" href="/rtl_buddy/dev/quickstart/"><span class="linkLabel_WmDU">Quick Start</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-1 menu__list-item"><a class="menu__link" href="/rtl_buddy/dev/tour/"><span class="linkLabel_WmDU">Features Tour</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-1 menu__list-item"><a class="menu__link" href="/rtl_buddy/dev/gui-features/"><span class="linkLabel_WmDU">GUI Features</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-1 menu__list-item"><a class="menu__link" href="/rtl_buddy/dev/wafer-space/"><span class="linkLabel_WmDU">Tape Out on wafer.space</span></a></li><li class="theme-doc-sidebar-item-category theme-doc-sidebar-item-category-level-1 menu__list-item"><div class="menu__list-item-collapsible"><a class="categoryLink_byQd menu__link menu__link--sublist menu__link--sublist-caret menu__link--active" role="button" aria-expanded="true" href="/rtl_buddy/dev/concepts/execution-context/"><span class="categoryLinkLabel_W154">Concepts</span></a></div><ul class="menu__list"><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/execution-context/"><span class="linkLabel_WmDU">Execution Context</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/root-config/"><span class="linkLabel_WmDU">Root Config</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/tests/"><span class="linkLabel_WmDU">Tests</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/simulators/"><span class="linkLabel_WmDU">Simulation Backends</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/regressions/"><span class="linkLabel_WmDU">Regressions</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/elaboration/"><span class="linkLabel_WmDU">Model Elaboration</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/dispatch/"><span class="linkLabel_WmDU">Parallel dispatch</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/expected-failures/"><span class="linkLabel_WmDU">Expected Failures</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/coverage/"><span class="linkLabel_WmDU">Coverage</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/plugins/"><span class="linkLabel_WmDU">Test plugins</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/cocotb/"><span class="linkLabel_WmDU">cocotb Testbenches</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/spec-traceability/"><span class="linkLabel_WmDU">Spec traceability</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/graph/"><span class="linkLabel_WmDU">Design Knowledge Graph</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/wave/"><span class="linkLabel_WmDU">Waveform Viewer</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/hier/"><span class="linkLabel_WmDU">Hierarchy Rendering</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/hub/"><span class="linkLabel_WmDU">Hub (rb hub)</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/synthesis/"><span class="linkLabel_WmDU">Synthesis</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/pnr/"><span class="linkLabel_WmDU">Place-and-Route</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/pnr-floorplan/"><span class="linkLabel_WmDU">Configure a Floorplan</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/pnr-timing/"><span class="linkLabel_WmDU">Improve Placement, Timing, and Routing</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link menu__link--active" aria-current="page" tabindex="0" href="/rtl_buddy/dev/concepts/pnr-runs/"><span class="linkLabel_WmDU">Manage Long P&amp;R Runs</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/pnr-hierarchy/"><span class="linkLabel_WmDU">Harden and Assemble Blocks</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/power/"><span class="linkLabel_WmDU">Power Analysis</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/signoff/"><span class="linkLabel_WmDU">Sign-off</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/phys/"><span class="linkLabel_WmDU">Physical Metrics</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/fpga/"><span class="linkLabel_WmDU">FPGA Implementation</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/fpv/"><span class="linkLabel_WmDU">Formal property verification</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/release/"><span class="linkLabel_WmDU">Customer releases</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/abv-simulation/"><span class="linkLabel_WmDU">Assertion-based verification in simulation</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/mut/"><span class="linkLabel_WmDU">Mutation testing</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/xplr/"><span class="linkLabel_WmDU">Design-Space Exploration (rb xplr)</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/axi-profile/"><span class="linkLabel_WmDU">AXI Interconnect Profiling</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-2 menu__list-item"><a class="menu__link" tabindex="0" href="/rtl_buddy/dev/concepts/tool-check/"><span class="linkLabel_WmDU">Tool dependency check</span></a></li></ul></li><li class="theme-doc-sidebar-item-category theme-doc-sidebar-item-category-level-1 menu__list-item menu__list-item--collapsed"><div class="menu__list-item-collapsible"><a class="categoryLink_byQd menu__link menu__link--sublist menu__link--sublist-caret" role="button" aria-expanded="false" href="/rtl_buddy/dev/reference/cli/"><span class="categoryLinkLabel_W154">Reference</span></a></div></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-1 menu__list-item"><a class="menu__link" href="/rtl_buddy/dev/agents/"><span class="linkLabel_WmDU">Agent use of rtl-buddy</span></a></li><li class="theme-doc-sidebar-item-category theme-doc-sidebar-item-category-level-1 menu__list-item menu__list-item--collapsed"><div class="menu__list-item-collapsible"><a class="categoryLink_byQd menu__link menu__link--sublist menu__link--sublist-caret" role="button" aria-expanded="false" href="/rtl_buddy/dev/development/setup/"><span class="categoryLinkLabel_W154">Development</span></a></div></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-1 menu__list-item"><a class="menu__link" href="/rtl_buddy/dev/migrations/"><span class="linkLabel_WmDU">Migrations</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-1 menu__list-item"><a class="menu__link" href="/rtl_buddy/dev/known-issues/"><span class="linkLabel_WmDU">Quirks &amp; Known Issues</span></a></li><li class="theme-doc-sidebar-item-link theme-doc-sidebar-item-link-level-1 menu__list-item"><a class="menu__link" href="/rtl_buddy/dev/CONTRIBUTING/"><span class="linkLabel_WmDU">Contributing</span></a></li></ul></nav></div></div></aside><main class="docMainContainer_TBSr"><div class="container padding-top--md padding-bottom--lg"><div class="row"><div class="col docItemCol_VOVn"><div class="docItemContainer_Djhp"><article><nav class="theme-doc-breadcrumbs breadcrumbsContainer_Z_bl" aria-label="Breadcrumbs"><ul class="breadcrumbs"><li class="breadcrumbs__item"><a aria-label="Home page" class="breadcrumbs__link" href="/rtl_buddy/dev/"><svg viewBox="0 0 24 24" class="breadcrumbHomeIcon_YNFT"><path d="M10 19v-5h4v5c0 .55.45 1 1 1h3c.55 0 1-.45 1-1v-7h1.7c.46 0 .68-.57.33-.87L12.67 3.6c-.38-.34-.96-.34-1.34 0l-8.36 7.53c-.34.3-.13.87.33.87H5v7c0 .55.45 1 1 1h3c.55 0 1-.45 1-1z" fill="currentColor"></path></svg></a></li><li class="breadcrumbs__item"><span class="breadcrumbs__link">Concepts</span></li><li class="breadcrumbs__item breadcrumbs__item--active"><span class="breadcrumbs__link">Manage Long P&amp;R Runs</span></li></ul></nav><div class="tocCollapsible_ETCw theme-doc-toc-mobile tocMobile_ITEo"><button type="button" class="clean-btn tocCollapsibleButton_TO0P">On this page</button></div><div class="theme-doc-markdown markdown"><header><h1>Manage Long P&amp;R Runs</h1></header>
+<p>Use a checkpoint to keep the work from an earlier stage, for example when you want to retry detailed routing. Set up the same netlist and <code>pnr.yaml</code> as for <a class="" href="/rtl_buddy/dev/concepts/pnr/#set-up-a-run-for-your-design">a regular run</a>, then start with the local stop and resume example below. Use the <a class="" href="/rtl_buddy/dev/concepts/pnr/#follow-a-running-flow">progress log</a> to see where a live run is spending time.</p>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="run-stages-as-separate-sessions">Run stages as separate sessions<a href="#run-stages-as-separate-sessions" class="hash-link" aria-label="Direct link to Run stages as separate sessions" title="Direct link to Run stages as separate sessions" translate="no">​</a></h2>
+<p><code>stages: true</code> runs each stage as its own OpenROAD session reading the previous stage&#x27;s checkpoint, so you can stop early or retry a later stage. It writes every checkpoint, keeps each session&#x27;s script and log there, and concatenates them into <code>pnr.tcl</code> and <code>pnr.log</code>. Results match a one-session run at the same thread count, with the exceptions in <a class="" href="/rtl_buddy/dev/known-issues/#a-staged-pr-run-can-differ-from-a-one-session-run">Known Issues</a>.</p>
+<div class="language-bash codeBlockContainer_Ckt0 theme-code-block" style="--prism-color:#393A34;--prism-background-color:#f6f8fa"><div class="codeBlockContent_QJqH"><pre tabindex="0" class="prism-code language-bash codeBlock_bY9V thin-scrollbar" style="color:#393A34;background-color:#f6f8fa"><code class="codeBlockLines_e6Vv"><div class="token-line" style="color:#393A34"><span class="token plain">rb pnr alu_pnr </span><span class="token parameter variable" style="color:#36acaa">-c</span><span class="token plain"> pnr/alu/pnr.yaml --stop-after global_route</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">rb pnr alu_pnr </span><span class="token parameter variable" style="color:#36acaa">-c</span><span class="token plain"> pnr/alu/pnr.yaml </span><span class="token parameter variable" style="color:#36acaa">--resume</span><span class="token plain"> latest </span><span class="token parameter variable" style="color:#36acaa">--from</span><span class="token plain"> detailed_route</span><br></div></code></pre></div></div>
+<ul>
+<li class=""><code>--stop-after &lt;stage&gt;</code> works on any run. It writes that checkpoint and a stage report and passes with <code>routed: false</code>, with no routed outputs, GDS or abstract; <code>xfail:</code> does not apply.</li>
+<li class=""><code>--resume &lt;run&gt; --from &lt;stage&gt;</code> starts a new staged run from the checkpoint of the stage before <code>&lt;stage&gt;</code>. <code>&lt;run&gt;</code> is <code>latest</code>, a run id or a checkpoint directory. The old run is unchanged, so detailed routing can be retried from one global route.</li>
+<li class="">The resumed run copies the inherited checkpoints&#x27; reports (<code>grt_antennas.rpt</code>, <code>route.drc.rpt</code>, <code>route.maze.log</code>, <code>drt_antennas.rpt</code>) into <code>artefacts/&lt;run&gt;/</code>.</li>
+</ul>
+<p>A resume is refused (<code>fail_stage: resume</code>) when an earlier stage&#x27;s generated script or input files, or the OpenROAD version, changed, when the OpenROAD version does not start with a release number and so names no build, or when it resumes a probe into a closure run. <a href="#accept-a-change-on-resume" class=""><code>--accept-change</code></a> accepts a named script or input change.</p>
+<ul>
+<li class="">A <code>constraints:</code> path and a map of that path to every corner count as different.</li>
+<li class="">Settings read only from <code>--from</code> on, such as <code>detailed-route-verbose</code>, routing layers or <code>threads:</code>, may change.</li>
+<li class="">Files sourced by hooks, <code>platform-tcl</code>, a <code>pdn-config</code> or the SDC are not checked unless listed under <a href="#run-tcl-hooks" class=""><code>inputs:</code></a>. Environment variables are not checked.</li>
+</ul>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="accept-a-change-on-resume">Accept a change on resume<a href="#accept-a-change-on-resume" class="hash-link" aria-label="Direct link to Accept a change on resume" title="Direct link to Accept a change on resume" translate="no">​</a></h3>
+<p>A resumed run equals a fresh run of the current configuration unless it records accepted changes. <code>--accept-change &lt;change&gt;</code>, repeatable, lets a resume proceed although an earlier stage&#x27;s script or input differs, such as a <code>session</code> hook edited to affect only stages from <code>--from</code> on:</p>
+<div class="language-bash codeBlockContainer_Ckt0 theme-code-block" style="--prism-color:#393A34;--prism-background-color:#f6f8fa"><div class="codeBlockContent_QJqH"><pre tabindex="0" class="prism-code language-bash codeBlock_bY9V thin-scrollbar" style="color:#393A34;background-color:#f6f8fa"><code class="codeBlockLines_e6Vv"><div class="token-line" style="color:#393A34"><span class="token plain">rb pnr alu_pnr </span><span class="token parameter variable" style="color:#36acaa">-c</span><span class="token plain"> pnr/alu/pnr.yaml </span><span class="token parameter variable" style="color:#36acaa">--resume</span><span class="token plain"> latest </span><span class="token parameter variable" style="color:#36acaa">--from</span><span class="token plain"> global_route </span><span class="token punctuation" style="color:#393A34">\</span><span class="token plain"></span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">  --accept-change pnr/alu/hooks/session.tcl</span><br></div></code></pre></div></div>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Value</th><th>Accepts</th></tr></thead><tbody><tr><td><code>script:&lt;stage&gt;</code></td><td>That stage&#x27;s script.</td></tr><tr><td><code>script</code></td><td>Every differing stage script, such as all those <code>placement.rotated-macro-footprint</code> changes.</td></tr><tr><td>A path</td><td>That input file. Relative to where rb runs, or absolute; rb compares resolved paths.</td></tr></tbody></table>
+<ul>
+<li class="">The refusal lists every script and input difference, ending each acceptable one with its value. It prints paths relative to where rb runs when under it, else absolute.</li>
+<li class="">Only differences a value names are accepted. A value that names no difference, or only unacceptable ones, refuses the resume, saying which and listing what differs.</li>
+<li class="">The OpenROAD version, manifest, probe and stage-before-<code>--from</code> checks come first, and each refuses alone.</li>
+<li class="">Only an input a stage from <code>--from</code> on reads can be accepted; otherwise the refusal names the first stage that reads it.
+<ul>
+<li class="">The floorplan session alone reads the netlist, SDC, pin constraints, planner files, <code>pdn-config</code>, <code>tracks-tcl</code> and <code>tapcell-tcl</code>.</li>
+<li class="">A hook is read only by its stages, so a changed <code>after-cts</code> hook cannot be accepted from <code>--from global_route</code>.</li>
+<li class=""><code>session</code> and <code>stage-end</code> hooks, Liberty, LEF, other PDK Tcl and <code>inputs:</code> count as read by every stage.</li>
+</ul>
+</li>
+<li class="">No value accepts another OpenROAD version, a probe resumed into a closure run, a missing or changed checkpoint file, an unfinished stage before <code>--from</code>, an unreadable <code>manifest.json</code>, a missing or unreadable input, or an input configured or dropped since (a file added to or removed from a list, or an <code>inputs:</code> entry at another path).</li>
+</ul>
+<p>The run records each accepted change under <code>accepted_changes</code> in <code>manifest.json</code> and its result, and warns <code>pnr.resume_accepted_change</code>. A script record names the stage and first differing line; an input record names the role and the old and new path and digest. A hardened block&#x27;s <code>abstract.manifest.json</code> records them too, and they do not make it stale, since staleness compares the files and configuration the run read.</p>
+<p>Resuming the resumed run needs no value while the script or file is as accepted; the new run records the change with <code>inherited_from</code> naming the run that accepted it. Otherwise the refusal names it again and the earlier record is dropped.</p>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="keep-stage-checkpoints">Keep stage checkpoints<a href="#keep-stage-checkpoints" class="hash-link" aria-label="Direct link to Keep stage checkpoints" title="Direct link to Keep stage checkpoints" translate="no">​</a></h2>
+<p>A run killed at a wall-time limit leaves only its log. <code>checkpoints: true</code>, a stage or a list saves <code>&lt;NN&gt;_&lt;stage&gt;.odb</code>, <code>.def</code> and <code>.sdc</code> at stage boundaries in <code>checkpoints/&lt;run-id&gt;/</code>, with <code>checkpoints/latest</code> pointing at the newest, so you can inspect or resume:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Stage</th><th>Holds</th></tr></thead><tbody><tr><td><code>floorplan</code></td><td>Floorplan, macros, power grid, pins.</td></tr><tr><td><code>place</code></td><td>Legalized global placement that passed <code>check_placement</code>.</td></tr><tr><td><code>cts</code></td><td>Clock tree and hold repair.</td></tr><tr><td><code>global_route</code></td><td>The route after global-route and antenna repair, with guides, segments and <code>grt_antennas.rpt</code>. With <code>global-route.grid-origin</code>, before the GCell grid is rebuilt.</td></tr><tr><td><code>detailed_route</code></td><td>The route after antenna repair, before fill, with its DRC report and <code>drt_antennas.rpt</code>.</td></tr><tr><td><code>post_route_repair</code></td><td>The kept round, with its DRC report and <code>drt_antennas.rpt</code> (only with <code>post-route-repair</code>).</td></tr></tbody></table>
+<ul>
+<li class="">On a multi-corner platform the <code>.sdc</code> holds every mode, and <code>&lt;NN&gt;_&lt;stage&gt;.&lt;corner&gt;.sdc</code> one corner&#x27;s.</li>
+<li class="">Open a checkpoint in OpenROAD or with <code>rb pnr-export --checkpoint</code>. It is never a final result. Old run directories are not pruned.</li>
+</ul>
+<p>A run that fails in global route keeps that database as the <code>global_route</code> checkpoint even without <code>checkpoints</code>, getting a run directory if needed.</p>
+<ul>
+<li class="">It is marked <code>failed</code>, with copies of the congestion reports (<code>04_global_route.congestion.rpt</code>, <code>04_global_route.congestion-&lt;i&gt;.rpt</code>).</li>
+<li class="">The run still fails, and <code>failed_global_route</code> names <code>&lt;run-id&gt;/global_route</code>. <code>rb pnr-export --checkpoint</code> opens it, no <code>--resume</code> starts from it, and <code>checkpoint_stages</code> omits it.</li>
+<li class="">A failure a hook catches is dropped when a later global route passes or the stage ends.</li>
+<li class="">A database OpenROAD did not finish writing, or rb could not file, stays in <code>global_route_failed/</code> until the next run, named by <code>pnr.failed_global_route_not_kept</code>.</li>
+</ul>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="compare-timing-across-stages">Compare timing across stages<a href="#compare-timing-across-stages" class="hash-link" aria-label="Direct link to Compare timing across stages" title="Direct link to Compare timing across stages" translate="no">​</a></h2>
+<p><code>stage_timing</code> events record each corner&#x27;s slack at every stage end, so you can compare iterations stage by stage without your own reports. A run writing <code>progress.jsonl</code> (<code>checkpoints:</code> set, even to <code>[]</code>, <code>stages: true</code>, <code>--stop-after</code>, or post-route repair) appends one per stage end there and lists them under <code>timing</code> in <code>manifest.json</code>.</p>
+<div class="language-json codeBlockContainer_Ckt0 theme-code-block" style="--prism-color:#393A34;--prism-background-color:#f6f8fa"><div class="codeBlockContent_QJqH"><pre tabindex="0" class="prism-code language-json codeBlock_bY9V thin-scrollbar" style="color:#393A34;background-color:#f6f8fa"><code class="codeBlockLines_e6Vv"><div class="token-line" style="color:#393A34"><span class="token punctuation" style="color:#393A34">{</span><span class="token property" style="color:#36acaa">&quot;event&quot;</span><span class="token operator" style="color:#393A34">:</span><span class="token plain"> </span><span class="token string" style="color:#e3116c">&quot;stage_timing&quot;</span><span class="token punctuation" style="color:#393A34">,</span><span class="token plain"> </span><span class="token property" style="color:#36acaa">&quot;stage&quot;</span><span class="token operator" style="color:#393A34">:</span><span class="token plain"> </span><span class="token string" style="color:#e3116c">&quot;global_route&quot;</span><span class="token punctuation" style="color:#393A34">,</span><span class="token plain"> </span><span class="token property" style="color:#36acaa">&quot;index&quot;</span><span class="token operator" style="color:#393A34">:</span><span class="token plain"> </span><span class="token string" style="color:#e3116c">&quot;04&quot;</span><span class="token punctuation" style="color:#393A34">,</span><span class="token plain"> </span><span class="token property" style="color:#36acaa">&quot;point&quot;</span><span class="token operator" style="color:#393A34">:</span><span class="token plain"> </span><span class="token string" style="color:#e3116c">&quot;stage_end&quot;</span><span class="token punctuation" style="color:#393A34">,</span><span class="token plain"> </span><span class="token property" style="color:#36acaa">&quot;parasitics&quot;</span><span class="token operator" style="color:#393A34">:</span><span class="token plain"> </span><span class="token string" style="color:#e3116c">&quot;global_route&quot;</span><span class="token punctuation" style="color:#393A34">,</span><span class="token plain"> </span><span class="token property" style="color:#36acaa">&quot;corners&quot;</span><span class="token operator" style="color:#393A34">:</span><span class="token plain"> </span><span class="token punctuation" style="color:#393A34">{</span><span class="token property" style="color:#36acaa">&quot;tt&quot;</span><span class="token operator" style="color:#393A34">:</span><span class="token plain"> </span><span class="token punctuation" style="color:#393A34">{</span><span class="token property" style="color:#36acaa">&quot;wns_setup_ps&quot;</span><span class="token operator" style="color:#393A34">:</span><span class="token plain"> </span><span class="token number" style="color:#36acaa">-224.675</span><span class="token punctuation" style="color:#393A34">,</span><span class="token plain"> </span><span class="token property" style="color:#36acaa">&quot;wns_hold_ps&quot;</span><span class="token operator" style="color:#393A34">:</span><span class="token plain"> </span><span class="token number" style="color:#36acaa">343.534</span><span class="token punctuation" style="color:#393A34">,</span><span class="token plain"> </span><span class="token property" style="color:#36acaa">&quot;tns_ps&quot;</span><span class="token operator" style="color:#393A34">:</span><span class="token plain"> </span><span class="token number" style="color:#36acaa">-322.268</span><span class="token punctuation" style="color:#393A34">,</span><span class="token plain"> </span><span class="token property" style="color:#36acaa">&quot;tns_hold_ps&quot;</span><span class="token operator" style="color:#393A34">:</span><span class="token plain"> </span><span class="token number" style="color:#36acaa">0.0</span><span class="token punctuation" style="color:#393A34">}</span><span class="token punctuation" style="color:#393A34">}</span><span class="token punctuation" style="color:#393A34">}</span><br></div></code></pre></div></div>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Field</th><th>Meaning</th></tr></thead><tbody><tr><td><code>stage</code>, <code>index</code></td><td>The stage and its file index.</td></tr><tr><td><code>point</code></td><td><code>stage_end</code>, <code>before_repair</code> or <code>round</code>.</td></tr><tr><td><code>round</code></td><td>The post-route round (0 is the detailed route); on the stage&#x27;s <code>stage_end</code>, the kept round.</td></tr><tr><td><code>parasitics</code></td><td><code>none</code> (no wire RC), <code>placement</code>, <code>global_route</code> (estimates) or <code>extracted</code> (SPEF).</td></tr><tr><td><code>corners</code></td><td>Per corner, in config order: <code>wns_setup_ps</code>, <code>wns_hold_ps</code>, <code>tns_ps</code>, <code>tns_hold_ps</code>, as in the result. A single-corner platform has one entry, named by <code>corner:</code>.</td></tr></tbody></table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Stage</th><th>Events</th><th><code>parasitics</code></th></tr></thead><tbody><tr><td><code>floorplan</code></td><td><code>stage_end</code></td><td><code>none</code></td></tr><tr><td><code>place</code>, <code>cts</code></td><td><code>stage_end</code></td><td><code>placement</code></td></tr><tr><td><code>global_route</code></td><td><code>before_repair</code> when <a class="" href="/rtl_buddy/dev/concepts/pnr-timing/#repair-timing-after-routing">global-route repair</a> runs, then <code>stage_end</code></td><td><code>global_route</code></td></tr><tr><td><code>detailed_route</code></td><td><code>stage_end</code></td><td><code>global_route</code>, from the route guides</td></tr><tr><td><code>post_route_repair</code></td><td>One <code>round</code> per round, then <code>stage_end</code> copied from the kept round</td><td><code>extracted</code></td></tr><tr><td><code>finish</code></td><td><code>stage_end</code></td><td><code>extracted</code> with <code>rcx-rules</code>, else <code>global_route</code></td></tr></tbody></table>
+<ul>
+<li class="">The numbers match the stage&#x27;s own report on the same parasitics (the <code>--stop-after</code> report; the final reports for <code>finish</code>), with more digits.</li>
+<li class="">A side with no constrained path has null WNS and TNS.</li>
+<li class="">A corner rb could not time has nulls and an <code>error</code>. This never fails the run; no result field or verdict reads the events.</li>
+</ul>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="dispatch-the-stages-to-slurm">Dispatch the stages to Slurm<a href="#dispatch-the-stages-to-slurm" class="hash-link" aria-label="Direct link to Dispatch the stages to Slurm" title="Direct link to Dispatch the stages to Slurm" translate="no">​</a></h2>
+<p><code>--dispatch slurm</code> runs each stage as a Slurm job sized for that stage, held until the previous one succeeds, and implies <code>stages: true</code>. <code>--dispatch local</code> (default) runs stages in place. <code>rb pnr</code> waits on the submitting host, then checks the result and streams out GDS there, so give that host memory for KLayout.</p>
+<div class="language-yaml codeBlockContainer_Ckt0 theme-code-block" style="--prism-color:#393A34;--prism-background-color:#f6f8fa"><div class="codeBlockContent_QJqH"><pre tabindex="0" class="prism-code language-yaml codeBlock_bY9V thin-scrollbar" style="color:#393A34;background-color:#f6f8fa"><code class="codeBlockLines_e6Vv"><div class="token-line" style="color:#393A34"><span class="token key atrule" style="color:#00a4db">runs</span><span class="token punctuation" style="color:#393A34">:</span><span class="token plain"></span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">  </span><span class="token punctuation" style="color:#393A34">-</span><span class="token plain"> </span><span class="token key atrule" style="color:#00a4db">name</span><span class="token punctuation" style="color:#393A34">:</span><span class="token plain"> alu_pnr</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">    </span><span class="token comment" style="color:#999988;font-style:italic"># ...</span><span class="token plain"></span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">    </span><span class="token key atrule" style="color:#00a4db">threads</span><span class="token punctuation" style="color:#393A34">:</span><span class="token plain"> auto</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">    </span><span class="token key atrule" style="color:#00a4db">resources</span><span class="token punctuation" style="color:#393A34">:</span><span class="token plain"></span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">      </span><span class="token key atrule" style="color:#00a4db">cpus</span><span class="token punctuation" style="color:#393A34">:</span><span class="token plain"> </span><span class="token number" style="color:#36acaa">4</span><span class="token plain"></span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">      </span><span class="token key atrule" style="color:#00a4db">mem</span><span class="token punctuation" style="color:#393A34">:</span><span class="token plain"> 8G</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">      </span><span class="token key atrule" style="color:#00a4db">time</span><span class="token punctuation" style="color:#393A34">:</span><span class="token plain"> </span><span class="token string" style="color:#e3116c">&quot;02:00:00&quot;</span><span class="token plain"></span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">      </span><span class="token key atrule" style="color:#00a4db">stages</span><span class="token punctuation" style="color:#393A34">:</span><span class="token plain"></span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">        </span><span class="token key atrule" style="color:#00a4db">detailed_route</span><span class="token punctuation" style="color:#393A34">:</span><span class="token plain"> </span><span class="token punctuation" style="color:#393A34">{</span><span class="token key atrule" style="color:#00a4db">cpus</span><span class="token punctuation" style="color:#393A34">:</span><span class="token plain"> </span><span class="token number" style="color:#36acaa">16</span><span class="token punctuation" style="color:#393A34">,</span><span class="token plain"> </span><span class="token key atrule" style="color:#00a4db">mem</span><span class="token punctuation" style="color:#393A34">:</span><span class="token plain"> 32G</span><span class="token punctuation" style="color:#393A34">,</span><span class="token plain"> </span><span class="token key atrule" style="color:#00a4db">time</span><span class="token punctuation" style="color:#393A34">:</span><span class="token plain"> </span><span class="token string" style="color:#e3116c">&quot;12:00:00&quot;</span><span class="token punctuation" style="color:#393A34">}</span><br></div></code></pre></div></div>
+<ul>
+<li class="">A job&#x27;s reservation comes from <code>resources.stages.&lt;stage&gt;</code>, then the run&#x27;s <code>resources:</code>, then <code>cfg-dispatch.resources</code>, then built-in defaults, with <code>pnr.dispatch_resources_default</code> warning when the run has no <code>resources:</code>.</li>
+<li class="">With <code>threads: auto</code> each stage uses its job&#x27;s CPUs.</li>
+<li class="">Jobs are named <code>rb:pnr:&lt;run&gt;:&lt;stage&gt;</code>, and <code>cfg-dispatch.sbatch-args</code> apply to each.</li>
+<li class=""><code>checkpoints/&lt;run-id&gt;/dispatch/</code> holds each job&#x27;s id, Slurm log, rtl_buddy log and result.</li>
+<li class="">A job that fails, times out or runs out of memory fails the run at that stage (<code>fail_stage: dispatch</code> unless the stage itself failed), and Slurm removes the later jobs.</li>
+<li class="">A job sbatch refuses because the queue is full (<code>MaxJobCount</code>) or the controller could not write its script is resubmitted with backoff for up to 30 min (<code>dispatch.submit_deferred</code>). One the controller did not answer is looked for in the queue instead of resubmitted (<code>dispatch.submit_unanswered</code>). See <a class="" href="/rtl_buddy/dev/concepts/dispatch/#troubleshoot-reservations-arrays-and-waits">Dispatch</a>.</li>
+<li class="">Ctrl-C, SIGTERM or SIGHUP cancels the jobs.</li>
+<li class="">If <code>rb pnr</code> is killed, its jobs keep running, and a later <code>rb pnr</code> of the same configuration refuses to start until they leave the queue, printing the <code>scancel</code> command. Without <code>squeue</code>, the refusal lapses once the dispatch directory has been quiet for the sum of the stage time limits (<code>pnr.stage_jobs_unchecked</code>), so check the queue first (<a class="" href="/rtl_buddy/dev/known-issues/#an-unconfirmed-dispatched-pr-run-blocks-later-runs">Known Issues</a>).</li>
+</ul>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="run-several-pr-calls-at-once">Run several P&amp;R calls at once<a href="#run-several-pr-calls-at-once" class="hash-link" aria-label="Direct link to Run several P&amp;R calls at once" title="Direct link to Run several P&amp;R calls at once" translate="no">​</a></h2>
+<p><code>rb pnr</code> locks the suite&#x27;s whole <code>artefacts/</code> tree, so a second untagged call on the same <code>pnr.yaml</code> is refused, even for another run. Give each concurrent call its own <code>--run-tag</code>, for example to sweep one block&#x27;s settings:</p>
+<div class="language-bash codeBlockContainer_Ckt0 theme-code-block" style="--prism-color:#393A34;--prism-background-color:#f6f8fa"><div class="codeBlockContent_QJqH"><pre tabindex="0" class="prism-code language-bash codeBlock_bY9V thin-scrollbar" style="color:#393A34;background-color:#f6f8fa"><code class="codeBlockLines_e6Vv"><div class="token-line" style="color:#393A34"><span class="token plain">rb pnr alu_pnr </span><span class="token parameter variable" style="color:#36acaa">-c</span><span class="token plain"> pnr/alu/pnr.yaml --run-tag util55 </span><span class="token operator" style="color:#393A34">&amp;</span><span class="token plain"></span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">rb pnr alu_pnr </span><span class="token parameter variable" style="color:#36acaa">-c</span><span class="token plain"> pnr/alu/pnr.yaml --run-tag util60 </span><span class="token operator" style="color:#393A34">&amp;</span><span class="token plain"></span><br></div><div class="token-line" style="color:#393A34"><span class="token plain"></span><span class="token function" style="color:#d73a49">wait</span><span class="token plain"></span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">rb pnr-export alu_pnr </span><span class="token parameter variable" style="color:#36acaa">-c</span><span class="token plain"> pnr/alu/pnr.yaml --run-tag util60 </span><span class="token parameter variable" style="color:#36acaa">--png</span><br></div></code></pre></div></div>
+<p>A tagged call writes each run under <code>artefacts/.runs/&lt;tag&gt;/&lt;run&gt;/</code>, with its own lock and <code>rtl_buddy.log</code> in <code>artefacts/.runs/&lt;tag&gt;/</code>. Tag rules are in <a class="" href="/rtl_buddy/dev/concepts/execution-context/#namespace-concurrent-runs">Namespace concurrent runs</a>.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Calls</th><th>Result</th></tr></thead><tbody><tr><td>Two untagged, or two with the same tag</td><td>They share one lock; the second is refused.</td></tr><tr><td>Different tags</td><td>They run side by side.</td></tr><tr><td>One tagged, one untagged</td><td>Side by side, except while the tagged call copies an input from the untagged tree: it waits for that lock, logging <code>artifact_lock.wait</code> every five minutes.</td></tr><tr><td>A tagged call whose tree another call holds only to copy a block abstract out</td><td>It waits for the copy.</td></tr><tr><td>A whole-suite call pulling in a run from a suite whose tagged tree another call holds</td><td>Refused, naming that tree.</td></tr></tbody></table>
+<ul>
+<li class="">With no run name, the tag also covers runs pulled in from another <code>pnr.yaml</code>, which write and lock that suite&#x27;s <code>artefacts/.runs/&lt;tag&gt;/</code>.</li>
+<li class=""><code>--resume latest</code> and <code>--dispatch slurm</code> work inside the tag&#x27;s tree; checkpoints, stage jobs and orphan checks are per tag.</li>
+</ul>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="what-a-tagged-call-reads">What a tagged call reads<a href="#what-a-tagged-call-reads" class="hash-link" aria-label="Direct link to What a tagged call reads" title="Direct link to What a tagged call reads" translate="no">​</a></h3>
+<p>A tagged call reads nothing in place from a tree it does not own. It copies each block abstract, and the upstream synthesis netlist and filelist, into its own tree while holding the source tree&#x27;s lock, and reads only the copies.</p>
+<ul>
+<li class="">Each read checks the copy against the content it was taken from, and refuses a changed copy, naming the directory to remove so it is copied again.</li>
+<li class="">Synthesis and P&amp;R in one call read the same copies. A tagged run whose synthesis has no netlist to copy fails at setup.</li>
+<li class="">A block copy&#x27;s manifest paths are checked against the block&#x27;s own project.</li>
+<li class="">Copies live in <code>artefacts/.runs/&lt;tag&gt;/.block-abstracts/</code> and <code>artefacts/.runs/&lt;tag&gt;/.synth/</code>, one directory per source and content digest, never overwritten. They use disk until you remove the tag&#x27;s tree (<code>rm -r artefacts/.runs/&lt;tag&gt;</code>), which also removes the results that read them.</li>
+</ul>
+<p>A run&#x27;s <code>blocks:</code> are copied from the abstract their block run published under the same tag.</p>
+<ul>
+<li class="">Only when <code>rb pnr</code> under the tag never started that block run is the untagged abstract copied, with <code>pnr.block_untagged_abstract</code>. This is checked under the tag tree&#x27;s lock, so a starting block run is waited for.</li>
+<li class="">A block run the tag ran that failed, was cleared, or was skipped by <code>reglvl</code> in a whole-suite call fails its consumers.</li>
+<li class="">Result <code>blocks</code> entries, and a hardened block&#x27;s <code>abstract.manifest.json</code> <code>blocks</code>, record the consumed abstract&#x27;s <code>run_tag</code> (null for untagged) and <code>manifest_sha256</code>. A tagged run also writes them to <code>blocks.consumed.json</code>, with paths relative to the project root.</li>
+<li class="">Fix-it commands in block errors carry <code>--run-tag &lt;tag&gt;</code> when the abstract is tagged.</li>
+</ul>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="lock-order">Lock order<a href="#lock-order" class="hash-link" aria-label="Direct link to Lock order" title="Direct link to Lock order" translate="no">​</a></h3>
+<p>A same-tag consumer can wait while a child block is running. Use the <code>artifact_lock.wait</code> event to find the tree it needs. See the <a href="#run-several-pr-calls-at-once" class="">outcomes for concurrent calls</a>.</p>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="synthesis-under-a-tag">Synthesis under a tag<a href="#synthesis-under-a-tag" class="hash-link" aria-label="Direct link to Synthesis under a tag" title="Direct link to Synthesis under a tag" translate="no">​</a></h3>
+<p>Synthesis is not namespaced: it writes the untagged <code>artefacts/&lt;synth&gt;/</code>. Untagged, <code>--synth</code> locks the synthesis tree for the whole call; tagged, while each synthesis runs and its netlist is copied. When <code>synth.yaml</code> shares the directory of <code>pnr.yaml</code>, that tree is the untagged P&amp;R tree, so a tagged <code>--synth</code> waits for any untagged call there to end.</p>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="export-and-read-tagged-results">Export and read tagged results<a href="#export-and-read-tagged-results" class="hash-link" aria-label="Direct link to Export and read tagged results" title="Direct link to Export and read tagged results" translate="no">​</a></h3>
+<p><code>rb pnr-export --run-tag &lt;tag&gt;</code> exports a tagged result with the block copies recorded in its <code>blocks.consumed.json</code>, and fails when <code>blocks:</code> no longer lists one.</p>
+<ul>
+<li class="">It needs only those copies, so the block&#x27;s <code>pnr.yaml</code> may have changed or gone, and the project may have moved or been copied.</li>
+<li class="">The copies may be in the tagged tree of the suite whose call pulled the run in, which the record names, even in another project.</li>
+<li class="">A record naming a copy outside the project and that tree, as an absolute path does after a move, is refused; re-run under the tag.</li>
+<li class="">Each checkpoint run directory keeps the record of the call that wrote it, which <code>--checkpoint</code> reads.</li>
+</ul>
+<p><code>rb power --run-tag &lt;tag&gt;</code> reads the run from the same tag; see <a class="" href="/rtl_buddy/dev/concepts/power/#read-a-tagged-pr-run">Power Analysis: Read a tagged P&amp;R run</a>. Other readers read the untagged <code>artefacts/&lt;run&gt;/</code> only; see <a class="" href="/rtl_buddy/dev/known-issues/#--run-tag-covers-the-test-and-pr-flows-not-every-reader"><code>--run-tag</code> readers</a>.</p>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="openroad-threads">OpenROAD threads<a href="#openroad-threads" class="hash-link" aria-label="Direct link to OpenROAD threads" title="Direct link to OpenROAD threads" translate="no">​</a></h2>
+<p><code>threads:</code> sets OpenROAD&#x27;s thread count. Unset, rb passes none and OpenROAD uses every hardware thread of the host on 26Q4, one on older versions.</p>
+<ul>
+<li class="">A count, or <code>auto</code>: the CPUs of the Slurm allocation or affinity mask the run is in, 1 outside one, never the host&#x27;s core count.</li>
+<li class="">A count above the allocation is clamped with <code>openroad.threads_capped</code>.</li>
+<li class="">Run inside an allocation (<code>srun -c 8 rb pnr ...</code>) or use <a href="#dispatch-the-stages-to-slurm" class=""><code>--dispatch slurm</code></a> to give it CPUs.</li>
+<li class="">Results can differ slightly between thread counts.</li>
+</ul>
+<p>The result&#x27;s <code>openroad_threads</code> gives <code>requested</code> and <code>effective</code>, the count OpenROAD logged or rb set.</p>
+<ul>
+<li class="">With <code>threads:</code> unset OpenROAD logs no count, so <code>effective</code> is null, as is the per-stage <code>threads</code> a staged run records in <code>stage_end</code> events and the manifest.</li>
+<li class="">A one-session run records no per-stage <code>threads</code>.</li>
+<li class=""><code>rb power</code> and <code>rb synth</code>&#x27;s OpenROAD stage read <code>threads:</code> and report <code>openroad_threads</code> the same way.</li>
+</ul>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="run-tcl-hooks">Run Tcl hooks<a href="#run-tcl-hooks" class="hash-link" aria-label="Direct link to Run Tcl hooks" title="Direct link to Run Tcl hooks" translate="no">​</a></h2>
+<p><code>hooks:</code> on a run sources your Tcl at fixed points of the flow, for steps rb does not have. Each point takes a path or list, relative to <code>pnr.yaml</code>:</p>
+<div class="language-yaml codeBlockContainer_Ckt0 theme-code-block" style="--prism-color:#393A34;--prism-background-color:#f6f8fa"><div class="codeBlockContent_QJqH"><pre tabindex="0" class="prism-code language-yaml codeBlock_bY9V thin-scrollbar" style="color:#393A34;background-color:#f6f8fa"><code class="codeBlockLines_e6Vv"><div class="token-line" style="color:#393A34"><span class="token plain">    </span><span class="token key atrule" style="color:#00a4db">hooks</span><span class="token punctuation" style="color:#393A34">:</span><span class="token plain"></span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">      </span><span class="token key atrule" style="color:#00a4db">session</span><span class="token punctuation" style="color:#393A34">:</span><span class="token plain"> </span><span class="token punctuation" style="color:#393A34">[</span><span class="token plain">wire_rc.tcl</span><span class="token punctuation" style="color:#393A34">]</span><span class="token plain"></span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">      </span><span class="token key atrule" style="color:#00a4db">after-cts</span><span class="token punctuation" style="color:#393A34">:</span><span class="token plain"> </span><span class="token punctuation" style="color:#393A34">[</span><span class="token plain">io_latency.tcl</span><span class="token punctuation" style="color:#393A34">]</span><br></div></code></pre></div></div>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Point</th><th>Sourced</th></tr></thead><tbody><tr><td><code>session</code></td><td>At the start of every session, after the SDC, before the floorplan. Also in the run&#x27;s <a class="" href="/rtl_buddy/dev/concepts/power/#extracted-parasitics"><code>netlist-source: pnr</code> power run</a>.</td></tr><tr><td><code>after-floorplan</code></td><td>After floorplan, tracks, blockages, tie cells and the floorplan setup repair.</td></tr><tr><td><code>macro-placement</code></td><td>Instead of RTL-MP, only when the netlist has macros. <code>$rb_movable_macros</code> lists the unlocated ones.</td></tr><tr><td><code>after-pdn</code></td><td>After taps and the power grid.</td></tr><tr><td><code>after-pins</code></td><td>After pin placement, before port buffering. A hook that buffers ports needs <code>buffer-ports: false</code>.</td></tr><tr><td><code>after-global-placement</code></td><td>After <code>global_placement</code>.</td></tr><tr><td><code>after-repair-design</code></td><td>After <code>repair_design</code>, before legalization and <code>placement.macro-pin-limits</code>.</td></tr><tr><td><code>before-cts</code></td><td>After legalization, <code>improve_placement</code>, <code>optimize_mirroring</code> and <code>placement.macro-pin-limits</code>, before <code>repair_clock_inverters</code> and CTS. <code>cts-dont-use-cells</code> are not yet excluded.</td></tr><tr><td><code>before-repair-clock-nets</code></td><td>Right after <code>clock_tree_synthesis</code>, before <code>cts-repair-clock-nets</code>. <code>cts-dont-use-cells</code> are still excluded.</td></tr><tr><td><code>after-cts</code></td><td>After CTS and any <code>repair_clock_nets</code>, before setup and hold repair.</td></tr><tr><td><code>after-timing-repair</code></td><td>Right after the <code>repair_timing</code> calls of the post-CTS repair, the global-route repair and each post-route round, before their legalization. See below.</td></tr><tr><td><code>after-cts-repair</code></td><td>After post-CTS repair and its legalization.</td></tr><tr><td><code>after-global-route</code></td><td>After <code>global_route</code>, before global-route repair.</td></tr><tr><td><code>after-global-route-repair</code></td><td>After global-route repair, before antenna repair. It is in the <code>global_route</code> stage, so a probe runs it.</td></tr><tr><td><code>before-detailed-route</code></td><td>Before the flow&#x27;s detailed route and each post-route round&#x27;s, not the antenna repair&#x27;s.</td></tr><tr><td><code>after-extraction</code></td><td>After <code>write_spef</code> in every session that writes one (each post-route round and the final extraction), before rb reads it. <code>$rb_spef</code> is its path. Needs <code>rcx-rules</code>.</td></tr><tr><td><code>before-reports</code></td><td>After fill and extraction, before the final reports.</td></tr><tr><td><code>after-reports</code></td><td>After the final reports, on their parasitics, before rb writes the routed outputs.</td></tr><tr><td><code>stage-end</code></td><td>At the end of every stage, before its checkpoint, with <code>$rb_stage</code> and <code>$rb_mode</code> (<code>closure</code> or <code>probe</code>). In post-route repair, at the end of each round, the electrical round included; when round 0 stops the rounds, none runs and the stage keeps the detailed route.</td></tr></tbody></table>
+<p><code>after-timing-repair</code> runs on the parasitics the repair used:</p>
+<ul>
+<li class=""><code>$rb_repair</code> is <code>post_cts</code>, <code>global_route</code> or <code>post_route</code>, and <code>$rb_repair_round</code> the post-route round&#x27;s number.</li>
+<li class=""><code>$rb_setup_margin</code> and <code>$rb_hold_margin</code> are the margins passed to <code>repair_timing</code>, in the Liberty time unit, <code>0</code> for none. The hold repair also gets the setup margin.</li>
+<li class="">In an <code>eco</code> round it runs inside the incremental global route, before <code>repair-design.after-timing</code>&#x27;s <code>repair_design</code>. The electrical round runs it when the block sets a margin.</li>
+<li class="">It does not run after the floorplan setup repair, or where no <code>repair_timing</code> runs: a probe, or a repair block without a margin.</li>
+</ul>
+<p>How hooks run:</p>
+<ul>
+<li class="">At Tcl global scope in <code>artefacts/&lt;run&gt;/</code>, with <code>$OUT_DIR</code> and <code>$DESIGN</code> set.</li>
+<li class="">A Tcl error, <code>exit</code> or stray <code>return</code> fails the run, naming the point and file, and for <code>stage-end</code> the stage. In a post-route round, where other failures only set the round aside, a <code>stage-end</code> or <code>after-timing-repair</code> error still fails the run.</li>
+<li class="">An <code>[ERROR</code> line OpenROAD prints while a hook runs, such as from a command the hook wraps in <code>catch</code>, fails the run only when the hook ends with a Tcl error. When the hook returns, rb warns <code>pnr.hook_error_lines</code> with the count and the first line. <code>pnr.log</code> brackets each hook&#x27;s output with <code>&gt;&gt;&gt; rb: hook begin</code> and <code>&gt;&gt;&gt; rb: hook end</code> lines.</li>
+<li class="">Results come from the final reports; a report a hook prints does not change them.</li>
+<li class="">On a multi-corner platform an SDC command in a hook constrains only the <a class="" href="/rtl_buddy/dev/concepts/pnr-timing/#sign-off-at-several-corners">primary corner&#x27;s mode</a>.</li>
+<li class="">Every later <code>read_spef</code> reads what <code>after-extraction</code> hooks left: the next round&#x27;s, the final reports&#x27; and <code>rb power</code>&#x27;s. A multi-corner platform reads one SPEF per corner, so one edit covers all.</li>
+<li class="">Each point belongs to the stage it runs in (<code>before-cts</code> to <code>cts</code>): a staged run runs it in that stage&#x27;s session, and <code>--resume</code> from that stage runs it again. <code>after-timing-repair</code> belongs to <code>cts</code>, so a <code>--resume</code> from a later stage is refused when its files changed.</li>
+<li class="">When a run splits into sessions (<code>stages: true</code>, <code>--resume</code>, <code>--dispatch slurm</code>, <code>post-route-repair</code>), procedures, <code>rename</code> wrappers, <code>set_wire_rc</code> and <code>set_dont_use</code> a hook set are gone in the next session. Put them in a <code>session</code> hook. rb warns <code>pnr.hook_commands_not_kept</code> when a hook redefines an existing command.</li>
+</ul>
+<p>rb replaces same-named files a hook wrote in <code>$OUT_DIR</code>: <code>timing.rpt</code> and <code>electrical.rpt</code> in the final reports; after the <code>after-reports</code> hooks, <code>&lt;top&gt;.def</code>, <code>&lt;top&gt;.routed.v</code>, <code>&lt;top&gt;.routed.pwr.v</code>, <code>&lt;top&gt;.routed.sdc</code>, <code>&lt;top&gt;.&lt;corner&gt;.routed.sdc</code>, <code>&lt;top&gt;.routed.odb</code> and, with <code>harden: true</code>, <code>abstract/</code>; and after OpenROAD exits, <code>worst_paths.rpt</code> and <code>fanout.rpt</code>. Other names are in <a class="" href="/rtl_buddy/dev/concepts/pnr/#inspect-artefacts">Inspect artefacts</a>. Every run first deletes files ending in <code>.def</code>, <code>.routed.v</code>, <code>.routed.pwr.v</code>, <code>.routed.sdc</code>, <code>.routed.odb</code>, <code>.routed.spef</code>, <code>.gds</code> or <code>.png</code>, so name a hook&#x27;s files otherwise.</p>
+<p>Hook files are inputs of checkpoints and hardened abstracts. rb does not follow <code>source</code>, so list files the SDC or a hook sources under <code>inputs:</code>, relative to <code>pnr.yaml</code>:</p>
+<div class="language-yaml codeBlockContainer_Ckt0 theme-code-block" style="--prism-color:#393A34;--prism-background-color:#f6f8fa"><div class="codeBlockContent_QJqH"><pre tabindex="0" class="prism-code language-yaml codeBlock_bY9V thin-scrollbar" style="color:#393A34;background-color:#f6f8fa"><code class="codeBlockLines_e6Vv"><div class="token-line" style="color:#393A34"><span class="token plain">    </span><span class="token key atrule" style="color:#00a4db">inputs</span><span class="token punctuation" style="color:#393A34">:</span><span class="token plain"> </span><span class="token punctuation" style="color:#393A34">[</span><span class="token plain">scripts/window.tcl</span><span class="token punctuation" style="color:#393A34">]</span><br></div></code></pre></div></div>
+<p>Each is fingerprinted by path and content with the hooks: editing one, or listing another in its place, refuses a <code>--resume</code> and makes a hardened abstract stale. <code>rb pnr</code> fails before any run starts when a run it would run lists a missing file.</p>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="flow-reference">Flow reference<a href="#flow-reference" class="hash-link" aria-label="Direct link to Flow reference" title="Direct link to Flow reference" translate="no">​</a></h2>
+<p>Open the generated <code>pnr.tcl</code> to see the commands for a particular run. Use the <a href="#run-tcl-hooks" class="">hook table</a> to choose where your Tcl runs. The last global connection precedes <code>stage-end</code> hooks, and the checkpoint follows them. If a place hook leaves illegal placement, the stage fails before writing the checkpoint or starting CTS.</p>
+<p>Look in <code>pnr.log</code> for the session&#x27;s end marker (<code>&gt;&gt;&gt; DONE</code>, <code>&gt;&gt;&gt; End of stage &lt;NN&gt;_&lt;stage&gt;</code>, <code>&gt;&gt;&gt; STOPPED after &lt;stage&gt;</code>, or a post-route round marker). A missing marker gives <code>fail_stage: incomplete</code> before any verdict on the design.</p>
+<p>Read <code>stage_end</code> events in <code>progress.jsonl</code>, or <code>resources</code> in the manifest, for wall time, CPU time, and peak memory. In a one-session run, a stage&#x27;s peak includes memory earlier stages left resident. <a href="#compare-timing-across-stages" class="">Compare timing across stages</a></p></div><footer class="theme-doc-footer docusaurus-mt-lg"><div class="row margin-top--sm theme-doc-footer-edit-meta-row"><div class="col noPrint_WFHX"><a href="https://github.com/rtl-buddy/rtl_buddy/edit/main/docs/concepts/pnr-runs.md" target="_blank" rel="noopener noreferrer" class="theme-edit-this-page"><svg fill="currentColor" height="20" width="20" viewBox="0 0 40 40" class="iconEdit_Z9Sw" aria-hidden="true"><g><path d="m34.5 11.7l-3 3.1-6.3-6.3 3.1-3q0.5-0.5 1.2-0.5t1.1 0.5l3.9 3.9q0.5 0.4 0.5 1.1t-0.5 1.2z m-29.5 17.1l18.4-18.5 6.3 6.3-18.4 18.4h-6.3v-6.2z"></path></g></svg>Edit this page</a></div><div class="col lastUpdated_JAkA"><span class="theme-last-updated">Last updated<!-- --> on <b><time datetime="2026-12-03T09:07:04.000Z" itemprop="dateModified">Dec 3, 2026</time></b> by <b>Xie Jiacheng</b></span></div></div></footer></article><nav class="docusaurus-mt-lg pagination-nav" aria-label="Docs pages"><a class="pagination-nav__link pagination-nav__link--prev" href="/rtl_buddy/dev/concepts/pnr-timing/"><div class="pagination-nav__sublabel">Previous</div><div class="pagination-nav__label">Improve Placement, Timing, and Routing</div></a><a class="pagination-nav__link pagination-nav__link--next" href="/rtl_buddy/dev/concepts/pnr-hierarchy/"><div class="pagination-nav__sublabel">Next</div><div class="pagination-nav__label">Harden and Assemble Blocks</div></a></nav></div></div><div class="col col--3"><div class="tableOfContents_bqdL thin-scrollbar theme-doc-toc-desktop"><ul class="table-of-contents table-of-contents__left-border"><li><a href="#run-stages-as-separate-sessions" class="table-of-contents__link toc-highlight">Run stages as separate sessions</a><ul><li><a href="#accept-a-change-on-resume" class="table-of-contents__link toc-highlight">Accept a change on resume</a></li></ul></li><li><a href="#keep-stage-checkpoints" class="table-of-contents__link toc-highlight">Keep stage checkpoints</a></li><li><a href="#compare-timing-across-stages" class="table-of-contents__link toc-highlight">Compare timing across stages</a></li><li><a href="#dispatch-the-stages-to-slurm" class="table-of-contents__link toc-highlight">Dispatch the stages to Slurm</a></li><li><a href="#run-several-pr-calls-at-once" class="table-of-contents__link toc-highlight">Run several P&amp;R calls at once</a><ul><li><a href="#what-a-tagged-call-reads" class="table-of-contents__link toc-highlight">What a tagged call reads</a></li><li><a href="#lock-order" class="table-of-contents__link toc-highlight">Lock order</a></li><li><a href="#synthesis-under-a-tag" class="table-of-contents__link toc-highlight">Synthesis under a tag</a></li><li><a href="#export-and-read-tagged-results" class="table-of-contents__link toc-highlight">Export and read tagged results</a></li></ul></li><li><a href="#openroad-threads" class="table-of-contents__link toc-highlight">OpenROAD threads</a></li><li><a href="#run-tcl-hooks" class="table-of-contents__link toc-highlight">Run Tcl hooks</a></li><li><a href="#flow-reference" class="table-of-contents__link toc-highlight">Flow reference</a></li></ul></div></div></div></div></main></div></div></div><footer class="theme-layout-footer footer footer--dark"><div class="container container-fluid"><div class="row footer__links"><div class="theme-layout-footer-column col footer__col"><div class="footer__title">Documentation</div><ul class="footer__items clean-list"><li class="footer__item"><a class="footer__link-item" href="/rtl_buddy/dev/quickstart/">Quick Start</a></li><li class="footer__item"><a class="footer__link-item" href="/rtl_buddy/dev/reference/cli/">CLI Reference</a></li><li class="footer__item"><a class="footer__link-item" href="/rtl_buddy/dev/agents/#local-docs-access">Agent access</a></li></ul></div><div class="theme-layout-footer-column col footer__col"><div class="footer__title">Project</div><ul class="footer__items clean-list"><li class="footer__item"><a href="https://github.com/rtl-buddy/rtl_buddy" target="_blank" rel="noopener noreferrer" class="footer__link-item">GitHub<svg width="13.5" height="13.5" aria-label="(opens in new tab)" class="iconExternalLink_nPIU"><use href="#theme-svg-external-link"></use></svg></a></li><li class="footer__item"><a href="https://pypi.org/project/rtl-buddy/" target="_blank" rel="noopener noreferrer" class="footer__link-item">PyPI<svg width="13.5" height="13.5" aria-label="(opens in new tab)" class="iconExternalLink_nPIU"><use href="#theme-svg-external-link"></use></svg></a></li></ul></div><div class="theme-layout-footer-column col footer__col"><div class="footer__title">For agents</div><ul class="footer__items clean-list"><li class="footer__item"><a href="https://rtl-buddy.github.io/rtl_buddy/dev/llms.txt" target="_blank" rel="noopener noreferrer" class="footer__link-item">llms.txt<svg width="13.5" height="13.5" aria-label="(opens in new tab)" class="iconExternalLink_nPIU"><use href="#theme-svg-external-link"></use></svg></a></li><li class="footer__item"><a href="https://rtl-buddy.github.io/rtl_buddy/dev/agent/catalog.json" target="_blank" rel="noopener noreferrer" class="footer__link-item">Catalog JSON<svg width="13.5" height="13.5" aria-label="(opens in new tab)" class="iconExternalLink_nPIU"><use href="#theme-svg-external-link"></use></svg></a></li></ul></div></div><div class="footer__bottom text--center"><div class="footer__copyright">Copyright © 2026 RTL Buddy contributors.</div></div></div></footer></div>
+</body>
+</html>

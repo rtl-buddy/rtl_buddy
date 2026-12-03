@@ -617,6 +617,18 @@
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/fpga/configure-fpgayaml.md"
         },
         {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/fpga/#run-one-suite-or-a-regression",
+          "slug": "run-one-suite-or-a-regression",
+          "title": "Run one suite or a regression",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/fpga/run-one-suite-or-a-regression.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/fpga/#set-up-openxc7",
+          "slug": "set-up-openxc7",
+          "title": "Set up openXC7",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/fpga/set-up-openxc7.md"
+        },
+        {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/fpga/#measure-a-block-out-of-context",
           "slug": "measure-a-block-out-of-context",
           "title": "Measure a block out of context",
@@ -627,12 +639,6 @@
           "slug": "share-parts-with-platforms",
           "title": "Share parts with platforms",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/fpga/share-parts-with-platforms.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/fpga/#run-one-suite-or-a-regression",
-          "slug": "run-one-suite-or-a-regression",
-          "title": "Run one suite or a regression",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/fpga/run-one-suite-or-a-regression.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/fpga/#read-timing-and-quality-results",
@@ -1171,20 +1177,26 @@
       "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/concepts/plugins.md"
     },
     {
-      "description": "Run OpenROAD place-and-route on a synthesised netlist with rb pnr, read and debug the result, and control the floorplan, pad ring, timing repair, long runs, GDS export and hardened blocks.",
+      "description": "Run OpenROAD place-and-route on a mapped netlist, read the timing and routing results, and export a layout.",
       "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/",
       "sections": [
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#terms",
-          "slug": "terms",
-          "title": "Terms",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr/terms.md"
-        },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#run-pr-on-a-block",
           "slug": "run-pr-on-a-block",
           "title": "Run P&R on a block",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr/run-pr-on-a-block.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#choose-your-next-pr-task",
+          "slug": "choose-your-next-pr-task",
+          "title": "Choose your next P&R task",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr/choose-your-next-pr-task.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#set-up-a-run-for-your-design",
+          "slug": "set-up-a-run-for-your-design",
+          "title": "Set up a run for your design",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr/set-up-a-run-for-your-design.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#interpret-results",
@@ -1209,6 +1221,24 @@
           "slug": "fix-a-failed-run",
           "title": "Fix a failed run",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr/fix-a-failed-run.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#stream-out-gds-and-png",
+          "slug": "stream-out-gds-and-png",
+          "title": "Stream out GDS and PNG",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr/stream-out-gds-and-png.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#export-a-saved-result",
+          "slug": "export-a-saved-result",
+          "title": "Export a saved result",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr/export-a-saved-result.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#terms",
+          "slug": "terms",
+          "title": "Terms",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr/terms.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#configure-the-physical-platform",
@@ -1239,42 +1269,6 @@
           "slug": "gate-signoff",
           "title": "Gate signoff",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr/gate-signoff.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#tune-placement-clock-tree-and-repair",
-          "slug": "tune-placement-clock-tree-and-repair",
-          "title": "Tune placement, clock tree and repair",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr/tune-placement-clock-tree-and-repair.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#check-and-repair-slew-at-output-ports",
-          "slug": "check-and-repair-slew-at-output-ports",
-          "title": "Check and repair slew at output ports",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr/check-and-repair-slew-at-output-ports.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#repair-timing-after-cts",
-          "slug": "repair-timing-after-cts",
-          "title": "Repair timing after CTS",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr/repair-timing-after-cts.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#repair-timing-after-routing",
-          "slug": "repair-timing-after-routing",
-          "title": "Repair timing after routing",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr/repair-timing-after-routing.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#tune-global-routing",
-          "slug": "tune-global-routing",
-          "title": "Tune global routing",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr/tune-global-routing.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#probe-a-floorplan",
-          "slug": "probe-a-floorplan",
-          "title": "Probe a floorplan",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr/probe-a-floorplan.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#shape-the-floorplan",
@@ -1311,6 +1305,42 @@
           "slug": "plan-the-power-grid",
           "title": "Plan the power grid",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr/plan-the-power-grid.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#probe-a-floorplan",
+          "slug": "probe-a-floorplan",
+          "title": "Probe a floorplan",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr/probe-a-floorplan.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#tune-placement-clock-tree-and-repair",
+          "slug": "tune-placement-clock-tree-and-repair",
+          "title": "Tune placement, clock tree and repair",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr/tune-placement-clock-tree-and-repair.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#check-and-repair-slew-at-output-ports",
+          "slug": "check-and-repair-slew-at-output-ports",
+          "title": "Check and repair slew at output ports",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr/check-and-repair-slew-at-output-ports.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#repair-timing-after-cts",
+          "slug": "repair-timing-after-cts",
+          "title": "Repair timing after CTS",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr/repair-timing-after-cts.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#tune-global-routing",
+          "slug": "tune-global-routing",
+          "title": "Tune global routing",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr/tune-global-routing.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#repair-timing-after-routing",
+          "slug": "repair-timing-after-routing",
+          "title": "Repair timing after routing",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr/repair-timing-after-routing.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#run-tcl-hooks",
@@ -1355,18 +1385,6 @@
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr/run-several-pr-calls-at-once.md"
         },
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#stream-out-gds-and-png",
-          "slug": "stream-out-gds-and-png",
-          "title": "Stream out GDS and PNG",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr/stream-out-gds-and-png.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#export-a-saved-result",
-          "slug": "export-a-saved-result",
-          "title": "Export a saved result",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr/export-a-saved-result.md"
-        },
-        {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#harden-a-block",
           "slug": "harden-a-block",
           "title": "Harden a block",
@@ -1396,6 +1414,240 @@
       "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/concepts/pnr.md"
     },
     {
+      "description": "Choose the process and cell libraries, size the core, and plan macros, pins, pads, and power for OpenROAD place-and-route.",
+      "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-floorplan/",
+      "sections": [
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-floorplan/#configure-the-physical-platform",
+          "slug": "configure-the-physical-platform",
+          "title": "Configure the physical platform",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-floorplan/configure-the-physical-platform.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-floorplan/#pdk-setup-notes",
+          "slug": "pdk-setup-notes",
+          "title": "PDK setup notes",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-floorplan/pdk-setup-notes.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-floorplan/#shape-the-floorplan",
+          "slug": "shape-the-floorplan",
+          "title": "Shape the floorplan",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-floorplan/shape-the-floorplan.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-floorplan/#build-a-rectilinear-block",
+          "slug": "build-a-rectilinear-block",
+          "title": "Build a rectilinear block",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-floorplan/build-a-rectilinear-block.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-floorplan/#place-macros",
+          "slug": "place-macros",
+          "title": "Place macros",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-floorplan/place-macros.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-floorplan/#place-io-pins",
+          "slug": "place-io-pins",
+          "title": "Place IO pins",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-floorplan/place-io-pins.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-floorplan/#place-a-pad-ring",
+          "slug": "place-a-pad-ring",
+          "title": "Place a pad ring",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-floorplan/place-a-pad-ring.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-floorplan/#plan-the-power-grid",
+          "slug": "plan-the-power-grid",
+          "title": "Plan the power grid",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-floorplan/plan-the-power-grid.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-floorplan/#probe-a-floorplan",
+          "slug": "probe-a-floorplan",
+          "title": "Probe a floorplan",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-floorplan/probe-a-floorplan.md"
+        }
+      ],
+      "slug": "concepts/pnr-floorplan",
+      "title": "Configure a Floorplan",
+      "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/concepts/pnr-floorplan.md"
+    },
+    {
+      "description": "Route child blocks, publish their physical and timing views, and use them in a parent design.",
+      "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-hierarchy/",
+      "sections": [
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-hierarchy/#build-the-template-design-from-two-blocks",
+          "slug": "build-the-template-design-from-two-blocks",
+          "title": "Build the template design from two blocks",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-hierarchy/build-the-template-design-from-two-blocks.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-hierarchy/#harden-a-block",
+          "slug": "harden-a-block",
+          "title": "Harden a block",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-hierarchy/harden-a-block.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-hierarchy/#assemble-hardened-blocks",
+          "slug": "assemble-hardened-blocks",
+          "title": "Assemble hardened blocks",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-hierarchy/assemble-hardened-blocks.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-hierarchy/#use-a-rectilinear-block-in-a-parent",
+          "slug": "use-a-rectilinear-block-in-a-parent",
+          "title": "Use a rectilinear block in a parent",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-hierarchy/use-a-rectilinear-block-in-a-parent.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-hierarchy/#forward-a-clock-through-a-hardened-block",
+          "slug": "forward-a-clock-through-a-hardened-block",
+          "title": "Forward a clock through a hardened block",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-hierarchy/forward-a-clock-through-a-hardened-block.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-hierarchy/#instance-a-parameterised-block",
+          "slug": "instance-a-parameterised-block",
+          "title": "Instance a parameterised block",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-hierarchy/instance-a-parameterised-block.md"
+        }
+      ],
+      "slug": "concepts/pnr-hierarchy",
+      "title": "Harden and Assemble Blocks",
+      "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/concepts/pnr-hierarchy.md"
+    },
+    {
+      "description": "Stop and resume an OpenROAD run, compare checkpoints, dispatch stages to Slurm, and run layout variants concurrently.",
+      "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-runs/",
+      "sections": [
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-runs/#run-stages-as-separate-sessions",
+          "slug": "run-stages-as-separate-sessions",
+          "title": "Run stages as separate sessions",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-runs/run-stages-as-separate-sessions.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-runs/#keep-stage-checkpoints",
+          "slug": "keep-stage-checkpoints",
+          "title": "Keep stage checkpoints",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-runs/keep-stage-checkpoints.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-runs/#compare-timing-across-stages",
+          "slug": "compare-timing-across-stages",
+          "title": "Compare timing across stages",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-runs/compare-timing-across-stages.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-runs/#dispatch-the-stages-to-slurm",
+          "slug": "dispatch-the-stages-to-slurm",
+          "title": "Dispatch the stages to Slurm",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-runs/dispatch-the-stages-to-slurm.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-runs/#run-several-pr-calls-at-once",
+          "slug": "run-several-pr-calls-at-once",
+          "title": "Run several P&R calls at once",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-runs/run-several-pr-calls-at-once.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-runs/#openroad-threads",
+          "slug": "openroad-threads",
+          "title": "OpenROAD threads",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-runs/openroad-threads.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-runs/#run-tcl-hooks",
+          "slug": "run-tcl-hooks",
+          "title": "Run Tcl hooks",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-runs/run-tcl-hooks.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-runs/#flow-reference",
+          "slug": "flow-reference",
+          "title": "Flow reference",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-runs/flow-reference.md"
+        }
+      ],
+      "slug": "concepts/pnr-runs",
+      "title": "Manage Long P&R Runs",
+      "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/concepts/pnr-runs.md"
+    },
+    {
+      "description": "Read place-and-route timing and electrical reports, set up timing corners, and tune placement, clock trees, and routing.",
+      "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-timing/",
+      "sections": [
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-timing/#set-wire-rc",
+          "slug": "set-wire-rc",
+          "title": "Set wire RC",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-timing/set-wire-rc.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-timing/#sign-off-at-several-corners",
+          "slug": "sign-off-at-several-corners",
+          "title": "Sign off at several corners",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-timing/sign-off-at-several-corners.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-timing/#read-setup-slack-on-a-design-with-latches",
+          "slug": "read-setup-slack-on-a-design-with-latches",
+          "title": "Read setup slack on a design with latches",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-timing/read-setup-slack-on-a-design-with-latches.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-timing/#find-the-critical-path-and-loaded-nets-in-the-rtl",
+          "slug": "find-the-critical-path-and-loaded-nets-in-the-rtl",
+          "title": "Find the critical path and loaded nets in the RTL",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-timing/find-the-critical-path-and-loaded-nets-in-the-rtl.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-timing/#tune-placement-clock-tree-and-repair",
+          "slug": "tune-placement-clock-tree-and-repair",
+          "title": "Tune placement, clock tree and repair",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-timing/tune-placement-clock-tree-and-repair.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-timing/#check-and-repair-slew-at-output-ports",
+          "slug": "check-and-repair-slew-at-output-ports",
+          "title": "Check and repair slew at output ports",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-timing/check-and-repair-slew-at-output-ports.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-timing/#repair-timing-after-cts",
+          "slug": "repair-timing-after-cts",
+          "title": "Repair timing after CTS",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-timing/repair-timing-after-cts.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-timing/#tune-global-routing",
+          "slug": "tune-global-routing",
+          "title": "Tune global routing",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-timing/tune-global-routing.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-timing/#repair-timing-after-routing",
+          "slug": "repair-timing-after-routing",
+          "title": "Repair timing after routing",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-timing/repair-timing-after-routing.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr-timing/#gate-signoff",
+          "slug": "gate-signoff",
+          "title": "Gate signoff",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr-timing/gate-signoff.md"
+        }
+      ],
+      "slug": "concepts/pnr-timing",
+      "title": "Improve Placement, Timing, and Routing",
+      "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/concepts/pnr-timing.md"
+    },
+    {
       "description": "Run OpenROAD gate-level power analysis from synthesis or P&R outputs using static, synthetic, SAIF, or VCD activity.",
       "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/power/",
       "sections": [
@@ -1406,16 +1658,28 @@
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/power/install-openroad.md"
         },
         {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/power/#run-power-analysis",
+          "slug": "run-power-analysis",
+          "title": "Run power analysis",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/power/run-power-analysis.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/power/#capture-saif-activity",
+          "slug": "capture-saif-activity",
+          "title": "Capture SAIF activity",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/power/capture-saif-activity.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/power/#interpret-results",
+          "slug": "interpret-results",
+          "title": "Interpret results",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/power/interpret-results.md"
+        },
+        {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/power/#choose-the-design-source",
           "slug": "choose-the-design-source",
           "title": "Choose the design source",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/power/choose-the-design-source.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/power/#extracted-parasitics",
-          "slug": "extracted-parasitics",
-          "title": "Extracted parasitics",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/power/extracted-parasitics.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/power/#define-power-runs",
@@ -1428,12 +1692,6 @@
           "slug": "select-activity",
           "title": "Select activity",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/power/select-activity.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/power/#capture-saif-activity",
-          "slug": "capture-saif-activity",
-          "title": "Capture SAIF activity",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/power/capture-saif-activity.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/power/#check-how-the-trace-was-used",
@@ -1454,6 +1712,12 @@
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/power/map-renamed-instances.md"
         },
         {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/power/#extracted-parasitics",
+          "slug": "extracted-parasitics",
+          "title": "Extracted parasitics",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/power/extracted-parasitics.md"
+        },
+        {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/power/#give-hard-macros-a-library",
           "slug": "give-hard-macros-a-library",
           "title": "Give hard macros a library",
@@ -1466,22 +1730,16 @@
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/power/read-the-unpowered-cell-warning.md"
         },
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/power/#run-power-analysis",
-          "slug": "run-power-analysis",
-          "title": "Run power analysis",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/power/run-power-analysis.md"
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/power/#run-a-power-regression",
+          "slug": "run-a-power-regression",
+          "title": "Run a power regression",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/power/run-a-power-regression.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/power/#read-a-tagged-pr-run",
           "slug": "read-a-tagged-pr-run",
           "title": "Read a tagged P&R run",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/power/read-a-tagged-pr-run.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/power/#interpret-results",
-          "slug": "interpret-results",
-          "title": "Interpret results",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/power/interpret-results.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/power/#pair-the-model-with-a-synthesis-run",
@@ -1572,6 +1830,12 @@
           "slug": "install-the-tools",
           "title": "Install the tools",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/release/install-the-tools.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/release/#try-a-release-before-archiving-it",
+          "slug": "try-a-release-before-archiving-it",
+          "title": "Try a release before archiving it",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/release/try-a-release-before-archiving-it.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/release/#what-is-protected-and-how",
@@ -1676,16 +1940,22 @@
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/signoff/install-the-sign-off-tools.md"
         },
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/signoff/#configure-the-pdk",
-          "slug": "configure-the-pdk",
-          "title": "Configure the PDK",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/signoff/configure-the-pdk.md"
-        },
-        {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/signoff/#write-a-sign-off-run",
           "slug": "write-a-sign-off-run",
           "title": "Write a sign-off run",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/signoff/write-a-sign-off-run.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/signoff/#read-the-results",
+          "slug": "read-the-results",
+          "title": "Read the results",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/signoff/read-the-results.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/signoff/#configure-the-pdk",
+          "slug": "configure-the-pdk",
+          "title": "Configure the PDK",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/signoff/configure-the-pdk.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/signoff/#choose-the-checks",
@@ -1704,12 +1974,6 @@
           "slug": "add-an-external-acceptance-check",
           "title": "Add an external acceptance check",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/signoff/add-an-external-acceptance-check.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/signoff/#read-the-results",
-          "slug": "read-the-results",
-          "title": "Read the results",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/signoff/read-the-results.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/signoff/#run-the-checks-on-slurm",
@@ -1811,16 +2075,34 @@
       "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/synthesis/",
       "sections": [
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/synthesis/#choose-a-backend",
-          "slug": "choose-a-backend",
-          "title": "Choose a backend",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/synthesis/choose-a-backend.md"
-        },
-        {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/synthesis/#install-the-tools",
           "slug": "install-the-tools",
           "title": "Install the tools",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/synthesis/install-the-tools.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/synthesis/#run-synthesis",
+          "slug": "run-synthesis",
+          "title": "Run synthesis",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/synthesis/run-synthesis.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/synthesis/#interpret-results",
+          "slug": "interpret-results",
+          "title": "Interpret results",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/synthesis/interpret-results.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/synthesis/#inspect-artefacts",
+          "slug": "inspect-artefacts",
+          "title": "Inspect artefacts",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/synthesis/inspect-artefacts.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/synthesis/#choose-a-backend",
+          "slug": "choose-a-backend",
+          "title": "Choose a backend",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/synthesis/choose-a-backend.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/synthesis/#define-synthesis-runs",
@@ -1905,24 +2187,6 @@
           "slug": "synthesize-hard-macros",
           "title": "Synthesize hard macros",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/synthesis/synthesize-hard-macros.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/synthesis/#run-synthesis",
-          "slug": "run-synthesis",
-          "title": "Run synthesis",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/synthesis/run-synthesis.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/synthesis/#interpret-results",
-          "slug": "interpret-results",
-          "title": "Interpret results",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/synthesis/interpret-results.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/synthesis/#inspect-artefacts",
-          "slug": "inspect-artefacts",
-          "title": "Inspect artefacts",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/synthesis/inspect-artefacts.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/synthesis/#troubleshooting",

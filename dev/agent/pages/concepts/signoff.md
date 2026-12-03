@@ -4,13 +4,11 @@ description: Check a finished layout with `rb signoff`, running the PDK's KLayou
 
 # Sign-off
 
-`rb signoff` checks a layout before tape-out. It reads the GDS and powered netlist of a finished `rb pnr` run, or a layout you name, and runs the checks the PDK configures: KLayout rule decks (DRC, antenna, density), Magic DRC, and LVS by Magic extraction compared with Netgen. A run can add external acceptance commands, such as a foundry's or shuttle's own precheck. The run ends with one verdict and a result for each check.
-
-Sign-off does not re-run P&R. It reads the run's `<top>.gds` and `<top>.routed.pwr.v`, so `rb pnr <run> -c <pnr.yaml> --gds` must have finished first.
+Use `rb signoff` to check a finished layout before tape-out. It reads the GDS layout and the netlist with its power connections. Run the checks for your process and, if needed, add your foundry or shuttle's acceptance command. The result shows which checks passed and which need attention.
 
 ## Install the sign-off tools
 
-The PDK checks need KLayout, Magic and Netgen on `PATH`. A run that uses only some checks needs only their tools. Check them with:
+The checks supplied by a process design kit (PDK) use KLayout, Magic and Netgen. Put the tools for your chosen checks on `PATH`. To check the tools for sign-off, run:
 
 ```bash
 rb tool-check --required-for signoff
@@ -18,42 +16,9 @@ rb tool-check --required-for signoff
 
 A check whose tool is missing ends in `ERROR` and names `rb tool-check --explain <tool>`. A PDK's KLayout decks may need a KLayout built with a recent Ruby; `rb tool-check --explain klayout` says what to check.
 
-## Configure the PDK
-
-The `signoff-tools:` block of a `cfg-pdks` entry names the decks and setup files. Each block is optional, and each one present makes checks available:
-
-| Block | Check names | What runs |
-|---|---|---|
-| `klayout.<deck>` | `klayout-<deck>` | `klayout -b -zz -r <runset>` with `input`, `topcell`, `report` and the deck's `defines` as `-rd name=value` |
-| `magic` | `magic-drc` | Magic reads the GDS, flattens the `flatglob` cells and runs `drc check` in `drc-style` |
-| `lvs` (needs `magic`) | `lvs` | Magic extracts a SPICE netlist from the GDS; Netgen compares it with the powered netlist using the PDK's setup |
-
-```yaml
-cfg-pdks:
-  - name: mypdk
-    # ...
-    signoff-tools:
-      env: {PDK_ROOT: /opt/pdks}
-      klayout:
-        drc:
-          runset: /opt/pdks/mypdk/libs.tech/klayout/drc/mypdk.drc
-          defines: {feol: true, beol: true}
-          cpus-define: threads
-        antenna:
-          runset: /opt/pdks/mypdk/libs.tech/klayout/drc/mypdk_antenna.drc
-      magic:
-        rcfile: /opt/pdks/mypdk/libs.tech/magic/mypdk.magicrc
-        flatglob: ["*_CDNS_*"]
-      lvs:
-        setup: /opt/pdks/mypdk/libs.tech/netgen/mypdk_setup.tcl
-        spice: /opt/pdks/mypdk/libs.ref/cells/spice/cells.spice
-```
-
-`env` is set for every sign-off tool and external check, for example the variables a Magic rc file reads. `cpus-define` names the deck define that receives the CPU count the check runs with. `spice` names the cell SPICE netlists: Magic reads them for port order and Netgen for the cells' contents. Every key is in the [YAML reference](../reference/yaml.md#signoffyaml).
-
 ## Write a sign-off run
 
-A `signoff.yaml` run names the P&R run to check, by name and `pnr.yaml`:
+Start with a completed `rb pnr <run> -c <pnr.yaml> --gds` run. Make sure its process design kit already defines the [checks to run](#configure-the-pdk). Save this example as `signoff/signoff.yaml` for a run named `chip_pnr` in `pnr/pnr.yaml`:
 
 ```yaml
 rtl-buddy-filetype: signoff_config
@@ -64,51 +29,15 @@ runs:
     pnr-path: ../pnr/pnr.yaml
 ```
 
+From the project root, run:
+
 ```bash
-rb signoff chip
+rb signoff chip -c signoff/signoff.yaml
 ```
 
-The layout is `<pnr dir>/artefacts/<run>/<top>.gds`, the netlist `<top>.routed.pwr.v`, and the PDK the one the P&R run's platform uses. To check a layout that `rb pnr` did not write, give `gds` and `pdk` instead, with `netlist` for LVS and `top` when the top cell is not named after the file.
+Look for `PASS` and the per-check verdicts in `signoff/artefacts/chip/result.json`. If a check reports `FAIL` or `ERROR`, read its report and log under `signoff/artefacts/chip/<check>/`. For a walkthrough with a complete template layout and shuttle checks, see [Tape Out on wafer.space](../wafer-space.md#check-the-gds-and-submit-it).
 
-## Choose the checks
-
-Without `checks:`, a run runs every check the PDK configures and every external check it defines, in that order. `checks:` lists the ones to run; a name the PDK and the run do not configure is a configuration error that lists the available ones. `--check <name>` on the command line narrows one invocation further. With a run name, a `--check` the run does not configure is an error; without one, each run in the suite runs the selected checks it configures and a run with none of them is `SKIP`.
-
-`advisory:` lists checks whose violations are reported but do not fail the run. Use it for a check the acceptance flow treats as informational. A check that cannot run (`ERROR`) still fails the run.
-
-```yaml
-    checks: [klayout-drc, klayout-antenna, magic-drc, lvs]
-    advisory: [magic-drc]
-```
-
-## Adjust a check for one run
-
-A run can change what the PDK sets for its own layout:
-
-- `klayout.<deck>.defines` merge over the deck's defines, key by key; `cpus-define` replaces the deck's.
-- `magic.flatglob` patterns are added to the PDK's, for cells whose internal geometry Magic should check flat.
-- `lvs.extract-unique`, `abstract-cells`, `flatten-cells`, `ignore-cells` and `short-resistor` replace the PDK's values.
-
-```yaml
-    klayout:
-      drc: {defines: {feol: false}}
-    magic:
-      flatglob: ["sram_*"]
-```
-
-## Add an external acceptance check
-
-An `external.<name>` entry runs a command on the layout. It passes when the command exits 0 and fails on any other exit status. The command is an argument list, or one string that `/bin/sh -c` runs:
-
-```yaml
-    external:
-      precheck:
-        command: [precheck, --input, "{gds}", --top, "{top}", --jobs, "{cpus}"]
-        cwd: /opt/precheck
-        env: {PRECHECK_MODE: strict}
-```
-
-`command`, `cwd` and `env` values may use `{gds}`, `{netlist}`, `{top}`, `{check_dir}` (the check's own artefact directory) and `{cpus}`; write `{{` and `}}` for literal braces. In a string command, each value goes in shell-quoted, so a path with spaces or shell characters stays one argument; write the placeholder without quotes of your own. A list command gets the values as they are. A relative `cwd` is relative to `signoff.yaml` after its placeholders are filled; without `cwd` the command runs in `{check_dir}`. Its output goes to `<check_dir>/<name>.log`. A command that cannot start, including a shell exit of 126 or 127, is an `ERROR`. The command inherits rb's environment, including the `PATH` of the Python environment rb runs from; a Python tool that starts `python3` itself needs its own environment first on `PATH`, for example `command: "PATH=/opt/precheck/.venv/bin:$PATH python precheck.py --input {gds}"`. An external check's name cannot be `lvs`, `magic-drc` or `dispatch`, or start with `klayout-` or `result.json`: those name built-in checks and the run's own files.
+The layout is `<pnr dir>/artefacts/<run>/<top>.gds`, the netlist `<top>.routed.pwr.v`, and the PDK the one the P&R run's platform uses. To check a layout produced by another flow, set `gds` and `pdk`. Set `netlist` for LVS and set `top` if the top cell has a different name from the file.
 
 ## Read the results
 
@@ -130,6 +59,56 @@ A check ends in one of three results:
 The run is `PASS` when no check is `ERROR` and every non-advisory check passed. A run that failed only on violations has no `fail_stage`; one with an `ERROR` check has `fail_stage` `dispatch`, `tool` or `setup`, the first of those that any check reached. `xfail` follows [Expected Failures](expected-failures.md) and never excuses an `ERROR`.
 
 `artefacts/<run>/result.json` holds the whole verdict. `rb --machine signoff` prints the same rows, with `checks`, `failed_checks`, `error_checks` and `advisory_failed_checks`, in the [machine envelope](../agents.md). A `--check` invocation replaces `result.json` with a verdict on the selected checks only, marked `partial: true` with `selected_checks` listing them; a full run's verdict has neither field. A run skipped by `--check` leaves `result.json` as it was.
+
+## Configure the PDK
+
+Set `signoff-tools:` on a `cfg-pdks` entry in `root_config.yaml`. Design-rule checks (DRC) look for shapes that break manufacturing rules. Layout versus schematic (LVS) compares the connections in the layout with the intended circuit.
+
+| Block | Check names | What you supply |
+|---|---|---|
+| `klayout.<deck>` | `klayout-<deck>` | One KLayout rule deck and any defines it needs |
+| `magic` | `magic-drc` | Magic startup file for the process |
+| `lvs` (needs `magic`) | `lvs` | Netgen setup and the cell SPICE netlists |
+
+Use the [PDK configuration example](../reference/yaml.md#pdk-sign-off-and-simulation-models) for exact keys and paths.
+
+## Choose the checks
+
+Without `checks:`, a run runs every check the PDK configures and every external check it defines, in that order. `checks:` lists the ones to run; a name the PDK and the run do not configure is a configuration error that lists the available ones. `--check <name>` on the command line narrows one invocation further. With a run name, a `--check` the run does not configure is an error; without one, each run in the suite runs the selected checks it configures and a run with none of them is `SKIP`.
+
+`advisory:` lists checks whose violations are reported but do not fail the run. Use it for a check the acceptance flow treats as informational. A check that cannot run (`ERROR`) still fails the run.
+
+```yaml
+    checks: [klayout-drc, klayout-antenna, magic-drc, lvs]
+    advisory: [magic-drc]
+```
+
+## Adjust a check for one run
+
+Set run-level overrides in `signoff.yaml`. For example, set a deck define or add a pattern for cells that Magic should flatten. See the [YAML reference](../reference/yaml.md#signoffyaml) for how each override applies.
+
+```yaml
+    klayout:
+      drc: {defines: {feol: false}}
+    magic:
+      flatglob: ["sram_*"]
+```
+
+## Add an external acceptance check
+
+An `external.<name>` entry runs an acceptance checker on the layout. Use an argument list or a shell command string:
+
+```yaml
+    external:
+      precheck:
+        command: [precheck, --input, "{gds}", --top, "{top}", --jobs, "{cpus}"]
+        cwd: /opt/precheck
+        env: {PRECHECK_MODE: strict}
+```
+
+In a shell command, leave placeholders unquoted so RTL Buddy can quote their values. Write `{{` and `}}` for literal braces. If the checker needs its own Python environment, put it first on `PATH`. The [YAML reference](../reference/yaml.md#signoffyaml) lists the placeholders, working directory rules, and reserved check names.
+
+Look for the command's output in `<check_dir>/<name>.log`. Exit 0 is `PASS`. A nonzero checker exit is `FAIL`. A launch failure, including exit 126 or 127 for a shell command, is `ERROR`.
 
 ## Run the checks on Slurm
 

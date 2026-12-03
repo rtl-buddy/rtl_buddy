@@ -1,18 +1,6 @@
 ## Configure xplr
 
-All `cfg-xplr` keys are optional:
-
-```yaml
-cfg-xplr:
-  commit-mode: auto
-  source-scope: ["."]
-  disk-high-watermark-gb: 50
-  disk-hard-cap-gb: 80
-  eviction-policy: keep-frontier
-  worktree-root: artefacts/xplr/worktrees
-```
-
-`rb xplr` needs only a `root_config.yaml` or a Git root and loads no builder or platform configuration. From elsewhere, anchor discovery explicitly:
+Set source pinning and storage policy in the optional [`cfg-xplr` block](https://rtl-buddy.github.io/rtl_buddy/dev/reference/yaml/#xplr-experiment-storage). `rb xplr` needs only a `root_config.yaml` or a Git root. To run from somewhere else, pass the project directory:
 
 ```bash
 rb xplr --root /path/to/project frontier

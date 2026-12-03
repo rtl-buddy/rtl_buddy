@@ -1,6 +1,6 @@
 ## Declare an experiment
 
-The manifest records the delta from its parent and the complete resolved state:
+List the settings you changed in `knobs`. Save the full set of settings in `config_snapshot` so you can reproduce the result. If you started from another experiment, name it as `parent`. For a first experiment, omit `parent` and start from your design's current settings.
 
 ```json
 {
@@ -27,9 +27,4 @@ The manifest records the delta from its parent and the complete resolved state:
 }
 ```
 
-- `knobs` is the change from `parent`; `config_snapshot` is the absolute state needed to reproduce or branch from the experiment.
-- Knob values are arbitrary JSON scalars. The optional `layer` is `source`, `flow` or `impl`.
-- Write `hypothesis` as one falsifiable sentence: what should move, in which direction, and why.
-- Give every changed knob a rationale tied to an earlier experiment, report or observation.
-- Set `parent` to the experiment you actually started from.
-- Keys are strict. An unknown field or schema violation exits 2 and names the invalid key and the allowed alternatives.
+Write a hypothesis you can check against the measured result. Tie each knob's rationale to an earlier result or observation. Knob values are JSON scalars, and the optional `layer` is `source`, `flow` or `impl`.

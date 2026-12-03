@@ -1,13 +1,6 @@
 ## Choose the mapped-run ABC script
 
-A Liberty-mapped run, which is every `tool: openroad` run and a `tool: yosys` run with a `platform` or `lib-paths`, maps logic to cells with one `abc -liberty` command. `abc-script` sets the ABC commands it runs, or names a preset: `default` or `delay`. The `default` preset is Yosys' default Liberty script without `dc2` and `&fraig -x`, a workaround listed in [Known Issues](https://rtl-buddy.github.io/rtl_buddy/dev/known-issues/#the-mapped-run-abc-script-leaves-out-two-steps-of-yosys-default):
-
-```text
-strash; scorr; dretime; strash; &get -n; &dch -f; &nf {D}; &put
-```
-
-- `dc2` rebuilds the log-depth carry networks that `techmap` produces for adders, negates and incrementers as ripple chains, so it is left out.
-- `&fraig -x` is a SAT sweep that allows up to a million solver conflicts per node. On deep arithmetic, such as a chain of wide multipliers, it ran for hours without finishing, so it is left out too. `scorr` still merges equivalent registers.
+Use `abc-script` to change ABC's commands when mapping to a Liberty library. `default` and `delay` select built-in presets. The default omits two Yosys steps that can turn adders into ripple chains or stall on deep arithmetic. [Known Issues](https://rtl-buddy.github.io/rtl_buddy/dev/known-issues/#the-mapped-run-abc-script-leaves-out-two-steps-of-yosys-default)
 
 Set another script in an effort, or for one run in `tool_overrides.yosys.abc_script`:
 
@@ -50,19 +43,8 @@ cfg-synth-platforms:
 - ABC maps the whole flattened module as one network, with one required time: the deepest arrival anywhere in the module. A `-D` target does not change this.
 - `&dch -f` adds structural choices, and `&nf` area recovery uses them to rebuild every adder with slack in that view as a low-area ripple chain. An adder off the module's critical path loses its log depth because of unrelated logic beside it.
 
-The `delay` preset is the `default` preset without `&dch -f`:
-
-```text
-strash; scorr; dretime; strash; &get -n; &nf {D}; &put
-```
+The `delay` preset omits `&dch -f` to keep those networks.
 
 When `abc-script` is unset and the `synth-args` of the run pass `-extra-map +/choices/<map>`, the run uses `delay` instead of `default` and logs `synth.abc_delay_preset` at INFO. Set `abc-script: default`, or a script, to keep choices.
 
-`delay` keeps such adders log-depth for more area, and it can lengthen the module's critical path, which no longer gets the choices. On sky130hd tt, a registered 32-bit Kogge-Stone adder beside two serial 32-bit multiply-adds:
-
-| Preset | adder path | module critical path | area |
-| --- | ---: | ---: | ---: |
-| `default` | 3.99 ns | 9.91 ns | 42952 |
-| `delay` | 1.89 ns | 10.79 ns | 46590 |
-
-Compare timing under both presets before keeping one. `delay` suits datapaths with many adders on separate register-to-register paths.
+`delay` can shorten the adder's path at the cost of area or a longer critical path elsewhere in the module. Compare both presets on your design.

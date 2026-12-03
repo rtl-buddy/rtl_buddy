@@ -1,10 +1,3 @@
 ## Use the exploration loop
 
-1. Read `frontier`; use `show` to recover a candidate's absolute configuration.
-2. Check `knob-effect` before retrying a knob, and `diff` when comparing neighbours.
-3. Form one hypothesis and apply one interpretable change outside xplr.
-4. Register the experiment with its parent, delta, rationale and snapshot.
-5. Run the real flow and attach the terminal outcome with directed metrics.
-6. Read the updated frontier and repeat.
-
-The ledger is the shared state, so another agent or machine can continue from the same records.
+Pick a candidate with `frontier` and recover its configuration with `show`. Use `knob-effect` before retrying a change and `diff` to compare related experiments. Apply one change you can evaluate and [record the result](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/xplr/#run-the-experiment-lifecycle) so another reader can continue.
