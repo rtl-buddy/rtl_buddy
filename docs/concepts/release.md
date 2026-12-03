@@ -25,7 +25,7 @@ release/
     tb/                     # the release testbench and its run script
 ```
 
-Define the design model, testbench and verification command in `release.yaml`. Use the [YAML reference](../reference/yaml.md#releaseyaml) to set package contents and file protection. Start with a trial to build and verify the package without archiving its name map or internal manifest. From the project root, run:
+Define the design model, testbench and verification command in `release.yaml`. Use the [YAML reference](../reference/yaml.md#releaseyaml) to set package contents and file protection. Start with a trial to build and verify the package without archiving its name map or internal manifest. Commit the release configuration and inputs, then run from a clean checkout at the project root:
 
 ```bash
 rb release -c release/acme_cut/release.yaml --trial

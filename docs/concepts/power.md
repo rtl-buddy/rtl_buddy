@@ -72,7 +72,7 @@ From the project root, run the static analysis after the mapped synthesis run ha
 rb power demo_power_static -c power/demo/power.yaml -l 1000
 ```
 
-Look for `PASS` and the `Total` row in `power/demo/artefacts/demo_power_static/power.rpt`. If the run fails, read `power.log` in the same directory. To measure a workload, [capture SAIF activity](#capture-saif-activity) or follow the [Features Tour's routed template example](../tour.md#analyze-power).
+Look for `PASS` in the summary, then open `power/demo/artefacts/demo_power_static/power.rpt` and find the `Total` row. If the run fails, read `power.log` in the same directory. To measure a workload, [capture SAIF activity](#capture-saif-activity) or follow the [Features Tour's routed template example](../tour.md#analyze-power).
 
 Use `--list` to see the suite's runs or run several suites with a regression manifest:
 

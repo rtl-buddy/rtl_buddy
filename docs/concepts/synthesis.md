@@ -38,14 +38,14 @@ uv run rb synth demo_tiny_alu_synth_generic -c synth/demo_tiny_alu/synth.yaml
 
 Look for `PASS` and `synth/demo_tiny_alu/artefacts/demo_tiny_alu_synth_generic/synth.rtlil`, the generic netlist. If the run fails, read `synth.log` beside it. For a netlist that layout can use, follow the [Features Tour's mapped synthesis example](../tour.md#synthesize).
 
-Use `--list` to see a suite's named runs. To run multiple synthesis suites, use a regression manifest:
+Use `--list` to see a suite's named runs. From the template root, you can also use its regression manifest to run the default synthesis suites.
 
 ```bash
-rb synth --list -c synth/demo_tiny_alu/synth.yaml
-rb synth-regression -c synth_regression.yaml --reg-level 1000
+uv run rb synth --list -c synth/demo_tiny_alu/synth.yaml
+uv run rb synth-regression -c synth_regression.yaml
 ```
 
-A regression manifest lists config files relative to itself:
+Add `--reg-level 1000` after setting up the additional synthesis tools and PDKs required by the template's mapped runs. A regression manifest lists config files relative to itself:
 
 ```yaml
 rtl-buddy-filetype: synth_reg_config
