@@ -29,7 +29,7 @@ Give each rule, schema, or workflow one canonical home and link to it elsewhere.
 
 Agents may fetch one section with `rb docs show slug#anchor`, so every H2 must make sense on its own.
 
-- Name the reader’s task or decision in the heading or step label. For “Check the slot in sign-off,” point to `signoff/demo_wafer_space_chip/signoff.yaml` and say to match the slot in both precheck commands to the layout run. [Tape Out on wafer.space](../wafer-space.md#start-your-own-design)
+- Name the reader’s task or decision in the heading. A heading such as “Find your simulation log” tells readers what they can do in that section.
 - Keep one topic per H2.
 - Start each section with its answer, then add commands, constraints, or examples.
 - Prefer short prose. Use lists for choices, procedures, and checklists. Use tables for comparison.
