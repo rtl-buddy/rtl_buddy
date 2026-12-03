@@ -156,7 +156,7 @@ If the submitting process dies, Slurm jobs may keep running. Use the same artefa
 
 Adoption needs the same tests, seeds, build settings and reservations. A fresh random-seed run can't adopt its previous jobs. A compile-only run can be adopted by another compile-only run.
 
-An orphaned coverage job can still write to `cov_dir/`. Cancel it if you want to start clean. A Slurm run with `warn` or `adopt` waits for a discovered coverage job before writing its own results. Check other run tags and local reruns yourself, because they can share that output directory. See [Orphaned jobs](../reference/yaml.md#orphaned-jobs).
+An orphaned coverage job can still write to `cov_dir/`. If only the coverage job survived, choose `warn` to wait for it or `cancel` to stop it. Adoption requires an interrupted test run. Check other run tags and local reruns yourself, because they can share that output directory. See [Orphaned jobs](../reference/yaml.md#orphaned-jobs).
 
 ## Retry license-queue timeouts
 
