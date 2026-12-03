@@ -55,7 +55,7 @@ From the project root, run the example:
 rb fpga demo_fpga -c fpga/demo/fpga.yaml -l 1000
 ```
 
-Look for `PASS` and `design_state: routed` in [machine output](#read-timing-and-quality-results). If the example fails, start with `fpga/demo/artefacts/demo_fpga/vivado.log`. If the run skips because Vivado is unavailable, run `rb tool-check --explain vivado`.
+Look for `PASS` beside `demo_fpga` in the summary. The `WNS` column shows the worst setup slack. If the example fails, start with `fpga/demo/artefacts/demo_fpga/vivado.log`. If the run skips because Vivado is unavailable, run `rb tool-check --explain vivado`.
 
 Without `--bitstream`, the flow stops after routing and reports (after synthesis and reports for an out-of-context run), and `bitstream` is `null`. When a bitstream is requested, Vivado downgrades the IP-oriented `NSTD-1` and `UCIO-1` bitgen blockers to warnings just before `write_bitstream`. `drc.rpt` keeps their original severities. Board projects should still constrain every pin.
 
