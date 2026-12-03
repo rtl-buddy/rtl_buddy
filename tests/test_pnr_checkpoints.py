@@ -19,6 +19,7 @@ import json
 import re
 import os
 import sys
+from importlib.resources import files
 from pathlib import Path
 from textwrap import dedent
 from unittest.mock import MagicMock
@@ -140,7 +141,9 @@ def test_flow_without_checkpoints_renders_the_template_unchanged(tmp_path):
     """Without `checkpoints:` the flow is byte-identical to the template render."""
     text = _render(tmp_path, None).read_text()
     assert '}\n\nputs ">>> Reading Liberty + LEF"' in text
-    assert "rb::ckpt" not in text
+    # The setup repair procedures record an event only where `rb::ckpt::emit` exists.
+    procs = files("rtl_buddy.pnr").joinpath("setup_repair.tcl").read_text()
+    assert "rb::ckpt" not in text.replace(procs, "")
     assert "progress.jsonl" not in text
     # The only trace is the one that keeps a failed global route's database.
     assert re.findall(r"trace add .*", text) == [

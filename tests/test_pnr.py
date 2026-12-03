@@ -4974,13 +4974,19 @@ def test_pnr_platform_accepts_a_layer_adjustment_at_either_bound(tmp_path, value
     assert platform.get_routing_layer_adjustment() == value
 
 
+#: The post-CTS repair without margins: setup, repeated by `rb::setup::repair`, then hold.
+_POST_CTS_SETUP_HOLD = (
+    "estimate_parasitics -placement\n"
+    "rb::setup::repair {cts} {} 3 0 {  } {repair_timing -setup}\n"
+    "repair_timing -hold\n"
+)
+
+
 def test_pnr_flow_without_the_knobs_repairs_as_orfs_does_and_keeps_the_router_default(
     tmp_path,
 ):
     text = _render_flow(tmp_path, _platform(_make_pdk_cfg(tmp_path)))
-    assert (
-        "estimate_parasitics -placement\nrepair_timing -setup\nrepair_timing -hold\n"
-    ) in text
+    assert _POST_CTS_SETUP_HOLD in text
     assert "set_global_routing_layer_adjustment" not in text
     assert "set_routing_layers" not in text
     assert (
@@ -5012,10 +5018,7 @@ def test_pnr_flow_repairs_hold_again_on_global_route_parasitics(tmp_path):
     ) in text
     assert text.index("global_route -end_incremental") < text.index(">>> Detail route")
     # The post-CTS repair still runs, on placement parasitics.
-    assert (
-        "estimate_parasitics -placement\nrepair_timing -setup\nrepair_timing -hold\n"
-        in text
-    )
+    assert _POST_CTS_SETUP_HOLD in text
 
 
 def test_pnr_flow_repairs_hold_only_after_cts_without_setup_repair(tmp_path):
@@ -5030,10 +5033,8 @@ def test_pnr_flow_repairs_hold_only_after_cts_without_setup_repair(tmp_path):
 def test_pnr_flow_repairs_setup_before_hold_after_cts(tmp_path):
     platform = _platform(_make_pdk_cfg(tmp_path), post_cts_setup_repair=True)
     text = _render_flow(tmp_path, platform)
-    assert (
-        "estimate_parasitics -placement\nrepair_timing -setup\nrepair_timing -hold\n"
-    ) in text
-    post_cts = text.index("repair_timing -setup\nrepair_timing -hold")
+    assert _POST_CTS_SETUP_HOLD in text
+    post_cts = text.index("{repair_timing -setup}\nrepair_timing -hold")
     assert text.index("clock_tree_synthesis") < post_cts
     # The repair buffers are legalized by the pass after it.
     assert post_cts < text.index(">>> Detail placement (legalize repair cells)")

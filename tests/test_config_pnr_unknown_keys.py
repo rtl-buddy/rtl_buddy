@@ -186,6 +186,7 @@ RUN_SIZED = {
     "cts-repair-clock-nets": {"max-wire-length": 1000},
     "post-cts-setup-repair": False,
     "floorplan-setup-repair": False,
+    "setup-repair-calls": 2,
     "cts-repair-clock-inverters": False,
     "global-route-antenna-repair": False,
     "detailed-route-antenna-repair": False,
@@ -348,6 +349,7 @@ PLATFORM_ONE_CORNER = {
         "max-buffer-percent": 40,
     },
     "floorplan-setup-repair": False,
+    "setup-repair-calls": 2,
     "cts-repair-clock-inverters": False,
     "global-route-antenna-repair": False,
     "detailed-route-antenna-repair": False,
@@ -454,6 +456,7 @@ def test_a_run_with_every_valid_key_loads(tmp_path):
             "routing-layer-adjustment, cts-buffer, cts-latency-balancing, "
             "cts-repair-clock-nets, cts-sink-clustering, cts-root-buffer, "
             "cts-obstruction-aware, post-cts-setup-repair, floorplan-setup-repair, "
+            "setup-repair-calls, "
             "cts-repair-clock-inverters, global-route-antenna-repair, "
             "detailed-route-antenna-repair, global-route-hold-repair, "
             "port-buffer, tapcell-tcl, cts-dont-use-cells, keep-sizing-vt, "
@@ -891,6 +894,7 @@ cfg-pnr-platforms:
             "cts-root-buffer, cts-obstruction-aware, "
             "cts-latency-balancing, cts-repair-clock-nets, "
             "post-cts-setup-repair, post-cts-repair, floorplan-setup-repair, "
+            "setup-repair-calls, "
             "cts-repair-clock-inverters, global-route-antenna-repair, "
             "detailed-route-antenna-repair, global-route-hold-repair, "
             "global-route-repair, post-route-repair, routing-layer-adjustment, cts-apply-ndr, "

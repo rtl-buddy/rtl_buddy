@@ -16,6 +16,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+from pnr_repair_support import _platform, _real_platform, _render
 from tcl_eval import _tcl_eval
 from test_pnr_checkpoints import (
     _HARNESS,
@@ -34,11 +35,6 @@ from rtl_buddy.config.pnr import (
     PnrFloorplanFile,
 )
 from rtl_buddy.config.pnr_global_route import GlobalRoute
-from rtl_buddy.config.pnr_platform import (
-    PnrPlatformConfig,
-    PnrPlatformConfigFile,
-    PnrRoutingLayersFile,
-)
 from rtl_buddy.config.pnr_repair import (
     HOLD_REPAIR_DROPPED,
     UNSET,
@@ -68,18 +64,6 @@ from rtl_buddy.tools.pnr_openroad import (
 )
 
 # -- configuration ---------------------------------------------------------------
-
-
-def _platform(pdk=None, **kw):
-    base = dict(
-        name="pl",
-        pdk="p",
-        cts_buffer="BUF",
-        routing_layers=PnrRoutingLayersFile(signal="metal2-metal6", clock="metal4"),
-    )
-    base.update(kw)
-    pdk = pdk or _pdk(Path("/project"))
-    return PnrPlatformConfig(PnrPlatformConfigFile(**base), lambda _name: pdk)
 
 
 def test_no_repair_block_runs_only_the_default_global_route_repair():
@@ -371,23 +355,6 @@ def test_stages_refuse_a_partial_checkpoint_list(tmp_path):
 # -- rendering -------------------------------------------------------------------
 
 
-def _render(tmp_path, platform, *, ps_per_unit=1.0, **overrides) -> str:
-    """The one-session `pnr.tcl` `platform` and the run's `overrides` render, with checkpoints armed (`checkpoints: []`)."""
-    pnr_cfg = replace(_pnr_cfg(tmp_path, ()), **overrides)
-    pnr_cfg.resolve_synth_cfg = MagicMock(
-        return_value=MagicMock(get_top=lambda: "demo_top", get_name=lambda: "s")
-    )
-    backend = OpenRoadPnr("demo/openroad", pnr_cfg, str(tmp_path), MagicMock())
-    backend._ps_per_unit = ps_per_unit
-    backend._ckpt_run_dir = str(tmp_path / "ck" / "run")
-    os.makedirs(backend._ckpt_run_dir, exist_ok=True)
-    return Path(backend._write_script(platform, pnr_cfg.get_floorplan())).read_text()
-
-
-def _real_platform(tmp_path, **kw):
-    return _platform(_pdk(tmp_path), **kw)
-
-
 #: The flow template's post-CTS repair before `post_cts_repair` replaced it.
 _BASE_POST_CTS = (
     "\n"
@@ -425,9 +392,10 @@ _BASE_HOLD_REPAIR = (
 def test_a_flow_without_repair_knobs_is_the_template_as_before(
     tmp_path, monkeypatch, kind, setup_repair, hold_shorthand
 ):
-    """Without the new knobs (the default global-route repair turned off unless `global-route-hold-repair: true` replaces it), every script a run writes is the earlier template's render, whole."""
+    """Without the new knobs (the default global-route repair turned off unless `global-route-hold-repair: true` replaces it, and one setup repair call), every script a run writes is the earlier template's render, whole."""
     platform = _real_platform(
         tmp_path,
+        setup_repair_calls=1,
         post_cts_setup_repair=setup_repair,
         global_route_hold_repair=hold_shorthand,
         **({} if hold_shorthand else {"global_route_repair": None}),
@@ -506,8 +474,10 @@ def test_global_route_repair_passes_margins_in_the_liberty_unit(
     )
     text = _render(tmp_path, platform, ps_per_unit=ps_per_unit)
     assert (
-        _GLOBAL_ROUTE_CMD + "if {[rb::has_rows]} {\n"
-        "rb::ckpt::stage_timing global_route before_repair\n"
+        _GLOBAL_ROUTE_CMD
+        + "if {[rb::has_rows]} {\n"
+        + files("rtl_buddy.pnr").joinpath("setup_repair.tcl").read_text()
+        + "rb::ckpt::stage_timing global_route before_repair\n"
         'puts ">>> Global-route repair (reroute incremental)"\n'
         "estimate_parasitics -global_routing\n"
         'puts ">>> Global-route repair: repair_design -slew_margin 20 '
@@ -518,7 +488,8 @@ def test_global_route_repair_passes_margins_in_the_liberty_unit(
         "detailed_placement\n" + _END_INCREMENTAL_CMD + "check_placement -verbose\n"
         f'puts ">>> Global-route repair: repair_timing -setup -setup_margin {setup} '
         f'(setup margin 0.2 ns in Liberty time unit {unit})"\n'
-        f"repair_timing -setup -setup_margin {setup}\n"
+        f"rb::setup::repair {{global_route}} {{}} 3 {setup} {{Global-route repair: }} "
+        f"{{repair_timing -setup -setup_margin {setup}}}\n"
         f'puts ">>> Global-route repair: repair_timing -hold -hold_margin {hold} '
         f"-setup_margin {setup} (hold margin 0.05 ns, setup margin 0.2 ns in Liberty "
         f'time unit {unit})"\n'
@@ -582,7 +553,8 @@ def test_a_full_reroute_routes_again_after_legalizing(tmp_path):
     text = _render(tmp_path, platform)
     assert (
         'puts ">>> Global-route repair: repair_timing -setup (setup margin 0 ns)"\n'
-        "repair_timing -setup\n"
+        "rb::setup::repair {global_route} {} 3 0 {Global-route repair: } "
+        "{repair_timing -setup}\n"
         "detailed_placement\n"
         "check_placement -verbose\n"
         'puts ">>> Global-route repair: global route"\n' + _GLOBAL_ROUTE_CMD
@@ -594,7 +566,7 @@ def test_a_run_repair_overrides_the_platform_in_the_flow(tmp_path):
     platform = _real_platform(tmp_path, global_route_hold_repair=True)
     gr = read_global_route_repair("run", {"setup-margin": 0.1})
     text = _render(tmp_path, platform.with_run_repairs(gr, UNSET, UNSET, "r"))
-    setup = text.index("repair_timing -setup -setup_margin 100\n")
+    setup = text.index("{repair_timing -setup -setup_margin 100}\n")
     assert setup < text.index("repair_timing -hold -setup_margin 100\n", setup)
 
 
@@ -955,7 +927,10 @@ def test_rounds_repair_until_timing_is_met(tmp_path, monkeypatch, stages):
     assert (run_dir / "06_post_route_repair.r2.repair.log").is_file()
     assert not (run_dir / "06_post_route_repair.r3.repair.log").exists()
     r2 = (run_dir / "06_post_route_repair.r2.repair.tcl").read_text()
-    assert "repair_timing -setup -setup_margin 0.15\n" in r2
+    assert (
+        "rb::setup::repair {post_route_repair} {2} 3 0.15 {Post-route repair round 2: } "
+        "{repair_timing -setup -setup_margin 0.15}\n"
+    ) in r2
     assert "remove_fillers\n" in r2
     assert "read_db [file join $RB_RUN_DIR 06_post_route_repair.r1.odb]" in r2
     assert re.search(r"^read_spef .*\.r1\.spef\]$", r2, re.MULTILINE)
@@ -990,7 +965,7 @@ def test_rounds_repair_until_timing_is_met(tmp_path, monkeypatch, stages):
         "\nread_spef ",
         "\nglobal_route -start_incremental\n",
         "\nrb::eco::repair 1 {\n",
-        "\nrepair_timing -setup",
+        "\nrb::setup::repair ",
         "\n}\n",
         "\ndetailed_placement",
         "\ncheck_placement -verbose\n",
@@ -1112,7 +1087,7 @@ def test_a_full_reroute_round_routes_the_unrouted_design_first(tmp_path, monkeyp
     (run_dir,) = _runs(artefacts)
     r1 = (run_dir / "06_post_route_repair.r1.repair.tcl").read_text()
     assert "(reroute full)" in r1
-    repair = r1.index("\nrepair_timing -setup")
+    repair = r1.index("\nrb::setup::repair ")
     # The repair's buffer trees come from a global route of the unrouted design.
     unroute = r1.index("\n[ord::get_db_block] destroyNetWires\n")
     route = r1.index("\nglobal_route -congestion_iterations")
@@ -1143,7 +1118,7 @@ def test_a_full_round_legalizes_after_repair_design_before_repair_timing(
     (run_dir,) = _runs(artefacts)
     r1 = (run_dir / "06_post_route_repair.r1.repair.tcl").read_text()
     design = r1.index("\nrepair_design -slew_margin 50\n")
-    timing = r1.index("\nrepair_timing -setup")
+    timing = r1.index("\nrb::setup::repair ")
     between = r1[design:timing]
     assert "legalize after repair_design" in between
     assert between.index("global_route -start_incremental") < between.index(
@@ -1345,7 +1320,7 @@ def test_an_eco_round_overrides_design_is_routed_around_its_repairs_only(
     # No legalize between the repairs: they build buffer trees from Steiner trees.
     assert commands == [
         "repair_design",
-        "repair_timing",
+        "rb::setup::repair",
         "rb::rc::ideal",
         "repair_timing",
     ]
@@ -3757,7 +3732,7 @@ def test_a_round_applies_the_timing_wire_rc_before_its_timing_repairs(
         "\nrb::rc::save\n",
         "\nrepair_design -slew_margin 20\n",
         "\nrb::rc::apply {layer {M5}} timing-wire-rc\n",
-        "\nrepair_timing -setup -setup_margin 0.1\nrb::rc::restore\n",
+        " {repair_timing -setup -setup_margin 0.1}\nrb::rc::restore\n",
     ]
     at = 0
     for text in order:
@@ -3869,7 +3844,7 @@ def test_a_round_repairs_at_the_wire_rc_and_designs_again_before_legalizing(
     order = [
         "\nrb::rc::save\n" + apply,
         "repair_design -slew_margin 20\n",
-        "\nrepair_timing -setup -setup_margin 0.1\n",
+        " {repair_timing -setup -setup_margin 0.1}\n",
         f"\nrb::rc::ideal {{ {hold} }}\n" if reroute == "eco" else f"\n{hold}\n",
         "after timing repair (wire-rc",
         "repair_design -slew_margin 20\nrb::rc::restore\n",
@@ -4143,11 +4118,13 @@ def test_the_electrical_round_repairs_the_best_round_s_violators(
     commands = [
         line
         for line in r2.splitlines()
-        if line.startswith(("repair_design", "repair_timing"))
+        if line.startswith(("repair_design", "repair_timing", "rb::setup::repair"))
     ]
     assert commands == [
         "repair_design -slew_margin 10 -cap_margin 5",
-        "repair_timing -setup -setup_margin 0.1",
+        "rb::setup::repair {post_route_repair} {2} 3 0.1 "
+        "{Post-route repair round 2 (electrical): } "
+        "{repair_timing -setup -setup_margin 0.1}",
         "repair_design -slew_margin 10 -cap_margin 5",
     ]
     assert "\ndetailed_placement" in r2 and "\ndetailed_route \\" in r2
@@ -4808,7 +4785,7 @@ def test_post_cts_repair_without_a_margin_renders_as_unset(tmp_path, block):
     assert _post_cts(unset) == (
         'puts ">>> Post-CTS timing repair"\n'
         "estimate_parasitics -placement\n"
-        "repair_timing -setup\n"
+        "rb::setup::repair {cts} {} 3 0 {  } {repair_timing -setup}\n"
         "repair_timing -hold\n"
         "\n"
         "# repair_timing inserts unlegalized buffers; without this pass the\n"
@@ -4832,7 +4809,8 @@ def test_post_cts_repair_passes_margins_in_the_liberty_unit(
         "estimate_parasitics -placement\n"
         f'puts ">>>   repair_timing -setup -setup_margin {setup} '
         f'(setup margin 0.05 ns in Liberty time unit {unit})"\n'
-        f"repair_timing -setup -setup_margin {setup}\n"
+        f"rb::setup::repair {{cts}} {{}} 3 {setup} {{  }} "
+        f"{{repair_timing -setup -setup_margin {setup}}}\n"
         f'puts ">>>   repair_timing -hold -hold_margin {hold} '
         f"-setup_margin {setup} (hold margin 0.01 ns, setup margin 0.05 ns in "
         f'Liberty time unit {unit})"\n'
@@ -4863,7 +4841,10 @@ def test_without_post_cts_setup_repair_the_hold_repair_keeps_the_setup_margin(
 def test_a_hold_margin_alone_repairs_setup_without_a_margin(tmp_path):
     platform = _real_platform(tmp_path, post_cts_repair={"hold-margin": 0.01})
     block = _post_cts(_render(tmp_path, platform))
-    assert 'puts ">>>   repair_timing -setup"\nrepair_timing -setup\n' in block
+    assert (
+        'puts ">>>   repair_timing -setup"\n'
+        "rb::setup::repair {cts} {} 3 0 {  } {repair_timing -setup}\n"
+    ) in block
     assert (
         'puts ">>>   repair_timing -hold -hold_margin 10 (hold margin 0.01 ns in '
         'Liberty time unit 1ps)"\nrepair_timing -hold -hold_margin 10\n'
@@ -4875,7 +4856,7 @@ def test_post_cts_margins_take_the_repair_options(tmp_path):
         tmp_path, post_cts_repair={"setup-margin": 0.05}, match_cell_footprint=True
     )
     block = _post_cts(_render(tmp_path, platform))
-    assert "\nrepair_timing -setup -setup_margin 50 -match_cell_footprint\n" in block
+    assert " {repair_timing -setup -setup_margin 50 -match_cell_footprint}\n" in block
     assert "\nrepair_timing -hold -setup_margin 50 -match_cell_footprint\n" in block
 
 
@@ -4963,10 +4944,10 @@ def test_max_buffer_percent_goes_to_each_hold_repair_only(tmp_path):
             },
         ),
     )
-    assert "\nrepair_timing -setup\nrepair_timing -hold -max_buffer_percent 40\n" in (
+    assert " {repair_timing -setup}\nrepair_timing -hold -max_buffer_percent 40\n" in (
         _post_cts(text)
     )
-    assert "\nrepair_timing -setup -setup_margin 200\n" in text
+    assert " {repair_timing -setup -setup_margin 200}\n" in text
     assert "\nrepair_timing -hold -setup_margin 200 -max_buffer_percent 35.5\n" in text
     shorthand = _render(
         tmp_path,

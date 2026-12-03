@@ -627,6 +627,13 @@ def abstract_config(pnr_cfg, platform) -> dict:
         ),
         **_repair_digest(platform),
         **_flow_steps_digest(platform),
+        # Emitted only above one call: abstracts hardened with one setup repair call
+        # go stale under the repeat, and `setup-repair-calls: 1` keeps their digest.
+        **(
+            {"setup_repair_calls": calls}
+            if (calls := platform.get_setup_repair_calls()) != 1
+            else {}
+        ),
         # Emitted only when set so existing digests do not change: the corners the post-route rounds judge each side at decide the round kept. `fail_on` is the effective gates, so equivalent configs share a digest.
         **(
             {

@@ -11,7 +11,7 @@ Use `rb --machine`. Read fields with `rb --machine docs show reference/yaml#pnry
 
 ## Set up a run
 
-- A `pnr.yaml` run needs `name`, `desc`, `synth` + `synth-path` (that synthesis must have written its netlist), `constraints` (SDC) and `platform` (a `cfg-pnr-platforms` entry in `root_config.yaml`). Paths are relative to `pnr.yaml`.
+- A `pnr.yaml` run needs `name`, `desc`, `synth` + `synth-path` (whose netlist must exist), `constraints` (SDC) and `platform` (a `cfg-pnr-platforms` entry in `root_config.yaml`). Paths are relative to `pnr.yaml`.
 - Process files and defaults live on the `cfg-pdks` entry (`pdn-config`, `rcx-rules`, `layer-rc-tcl`, `placement.*`, `dont-use-cells`, `match-cell-footprint`); the platform picks `corner` or `corners` and overrides knobs; the run overrides `placement:`, the repair blocks and the routing, CTS and tap-cell knobs.
 - Copy an existing run before writing one. List names with `rb --machine pnr --list -c <pnr.yaml>`.
 - Put extra Tcl in `hooks:` (fixed flow points) or `pin-constraints`, never in an edited `pnr.tcl` or the SDC.
@@ -41,10 +41,10 @@ rb --machine pnr-export <run> -c <pnr.yaml> --png [--run-tag <tag>]  # GDS/PNG o
 
 - `pnr` and `pnr-export` exit 0 when every result succeeds (`PASS`, `SKIP`, `XFAIL`, non-strict `XPASS`), 1 for any `FAIL` or strict `XPASS`, and 2 for a fatal configuration or environment error.
 - `PASS` means the flow finished, not that the design closed. Report `wns_*`, `tns_*`, `drc_count`, `max_*_violation_count` apart from it; `worst_paths.rpt`, `fanout.rpt` (`worst_path_*`, `max_net_fanout`) name the RTL.
-- Compare experiments on `routed_cell_count`, not `cell_count` (the input netlist).
-- `routed: false` (probe, `--stop-after`) means the numbers are a stage estimate; never report them as routed.
+- Compare experiments on `routed_cell_count`, not `cell_count` (input netlist).
+- `routed: false` (probe, `--stop-after`): the numbers are a stage estimate; never report them as routed.
 - Read qualifiers in `desc`: `pnr.no_wire_rc` (no pre-route wire RC; set it in `layer-rc-tcl` or a `session` hook; fixes `RSZ-0089`), electrical violators, a passed-over or failed post-route repair round, `GDS incomplete`, accepted stale abstracts.
-- Multi-corner: WNS fields are the worst over corners; `worst_setup_corner`, `worst_hold_corner` and `corners` give the breakdown. `<top>.<corner>.routed.sdc` is each corner's SDC.
+- Multi-corner: WNS fields are the worst over corners; `worst_setup_corner`, `worst_hold_corner` and `corners` break it down. `<top>.<corner>.routed.sdc` is each corner's SDC.
 - To make the verdict judge timing, DRCs or electrical violators, set a `signoff:` block on the platform or run (`rb --machine docs show concepts/pnr-timing#gate-signoff`); `signoff` in the result gives each gate's values and verdict. A gate that cannot be measured (setup unconstrained, no DRC report, an electrical count missing) fails.
 - `post_route_repair.kept_round`, `stop` and `reason` say what the repair rounds achieved.
 - Stream-out: `gds_status`, `gds_missing_cells`, `gds_seal_ring`, `gds_metal_fill`. In `gds-mode: preview` a missing cell or failed step only qualifies the `PASS`; in `strict` and `pnr-export` an undelivered export is a `FAIL`.
@@ -53,7 +53,7 @@ rb --machine pnr-export <run> -c <pnr.yaml> --png [--run-tag <tag>]  # GDS/PNG o
 
 1. Read `desc` and `fail_stage`. Any `fail_stage` means the run failed before a design verdict; `xfail:` does not excuse it.
 2. Look the message or `fail_stage` up in `concepts/pnr#fix-a-failed-run`.
-3. Read `artefacts/<run>/pnr.log` from the last `>>> ` step marker; for staged runs the per-stage logs are in `checkpoints/<run-id>/`.
+3. Read `artefacts/<run>/pnr.log` from the last `>>> ` step marker; staged runs log each stage in `checkpoints/<run-id>/`.
 
 Frequent cases:
 
@@ -65,6 +65,7 @@ Frequent cases:
 - Macro pins in `electrical.rpt`, such as SRAM inputs with a tight `max_transition`: `placement.macro-pin-limits`; `macro_pin_unmet_count` counts the pins it could not fix.
 - Clock tree: a run sets `cts-sink-clustering`, `cts-root-buffer`, `cts-obstruction-aware` and `cts-repair-clock-nets` without a platform of its own. `CTS-0080`: `cts-sink-clustering: false`, or `cts-obstruction-aware: false` on a block with macros; that one fails setup on an OpenROAD without `-no_obstruction_aware`.
 - Post-route setup fails on paths post-CTS hold buffers padded: `post-cts-repair.setup-margin`.
+- `setup_repair` `stop: max_calls` hit the call cap: raise `setup-repair-calls`.
 - Slow output pins with 0 max-slew violators: ports have no limit unless the SDC sets `set_max_transition`, and `repair_design` never repairs a port's slew. Set it and `buffer-ports: {outputs: true, hold-outputs-at-pins: true}` (`concepts/pnr-timing#check-and-repair-slew-at-output-ports`).
 - `RB-DONT-USE-VIOLATION`: the netlist uses an excluded cell; fix synthesis, not P&R.
 
