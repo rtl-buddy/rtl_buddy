@@ -241,7 +241,7 @@ A constant `assign` inside a submodule can disappear when OpenROAD links a hiera
 
 ## An antenna violation left after repair does not fail `rb pnr`
 
-Check `drt_antennas.rpt` for `VIOLATED` even after P&R passes. The reported violations can fail a sign-off deck or shuttle precheck. Lower the routing layers' capacity with `routing-layer-adjustment` to spread the wires. rtl_buddy#1133 tracks this.
+`rb pnr` repairs antennas after routing but passes when violations remain. They are in the run's `drt_antennas.rpt` as `VIOLATED` lines; a sign-off antenna deck or a shuttle's precheck fails on them. Reduce the routing layers' capacity with `routing-layer-adjustment` to spread the wires, or check the report before sign-off. rtl_buddy#1133 tracks this.
 
 ## Unknown synthesis overrides are ignored after a warning
 
@@ -317,7 +317,7 @@ Before OpenROAD 26Q4, P&R warns `pnr.corner_modes_unsupported` and shares one SD
 
 ## rb power times every corner in one SDC mode
 
-A multi-corner power run uses the primary corner's SDC and reuses the first corner's reduced parasitics. For a corner's own figures, use a single-corner platform with `constraints:` set to `<top>.<corner>.routed.sdc`.
+On a multi-corner platform `rb power` reads one SDC, by default the P&R run's `<top>.routed.sdc` (the primary corner's), and the routed SPEF once for all corners. Every corner then uses the primary corner's generated-clock latencies, and the corners after the first reuse the first corner's reduced parasitics. For one corner's own figures, run `rb power` on a single-corner platform of that corner with `constraints:` set to `<top>.<corner>.routed.sdc`.
 
 ## Annotated activity on a macro's outputs is not used
 
