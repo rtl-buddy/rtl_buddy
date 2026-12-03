@@ -8,13 +8,16 @@ Use `rb hub` to browse the design in your browser and keep the schematic, wavefo
 
 ## Quick start
 
-Install `rtl-buddy-sch` for the schematic, then start the hub from your project root. Live waveform integration also needs the RTL Buddy build of Surfer. [Installation](../install.md#external-tools-by-feature) · [Waveform Viewer](wave.md)
+Open the example ALU subsystem in the schematic. Set up the project template with `uv sync --locked --python 3.11`. The template installs the schematic renderer. Put Verible's `verible-verilog-syntax` on `PATH`, then run this from the template root. [Set up the project template](../tour.md#follow-along) · [Install Verible](../install.md#external-tools-by-feature)
 
 ```bash
-uv run rb hub start --serve-viewer
+uv run rb hub start --serve-viewer --model demo_tiny_alu_subsys_top \
+    --models-file design/demo_tiny_alu_subsys/models.yaml
 ```
 
-Open the printed `http://127.0.0.1:<http_port>/` URL. The landing page shows which views are ready. If a card is disabled, follow the command on that card to produce its data, then reload.
+Open the printed `http://127.0.0.1:<http_port>/` URL and choose **Schematic**. Expand `u_compute` in the instance tree to find the ALU. If the hub reports that it cannot render the model, check the renderer and Verible. [Check the renderer setup](hier.md#install-the-renderer) · [GUI Features](../gui-features.md#follow-a-block-in-the-schematic)
+
+The landing page shows which views are ready. If a card is disabled, follow the command on that card to produce its data, then reload.
 
 | Route | App |
 | --- | --- |
@@ -35,7 +38,7 @@ uv run rb hub stop
 
 ## Start with a model or testbench
 
-From the project root, choose which model to see as soon as you open the schematic. Replace the example name and path with the model and file you use.
+Install `rtl-buddy-sch` to render designs in your own project. From the project root, use `rb hub start --serve-viewer` to choose a model in the browser, or pass a model name to open it at startup. Replace the example name and path with the model and file you use. [Installation](../install.md#external-tools-by-feature)
 
 ```bash
 rb hub start --serve-viewer --model ip_demo_tiny_npu
@@ -45,83 +48,9 @@ rb hub start --serve-viewer --model ip_demo_tiny_npu \
 
 Use `--model` with `--serve-viewer`. Without `--models-file`, the hub searches for a unique model across the project. If it finds zero or several matches, it reports the candidates. Pass `--models-file` when names overlap.
 
-Use the browser’s model or test picker to switch designs while the hub runs. To switch or list views from a client, use these endpoints.
-
-- `GET /models` lists models and their view status.
-- `GET /view.json?model=NAME` builds or reuses the model's view and activates it.
-- `GET /tests` lists runnable testbench views.
-- `GET /view.json?test=NAME` builds and activates a view rooted at the test's testbench.
+Use the browser’s model or test picker to switch designs while the hub runs.
 
 The hub caches views. Restart it after changing RTL. If a build fails, the hub reports the failure and leaves the requested view unavailable.
-
-## Diagnose view errors
-
-When a schematic fails to load, use the `error.kind` in the JSON from `GET /view.json` to choose a recovery.
-
-| Kind | Meaning | Recovery |
-| --- | --- | --- |
-| `view_generation_failed` | Filelist, parse or elaboration failed. | Read `log_tail` or `log_path`, fix the model, then request it again. |
-| `unknown_model` | No unique matching model exists. | Correct the name or pass `--models-file`. |
-| `no_active_model` | No model or prebuilt view is selected. | Request `?model=NAME` or start with `--model`. |
-| `no_project_root` | The hub cannot find project configuration. | Start inside the project. |
-
-## Discovery and configuration
-
-The running hub writes `.rtl-buddy/hub.json` with its process ID, TCP address, and HTTP port. Connected apps find it by walking up from their working directory. For an app outside the project tree, set `RTL_BUDDY_HUB=<host>:<port>` to the `tcp` address in `hub.json`.
-
-To choose ports, a log file, or signal-name mappings, create `.rtl-buddy/hub.toml` in the project.
-
-```toml
-[hub]
-listen_port = 0
-http_port = 0
-log_path = ".rtl-buddy/hub.log"
-
-[mapping]
-tb_prefix = "tb.dut."
-view_json = ".rtl-buddy/view.json"
-
-[[mapping.signal_aliases]]
-wave = "tb.legacy_dut.clk"
-view = "tb.dut.clk"
-```
-
-Port `0` lets the OS choose a free port. Relative paths resolve from the project root. Signal aliases apply before `tb_prefix` is removed. Use `[hub]` and `[mapping]` as the top-level sections. Unknown sections cause an error, and unknown keys within those sections are ignored. Check edits with `rb hub config validate`.
-
-## Connect peers
-
-Each browser pane, editor adapter, or command connects to the hub as a client. A client handles its own connection and reconnection.
-
-| Peer | Origin | Transport |
-| --- | --- | --- |
-| Schematic | `view` | WebSocket `/ws` |
-| Graph pane | `graph` | WebSocket `/ws` |
-| Coverage pane | `cov` | WebSocket `/ws` |
-| Synth+power pane | `phys` | WebSocket `/ws` |
-| `rb wave` bridge | `wave` | Line-delimited JSON over TCP |
-| Editor adapter | `src` | Line-delimited JSON over TCP |
-| `rb hub send` | `cli` | One-shot TCP client |
-
-The hub allows one client for each origin in the table. A second tab for the same app takes over the connection. To use the first tab again, take the connection back there. `rb hub status` lists origins by protocol name (`view`, `graph`, `phys`), and the browser labels the same apps `sch`, `gph`, and `phy`.
-
-## Drive the hub from the CLI
-
-Send an action to a running hub from a terminal or script. Use `state` to inspect the current selection before you change it.
-
-```bash
-rb hub send state
-rb hub send select demo_top.u_dma
-rb hub send open-source design/dma.sv:84
-rb hub send graph-focus module:dma_engine
-rb hub send cov-focus file:design/dma.sv --line 84
-rb hub send phys-focus module:dma_engine --metric area
-rb hub send wave-add tb.dut.req tb.dut.ready
-rb hub send capture --out schematic.png --format png
-```
-
-All verbs and arguments are in the [CLI reference](../reference/cli.md#hub-send).
-
-The hub remembers the latest selection and the latest graph, coverage, and physical focus. A focus sent before its app opens is delivered when the app connects. If an action exits non-zero, check the hub error for an unknown ID, a disconnected target, or a Surfer rejection.
 
 ## Design knowledge graph pane
 
@@ -179,7 +108,85 @@ Keep `axi-perf.json` at the per-test path shown above. The hub uses that path to
 
 To open the marimo notebook too, install the profiler with the `parquet` and `notebook` extras. From the suite directory, run `rb axi-profile run <test> --emit-txns-parquet` to save `axi-txns.parquet` beside `axi-perf.json`. Open the notebook from the schematic and select a bundle to see it in both views. [Open the transaction notebook](axi-profile.md#open-the-transaction-notebook)
 
+## Diagnose view errors
+
+When a schematic fails to load, use the `error.kind` in the JSON from `GET /view.json` to choose a recovery.
+
+| Kind | Meaning | Recovery |
+| --- | --- | --- |
+| `view_generation_failed` | Filelist, parse or elaboration failed. | Read `log_tail` or `log_path`, fix the model, then request it again. |
+| `unknown_model` | No unique matching model exists. | Correct the name or pass `--models-file`. |
+| `no_active_model` | No model or prebuilt view is selected. | Request `?model=NAME` or start with `--model`. |
+| `no_project_root` | The hub cannot find project configuration. | Start inside the project. |
+
+## Discovery and configuration
+
+The running hub writes `.rtl-buddy/hub.json` with its process ID, TCP address, and HTTP port. Connected apps find it by walking up from their working directory. For an app outside the project tree, set `RTL_BUDDY_HUB=<host>:<port>` to the `tcp` address in `hub.json`.
+
+To choose ports, a log file, or signal-name mappings, create `.rtl-buddy/hub.toml` in the project.
+
+```toml
+[hub]
+listen_port = 0
+http_port = 0
+log_path = ".rtl-buddy/hub.log"
+
+[mapping]
+tb_prefix = "tb.dut."
+view_json = ".rtl-buddy/view.json"
+
+[[mapping.signal_aliases]]
+wave = "tb.legacy_dut.clk"
+view = "tb.dut.clk"
+```
+
+Port `0` lets the OS choose a free port. Relative paths resolve from the project root. Signal aliases apply before `tb_prefix` is removed. Use `[hub]` and `[mapping]` as the top-level sections. Unknown sections cause an error, and unknown keys within those sections are ignored. Check edits with `rb hub config validate`.
+
+## Connect peers
+
+Each browser pane, editor adapter, or command connects to the hub as a client. A client handles its own connection and reconnection.
+
+Use the RTL Buddy build of Surfer for live waveform integration. [Waveform Viewer](wave.md)
+
+| Peer | Origin | Transport |
+| --- | --- | --- |
+| Schematic | `view` | WebSocket `/ws` |
+| Graph pane | `graph` | WebSocket `/ws` |
+| Coverage pane | `cov` | WebSocket `/ws` |
+| Synth+power pane | `phys` | WebSocket `/ws` |
+| `rb wave` bridge | `wave` | Line-delimited JSON over TCP |
+| Editor adapter | `src` | Line-delimited JSON over TCP |
+| `rb hub send` | `cli` | One-shot TCP client |
+
+The hub allows one client for each origin in the table. A second tab for the same app takes over the connection. To use the first tab again, take the connection back there. `rb hub status` lists origins by protocol name (`view`, `graph`, `phys`), and the browser labels the same apps `sch`, `gph`, and `phy`.
+
+## Drive the hub from the CLI
+
+Send an action to a running hub from a terminal or script. Use `state` to inspect the current selection before you change it.
+
+```bash
+rb hub send state
+rb hub send select demo_top.u_dma
+rb hub send open-source design/dma.sv:84
+rb hub send graph-focus module:dma_engine
+rb hub send cov-focus file:design/dma.sv --line 84
+rb hub send phys-focus module:dma_engine --metric area
+rb hub send wave-add tb.dut.req tb.dut.ready
+rb hub send capture --out schematic.png --format png
+```
+
+All verbs and arguments are in the [CLI reference](../reference/cli.md#hub-send).
+
+The hub remembers the latest selection and the latest graph, coverage, and physical focus. A focus sent before its app opens is delivered when the app connects. If an action exits non-zero, check the hub error for an unknown ID, a disconnected target, or a Surfer rejection.
+
 ## Protocol and adapters
+
+To switch or list views from a client, use these endpoints.
+
+- `GET /models` lists models and their view status.
+- `GET /view.json?model=NAME` builds or reuses the model's view and activates it.
+- `GET /tests` lists runnable testbench views.
+- `GET /view.json?test=NAME` builds and activates a view rooted at the test's testbench.
 
 The protocol is UTF-8 line-delimited JSON over TCP or WebSocket. A peer sends `hello`, receives `welcome`, and tracks `peer_joined` and `bye`. State events go to every peer except their origin. Requests go to the origin that owns the target coordinate system; an absent target returns `not_connected`. `GET /healthz` is the liveness endpoint.
 

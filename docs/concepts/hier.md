@@ -8,11 +8,12 @@ Use `rb hier` to see which instances sit inside a design or testbench. Start wit
 
 ## Install the renderer
 
-Install `rtl-buddy-sch` to get the `rtl-buddy-view` executable. Use `tool-check` to confirm that RTL Buddy can find it.
+Install `rtl-buddy-sch` to get the `rtl-buddy-view` executable. For the default frontend, put Verible's `verible-verilog-syntax` executable on `PATH`. Use `tool-check` to confirm both tools are available. [Install Verible](../install.md#external-tools-by-feature)
 
 ```bash
 uv tool install rtl-buddy-sch
 rb tool-check --explain rtl-buddy-view
+rb tool-check --explain verible
 ```
 
 Use `--tool /absolute/path/to/rtl-buddy-view` to select a specific executable. Install these tools when you need the corresponding options.

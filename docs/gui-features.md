@@ -48,7 +48,7 @@ Open the PNG in `pnr/demo_tiny_alu_subsys/artefacts/demo_tiny_alu_subsys_pnr_nan
 
 ## Browse it live in the hub
 
-Open the hub to explore the design in a browser. Select a block in the schematic and the connected views can follow that selection. From the template root, build the design graph and start the hub.
+Open the hub to explore the design in a browser. Select a block in the schematic and the connected views can follow that selection. Put Verible's `verible-verilog-syntax` on `PATH` before starting. From the template root, build the design graph and start the hub. [Check the renderer setup](concepts/hier.md#install-the-renderer)
 
 ```bash
 uv run rb graph build
