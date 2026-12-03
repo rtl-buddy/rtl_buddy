@@ -8,13 +8,13 @@ Before you start a workflow, use `rb tool-check` to see whether RTL Buddy can fi
 
 ## Check the environment
 
-To check whether you’re ready to run formal verification, run this from the project.
+Before checking a model with `rb elab`, run this from the project to check its Python frontend.
 
 ```bash
-rb tool-check --required-for fpv
+rb tool-check --required-for elab
 ```
 
-Exit 0 means the declared tools for `fpv` are ready. If the check exits 2, look for the missing or incompatible tools under **Subcommand readiness**. Run `rb tool-check --explain sby`, replacing `sby` with the tool named in the report, for its detected location, version, and installation hints.
+Exit 0 means the required tools for `elab` are ready. If the check exits 2, look for the missing or incompatible tools under **Subcommand readiness**. Run `rb tool-check --explain pyslang` for the frontend’s detected location, version, and installation hints.
 
 Run `rb tool-check` for the full report. Under **Tools**, look for the detected path, version, minimum version, and status. A status of `missing` means the tool wasn’t found. `outdated` and `unsupported` mean the version falls outside the supported range, as with pyslang 12 and later. An optional tool can still block the commands that need it. For example, `rb elab` and `rb elab-regression` need pyslang.
 
@@ -61,8 +61,8 @@ In-process readers
 `--required-for` implies enforcement. Optional dependencies do not fail the global `--strict` check, but do fail a focused check for a command that requires them.
 
 ```bash
-rb tool-check --required-for fpv --strict || {
-  echo "rb fpv is not ready"
+rb tool-check --required-for elab || {
+  echo "rb elab is not ready"
   exit 1
 }
 ```
