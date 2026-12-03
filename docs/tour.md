@@ -138,4 +138,4 @@ Look for the row ending in `power_postpnr` to see the estimate using the routed 
 
 - [Quick Start](quickstart.md) walks you through running the first test and finding its results.
 - Explore the waveform viewer, schematics, hub, and editor links in [GUI Features](gui-features.md).
-- [Agent Use](agents.md) shows how to query the design and read the same results as JSON.
+- Give an agent a design brief and use the same commands to build and check the design. [Agent workflows](agents.md#start-from-a-design-brief)

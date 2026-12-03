@@ -23,6 +23,10 @@ RTL Buddy runs the tools you use to test and build a Verilog or SystemVerilog de
 
 Each workflow uses its own tools. You can install them as you need them. [External tools by feature](install.md#external-tools-by-feature)
 
+## Work with an agent
+
+RTL Buddy is designed for coding agents as well as engineers. Start by describing the chip you want to build. An agent can write the RTL and use RTL Buddy to test it, run synthesis and place-and-route, and check the resulting GDS layout. It can look up commands in the CLI help, read results as JSON, and follow the bundled skills through the workflow. You can review the YAML changes alongside the design. [Agent workflows](agents.md#start-from-a-design-brief)
+
 ## Reference
 
 - Look up a command or option. [CLI Reference](reference/cli.md)

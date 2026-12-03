@@ -92,3 +92,4 @@ To submit your chip, put the checked `chip_top.gds` at a URL that wafer.space ca
 - [Quick Start](quickstart.md) shows how to run a test on a small design and find its results.
 - [Features Tour](tour.md) follows an example through regression, coverage, formal checks, layout, and power analysis.
 - Explore waveforms, schematics, and a routed layout in [GUI Features](gui-features.md).
+- Ask an agent to adapt the example from a short design brief, then review the settings and layout checks. [Agent workflows](agents.md#start-from-a-design-brief)

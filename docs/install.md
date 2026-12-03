@@ -73,7 +73,7 @@ uv add "rtl_buddy==2.3.0rc1"
 
 ## Install the agent skills
 
-To make RTL Buddy's skills available to Claude Code and Codex across your projects, run this command.
+The bundled skills guide Claude Code and Codex through RTL Buddy workflows and help them find the docs for the version they’re using. Run this command to make the skills available across your projects.
 
 ```bash
 uv run rb skill install
