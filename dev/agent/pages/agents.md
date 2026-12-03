@@ -4,9 +4,9 @@ description: Give a coding agent a hardware design brief and use RTL Buddy's bun
 
 # Agent use of rtl-buddy
 
-Use RTL Buddy to give your coding agent a repeatable path from a design brief to a chip layout. Once the project has a manufacturing target, a process design kit (PDK), and the required tools, an agent can write the RTL and tests, run simulations, synthesize the design, place and route it, and run sign-off checks on the resulting GDS layout.
+With a manufacturing target, process design kit (PDK), and tools in place, you can ask your coding agent to take a design brief through RTL, tests, synthesis, place and route, and sign-off checks on the GDS layout. Keep the YAML settings alongside the RTL in version control so you can review and rerun the work.
 
-The agent can discover commands with `rb --help` and `rb <command> --help`, then read the [docs for the installed version](#local-docs-access). The [bundled skills](#bundled-agent-skills) guide it through each workflow, and [machine mode](#machine-mode) gives it structured results such as test verdicts and report paths. The project's YAML files describe the designs, tests, and flow settings. Keep them in version control alongside the RTL so you can review changes and rerun the same checks.
+Use the [bundled skills](#bundled-agent-skills), [docs for the installed version](#local-docs-access), and [machine-readable results](#machine-mode) to guide the work.
 
 ## Start from a design brief
 
@@ -20,12 +20,10 @@ The local sign-off report records the outcome of the configured checks. wafer.sp
 
 ## Bundled agent skills
 
-Use `rb skill install` to give Claude Code or Codex workflow guidance that matches your installed version of RTL Buddy. The main `rtl-buddy` skill helps the agent choose which commands to run. The companion skills cover testing, dispatch, design queries, formal verification, physical implementation, place-and-route, and sign-off.
+Use `rb skill install` to give Claude Code or Codex workflow guidance that matches your installed version. Run it again after upgrading. Use `rb skill status` to see which skills are installed or `rb skill uninstall` to remove them.
 
 ```bash
 rb skill install
-rb skill status
-rb skill uninstall
 ```
 
 | Scope | Claude Code | Codex |
@@ -38,18 +36,16 @@ rb skill uninstall
 
 - Use project scope only to override user-level skills in a project pinned to a different major version. The project root is found by walking up for `root_config.yaml`, then `.git/`.
 - Use `--dir PATH` for a flat family outside the normal layout. It cannot be combined with `--project` or `--root`.
-- Installing refreshes every member and removes obsolete skill directories at that scope. Install or uninstall once per scope you use. Re-run it after upgrading.
+- Installing refreshes the whole skill family and removes obsolete skill directories at that scope.
 - Project installation updates `.gitignore`. Pass `--no-gitignore` to skip that.
 
 ## Local docs access
 
-`rb docs list` and `rb docs show` work offline and read the documentation shipped with the installed version of RTL Buddy.
+Find commands with `rb --help` and `rb <command> --help`. Use `rb docs list` and `rb docs show` for the guides shipped with the installed version, including offline.
 
 ```bash
 rb docs list
-rb docs show agents
 rb docs show concepts/tests#interpret-results
-rb --machine docs list
 rb --machine docs show reference/yaml
 ```
 
@@ -81,7 +77,7 @@ Per-phase status lines require `--verbose` or `--debug`. Dispatch progress, job 
 
 Flow commands (`test`, `regression`, `synth`, `power`, and so on) write `<command_root>/rtl_buddy.log`, replacing the previous run's log.
 
-Read commands (`rb phys`, `rb cov`, `rb graph query|path|explain`, `rb xplr`, `rb filelist`, `rb saif`, `rb verible`, and flow `--list`) preserve that log and take no artefact-tree lock; `rb filelist`, `rb saif` and `rb verible filelist -o` writing into `artefacts/` lock it like a flow command. They send events to stderr and JSON results to stdout. Debug the flow using the log that produced its artefacts.
+Read-only queries and flow `--list` preserve that log. Debug the flow using the log that produced its artefacts. [Command paths and locking](concepts/execution-context.md#handle-an-artefact-lock)
 
 ## Parse command results
 
@@ -130,14 +126,10 @@ Switch on `event` and read its fields; do not parse `message`. For a test, `post
 
 ## Find design context
 
-Use the graph to follow links across designs, tests, and specifications. For example, start with a requirement ID to find tests that cover it. From the project root, build the graph before querying and refresh the saved test results after each regression. Rebuild when source or configuration changes. [Design Knowledge Graph](concepts/graph.md)
+Use the graph to follow links across designs, tests, and specifications. Once you have built it, run the query from the project root to find tests for a requirement. Read the source or YAML directly for questions about one file. [Build and refresh the graph](concepts/graph.md#build-and-refresh-the-graph)
 
 ```bash
-rb --machine graph build
-rb --machine graph results
 rb --machine graph query "which tests cover SAND-FUNC-FLAG-C-ADD"
-rb --machine graph explain test:verif/demo_tiny_alu#flags
-rb --machine graph path cocotb_random module:demo_tiny_alu
 ```
 
 Use the graph to locate a source, then cite it with the returned `cite` information or:
@@ -146,9 +138,7 @@ Use the graph to locate a source, then cite it with the returned `cite` informat
 rb hier-query <model> source-snippet <instance-path>
 ```
 
-- If a query exits 1, check the search terms or try a known node ID. If it reports no graph and exits 2, run `rb graph build` first.
-- Use `--expand` when you need more fields for the connected nodes. The default summaries are smaller.
-- For a single-file question, or when the relevant config is smaller than a graph response, read the file directly.
+Use `--expand` when you need more fields for the connected nodes. [Query options and exit statuses](concepts/graph.md#query-the-graph)
 
 ## Use the MCP server
 
@@ -164,9 +154,4 @@ uv add "rtl_buddy[mcp]"
 
 Each response wraps the matching `--machine` payload as `{tool, ok, meta, payload}`. If the call returns `ok: false`, read `error` for the command failure. Use the corresponding CLI command if the client cannot reach MCP.
 
-The physical-metrics tools read the `phys-model.json` and `phys-manifest.json` that `rb synth` and `rb power` write. They run no EDA tool and need no hub.
-
-- `phys_runs` lists every run under the project, except `--run-tag` runs, with its power mode, activity, and configuration fingerprint. It supplies the `phys_dir` the other three tools take.
-- `phys_summary` limits both rankings to `limit`. `modules_limit` and `instances_limit` override it per ranking, and `"none"` omits a ranking.
-- `phys_module` and `phys_instance` return one module or instance. The model's `module` column holds RTL module names on the synthesis side and Liberty cell names on the power side; see [Physical Metrics](concepts/phys.md#what-the-module-join-can-answer) before attributing power to an RTL block.
-- `phys_focus` is available when a live hub is discovered.
+Use `phys_runs` to find the `phys_dir` for a saved synthesis or power run. [Physical metrics tools](concepts/phys.md#use-phys-from-mcp)

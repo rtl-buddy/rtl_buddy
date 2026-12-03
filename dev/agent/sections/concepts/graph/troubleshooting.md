@@ -2,8 +2,7 @@
 
 Build errors:
 
-- `N models are named 'X'`: rename one; the message lists the `models.yaml` files.
-- `two or more models would be exported with the same top module`: give one a distinct `top:` or set `graph: false` on it.
+- `N models are named 'X'` or `two or more models would be exported with the same top module`: [Resolve duplicate names](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/graph/#model-names-and-tops-must-be-distinct).
 - `declares graph: false, but its previous design-tier export could not be removed`: fix the permissions on the named directory or delete it, then rerun.
 - `refusing to retract the export of model 'X'`: `artefacts/graph/design/<model>` resolves outside the design directory. Fix the model name or remove the symlink.
 

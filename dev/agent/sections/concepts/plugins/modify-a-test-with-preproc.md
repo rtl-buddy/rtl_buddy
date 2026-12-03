@@ -28,4 +28,4 @@ A `preproc` script receives the sweep variables except `out_test_cfgs`, plus:
 | `run_id` | Run index for a dispatched element or a single test. `None` when one invocation serves several local `randtest` runs. |
 | `run_artifact_dir` | `artifact_dir/run-NNNN` when `run_id` is set, otherwise `artifact_dir`. Also the simulation working directory. |
 
-Both directories exist before the hook runs. If the script raises, the test is a setup failure and the remaining tests continue.
+Both directories exist before the hook runs.

@@ -1,6 +1,6 @@
 ## Handle hook execution context
 
-Write your hook logic at module scope so RTL Buddy runs it when it loads the script. It uses `exec()` with `__name__` set to `"__rtl_buddy_hook__"`, so an `if __name__ == "__main__":` block is skipped.
+Write your hook logic at module scope. RTL Buddy sets `__name__` to `"__rtl_buddy_hook__"`, so an `if __name__ == "__main__":` block is skipped.
 
 Hooks use the working directory of the process that runs them. The main process starts in the directory where you invoke `rb`. When a dispatch worker runs `preproc`, it starts in the suite directory. Build paths from `suite_dir` so the hook finds the same inputs in both cases.
 

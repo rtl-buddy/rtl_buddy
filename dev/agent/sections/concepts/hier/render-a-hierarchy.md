@@ -8,21 +8,4 @@ rb hier demo_top -c design/demo_top/models.yaml
 
 Look for a tree of instances under the model’s top module in the terminal. The command starts at the model’s `top:` setting, or uses the model name if `top:` is absent. If it cannot render the hierarchy, read `hier.log` in the [model’s artefact directory](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/hier/#find-outputs-and-diagnose-failures).
 
-From the directory containing `models.yaml`, you can omit `-c`. Choose a format to save or process the result.
-
-```bash
-rb hier demo_top --format mermaid -o demo_top.mmd
-rb hier demo_top --format dot | dot -Tsvg -o demo_top.svg
-rb hier demo_top --format json -o demo_top.hier.json
-```
-
-RTL Buddy builds the renderer’s filelist from the model, stripping tool options and duplicate entries.
-
-| Format | Use |
-| --- | --- |
-| `tree` | Terminal inspection (default). |
-| `dot` | Graphviz input for diagrams. |
-| `mermaid` | Mermaid source for Markdown. |
-| `json` | Structured data for downstream tools. |
-
-Without `-o` the output goes to stdout and can be piped. With `-o` the renderer writes the file.
+From the directory containing `models.yaml`, you can omit `-c`. Use `--format` to choose `tree` (the default), `dot` for Graphviz, `mermaid` for Markdown, or `json` for scripts. Set `-o` to write a file or leave it out to use stdout. [CLI reference](https://rtl-buddy.github.io/rtl_buddy/dev/reference/cli/#hier)

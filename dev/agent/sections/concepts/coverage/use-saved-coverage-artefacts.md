@@ -1,5 +1,5 @@
 ## Use saved coverage artefacts
 
-Every coverage run writes `<command root>/cov_dir/manifest.json`, even without merging, and `cov_dir/coverage-model.json` with the per-file, per-module and per-point detail. `rb cov` and the hub read these; you do not need to open them.
+Keep `<command root>/cov_dir/manifest.json` and `cov_dir/coverage-model.json` if you want to query a run later with `rb cov` or the hub. RTL Buddy writes the manifest even when you leave coverage per test. The model holds per-file, per-module, and per-point detail. You can control how much detail is saved with [`--coverage-model`](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/coverage/#skip-the-model-when-nothing-will-read-it).
 
 Toggle, expression and labeled cover detail need the raw per-test files (`coverage.dat`, or `coverage.json` for xezim). Without them the model falls back to LCOV and holds only unnamed line and branch data.

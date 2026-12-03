@@ -47,9 +47,9 @@ description: Give a coding agent a hardware design brief and use RTL Buddy's bun
 
 # Agent use of rtl-buddy
 
-Use RTL Buddy to give your coding agent a repeatable path from a design brief to a chip layout. Once the project has a manufacturing target, a process design kit (PDK), and the required tools, an agent can write the RTL and tests, run simulations, synthesize the design, place and route it, and run sign-off checks on the resulting GDS layout.
+With a manufacturing target, process design kit (PDK), and tools in place, you can ask your coding agent to take a design brief through RTL, tests, synthesis, place and route, and sign-off checks on the GDS layout. Keep the YAML settings alongside the RTL in version control so you can review and rerun the work.
 
-The agent can discover commands with `rb --help` and `rb <command> --help`, then read the [docs for the installed version](#local-docs-access). The [bundled skills](#bundled-agent-skills) guide it through each workflow, and [machine mode](#machine-mode) gives it structured results such as test verdicts and report paths. The project's YAML files describe the designs, tests, and flow settings. Keep them in version control alongside the RTL so you can review changes and rerun the same checks.
+Use the [bundled skills](#bundled-agent-skills), [docs for the installed version](#local-docs-access), and [machine-readable results](#machine-mode) to guide the work.
 
 ## Start from a design brief
 
@@ -63,12 +63,10 @@ The local sign-off report records the outcome of the configured checks. wafer.sp
 
 ## Bundled agent skills
 
-Use `rb skill install` to give Claude Code or Codex workflow guidance that matches your installed version of RTL Buddy. The main `rtl-buddy` skill helps the agent choose which commands to run. The companion skills cover testing, dispatch, design queries, formal verification, physical implementation, place-and-route, and sign-off.
+Use `rb skill install` to give Claude Code or Codex workflow guidance that matches your installed version. Run it again after upgrading. Use `rb skill status` to see which skills are installed or `rb skill uninstall` to remove them.
 
 ```bash
 rb skill install
-rb skill status
-rb skill uninstall
 ```
 
 | Scope | Claude Code | Codex |
@@ -81,18 +79,16 @@ rb skill uninstall
 
 - Use project scope only to override user-level skills in a project pinned to a different major version. The project root is found by walking up for `root_config.yaml`, then `.git/`.
 - Use `--dir PATH` for a flat family outside the normal layout. It cannot be combined with `--project` or `--root`.
-- Installing refreshes every member and removes obsolete skill directories at that scope. Install or uninstall once per scope you use. Re-run it after upgrading.
+- Installing refreshes the whole skill family and removes obsolete skill directories at that scope.
 - Project installation updates `.gitignore`. Pass `--no-gitignore` to skip that.
 
 ## Local docs access
 
-`rb docs list` and `rb docs show` work offline and read the documentation shipped with the installed version of RTL Buddy.
+Find commands with `rb --help` and `rb <command> --help`. Use `rb docs list` and `rb docs show` for the guides shipped with the installed version, including offline.
 
 ```bash
 rb docs list
-rb docs show agents
 rb docs show concepts/tests#interpret-results
-rb --machine docs list
 rb --machine docs show reference/yaml
 ```
 
@@ -124,7 +120,7 @@ Per-phase status lines require `--verbose` or `--debug`. Dispatch progress, job 
 
 Flow commands (`test`, `regression`, `synth`, `power`, and so on) write `<command_root>/rtl_buddy.log`, replacing the previous run's log.
 
-Read commands (`rb phys`, `rb cov`, `rb graph query|path|explain`, `rb xplr`, `rb filelist`, `rb saif`, `rb verible`, and flow `--list`) preserve that log and take no artefact-tree lock; `rb filelist`, `rb saif` and `rb verible filelist -o` writing into `artefacts/` lock it like a flow command. They send events to stderr and JSON results to stdout. Debug the flow using the log that produced its artefacts.
+Read-only queries and flow `--list` preserve that log. Debug the flow using the log that produced its artefacts. [Command paths and locking](concepts/execution-context.md#handle-an-artefact-lock)
 
 ## Parse command results
 
@@ -173,14 +169,10 @@ Switch on `event` and read its fields; do not parse `message`. For a test, `post
 
 ## Find design context
 
-Use the graph to follow links across designs, tests, and specifications. For example, start with a requirement ID to find tests that cover it. From the project root, build the graph before querying and refresh the saved test results after each regression. Rebuild when source or configuration changes. [Design Knowledge Graph](concepts/graph.md)
+Use the graph to follow links across designs, tests, and specifications. Once you have built it, run the query from the project root to find tests for a requirement. Read the source or YAML directly for questions about one file. [Build and refresh the graph](concepts/graph.md#build-and-refresh-the-graph)
 
 ```bash
-rb --machine graph build
-rb --machine graph results
 rb --machine graph query "which tests cover SAND-FUNC-FLAG-C-ADD"
-rb --machine graph explain test:verif/demo_tiny_alu#flags
-rb --machine graph path cocotb_random module:demo_tiny_alu
 ```
 
 Use the graph to locate a source, then cite it with the returned `cite` information or:
@@ -189,9 +181,7 @@ Use the graph to locate a source, then cite it with the returned `cite` informat
 rb hier-query <model> source-snippet <instance-path>
 ```
 
-- If a query exits 1, check the search terms or try a known node ID. If it reports no graph and exits 2, run `rb graph build` first.
-- Use `--expand` when you need more fields for the connected nodes. The default summaries are smaller.
-- For a single-file question, or when the relevant config is smaller than a graph response, read the file directly.
+Use `--expand` when you need more fields for the connected nodes. [Query options and exit statuses](concepts/graph.md#query-the-graph)
 
 ## Use the MCP server
 
@@ -207,12 +197,7 @@ uv add "rtl_buddy[mcp]"
 
 Each response wraps the matching `--machine` payload as `{tool, ok, meta, payload}`. If the call returns `ok: false`, read `error` for the command failure. Use the corresponding CLI command if the client cannot reach MCP.
 
-The physical-metrics tools read the `phys-model.json` and `phys-manifest.json` that `rb synth` and `rb power` write. They run no EDA tool and need no hub.
-
-- `phys_runs` lists every run under the project, except `--run-tag` runs, with its power mode, activity, and configuration fingerprint. It supplies the `phys_dir` the other three tools take.
-- `phys_summary` limits both rankings to `limit`. `modules_limit` and `instances_limit` override it per ranking, and `"none"` omits a ranking.
-- `phys_module` and `phys_instance` return one module or instance. The model's `module` column holds RTL module names on the synthesis side and Liberty cell names on the power side; see [Physical Metrics](concepts/phys.md#what-the-module-join-can-answer) before attributing power to an RTL block.
-- `phys_focus` is available when a live hub is discovered.
+Use `phys_runs` to find the `phys_dir` for a saved synthesis or power run. [Physical metrics tools](concepts/phys.md#use-phys-from-mcp)
 
 
 ---
@@ -288,25 +273,17 @@ description: Measure AXI throughput and latency from a simulation trace. Configu
 
 # AXI Interconnect Profiling
 
-Use `rb axi-profile` to see how much traffic an AXI interface carries, how long transactions take, and when a receiver holds them up. The profiler reads a simulation trace and summarizes each AXI bundle, a group of signals that make up one interface. It supports AXI4, AXI4-Lite, and AXI4-Stream through the `axi-profiler` executable. To inspect individual transactions, also write a Parquet data file and open it in the notebook.
+Use `rb axi-profile` to measure traffic, latency, and back-pressure from a simulation trace. It summarizes each AXI bundle, the signals that make up one interface. It supports AXI4, AXI4-Lite, and AXI4-Stream.
 
 ## Install the profiler
 
-Install the profiler to find AXI interfaces, generate a simulation monitor, and read a trace.
+Install the `axi-profiler` executable.
 
 ```bash
 uv tool install rtl-buddy-axi-profiler
 ```
 
-Choose `parquet` to save individual transactions, `notebook` to open an existing Parquet file, or both to do the whole workflow on this machine.
-
-```bash
-uv tool install 'rtl-buddy-axi-profiler[parquet]'
-uv tool install 'rtl-buddy-axi-profiler[notebook]'
-uv tool install 'rtl-buddy-axi-profiler[parquet,notebook]'
-```
-
-Add `--force` to replace an existing tool environment. To check which installation RTL Buddy can find, run `rb tool-check --explain rtl-buddy-axi-profiler`. Pass `--tool /path/to/axi-profiler` to use a specific executable. [Installation](../install.md#external-tools-by-feature)
+To check which executable RTL Buddy found, run `rb tool-check --explain rtl-buddy-axi-profiler`. Pass `--tool /path/to/axi-profiler` to use a specific one. [Notebook extras](#open-the-transaction-notebook)
 
 ## Run the profiling pipeline
 
@@ -321,7 +298,7 @@ uv run rb axi-profile run basic_traffic
 
 Open `artefacts/axi/basic_traffic/axi-perf.json` to compare traffic and latency across the four bundles. If the profiler cannot find a trace, check that the test passed and that `artefacts/basic_traffic/dump.fst` exists.
 
-For your own design, set the model's paths, discover its AXI bundles, and generate the monitor. Add the monitor to the testbench filelist, then run the test with waveform tracing enabled. Discovery and monitor generation take a model name. Profiling and the notebook take a test name.
+For your own design, start by [configuring the model](#configure-model-outputs).
 
 ## Configure model outputs
 
@@ -335,9 +312,7 @@ models:
     axi_monitor_out: ../verif/soc_top/gen/axi_perf_mon.sv
 ```
 
-Paths are relative to `models.yaml`. `discover` writes `axi_bundles`, which `gen-monitor` and `run` read. `gen-monitor` writes `axi_monitor_out`. Put that file in the verification tree and add it to the testbench filelist once.
-
-Both fields are optional until a command needs them. A command with a missing required field fails before the external tool runs and names the step that produces it.
+Paths are relative to `models.yaml`. `discover` writes the manifest for `gen-monitor` and `run`. `gen-monitor` writes the monitor at `axi_monitor_out`. If a command needs a missing field, its error names the step that supplies it.
 
 ## Discover AXI bundles
 
@@ -345,11 +320,9 @@ Run from the directory containing `models.yaml` or select it with `-c`.
 
 ```bash
 rb axi-profile discover soc_top
-rb axi-profile discover soc_top -c design/soc_top/models.yaml
-rb axi-profile discover soc_top -o /tmp/axi-bundles.yaml
 ```
 
-The profiler scans the model's filelist after RTL Buddy strips tool options and removes duplicates. Use `-o` to choose where to save the manifest. The default is the model's `axi_bundles` path when set, or `artefacts/axi/<model>/axi-bundles.yaml`.
+Use `-o` to choose where to save the manifest. The default is the model's `axi_bundles` path when set, or `artefacts/axi/<model>/axi-bundles.yaml`.
 
 Commit the manifest so you can review changes to the RTL interfaces. Review the diff after rediscovery. The command rewrites the whole file, including with `--amend`.
 
@@ -358,12 +331,10 @@ Commit the manifest so you can review changes to the RTL interfaces. Review the 
 Once you have a manifest, run from the directory containing `models.yaml` or select it with `-c`.
 
 ```bash
-rb axi-profile gen-monitor soc_top
-rb axi-profile gen-monitor soc_top -o /tmp/axi_perf_mon.sv
-rb axi-profile gen-monitor soc_top --time-precision 1ps --buffer-cap 16384
+rb axi-profile gen-monitor soc_top --time-precision 1ps
 ```
 
-The generated SystemVerilog uses `bind` to attach the monitor to the design. Add the generated file to the testbench filelist before simulating.
+Add the generated file to the testbench filelist, then run the test with tracing enabled. The monitor uses SystemVerilog `bind` to attach to the design.
 
 - `--time-precision` must equal the wrapping testbench's IEEE 1800 `timeprecision`; a mismatch scales timestamps wrongly.
 - `--buffer-cap` bounds each bundle's in-memory FIFO.
@@ -375,17 +346,9 @@ After simulating with tracing enabled, run from the test suite directory or pass
 
 ```bash
 rb axi-profile run my_test
-rb axi-profile run my_test --emit-txns-parquet
-rb axi-profile run my_test --emit-txns-parquet-path /tmp/txns.parquet
-rb axi-profile run my_test --tb-prefix my_custom_wrapper
 ```
 
-RTL Buddy uses the test's model, manifest, testbench scope, and newest trace. Look for these files beside `tests.yaml`.
-
-- `artefacts/axi/<test>/axi-perf.json`: aggregate throughput and latency per bundle.
-- `artefacts/axi/<test>/axi-txns.parquet`: per-transaction data, only when enabled. An explicit `--emit-txns-parquet-path` enables it.
-
-Use `--tb-prefix` when the simulator wrapper renames the testbench scope; an empty value disables prefix matching.
+Look for `artefacts/axi/<test>/axi-perf.json` beside `tests.yaml`. Use `--tb-prefix` if the simulator wrapper renames the testbench scope. Pass an empty value to disable prefix matching.
 
 The newest supported trace in `<suite>/artefacts/<test>/` is used:
 
@@ -395,55 +358,34 @@ The newest supported trace in `<suite>/artefacts/<test>/` is used:
 | `dump.vcd` | Read directly. |
 | `vcdplus.vpd` | Convert with `vpd2vcd`, then `vcd2fst` when available. |
 
-For a VPD conversion error, open `vpd-convert.log`. RTL Buddy caches `vcdplus.fst` beside the input and reuses it when it is newer than the VPD. If `vcd2fst` is unavailable, it keeps and reads the larger temporary VCD. `vpd2vcd` comes with the VCS installation that produced the VPD, and `vcd2fst` comes with GTKWave.
+For conversion errors, open `vpd-convert.log`. RTL Buddy reuses a `vcdplus.fst` newer than the VPD. Without `vcd2fst` it keeps and reads the larger VCD. VCS provides `vpd2vcd` and GTKWave provides `vcd2fst`.
 
 ## Open the transaction notebook
 
-To inspect individual transfers in marimo, first create the per-test Parquet file with `run --emit-txns-parquet` and install the notebook extra. From the suite directory, open the notebook for that test.
+Install the `parquet` extra to save transactions and the `notebook` extra to open them in marimo. If the profiler is already installed, add `--force` to replace its tool environment.
 
 ```bash
-rb axi-profile notebook my_test
-rb axi-profile notebook my_test --port 2718
-rb axi-profile notebook my_test --headless
+uv tool install 'rtl-buddy-axi-profiler[parquet,notebook]'
 ```
 
-The command needs a `marimo` executable. If the input or executable is missing, it tells you which command or extra provides it.
+From the suite directory, save `artefacts/axi/<test>/axi-txns.parquet` and open the notebook for that test.
 
-The command runs the packaged notebook in the foreground, including when you pass `--daemon`. `--headless` disables the marimo token so the loopback-only hub can open the URL. Use a hub-launched notebook when the caller must return immediately.
+```bash
+rb axi-profile run my_test --emit-txns-parquet
+rb axi-profile notebook my_test
+```
+
+`--emit-txns-parquet-path` writes to an explicit path and also enables export. Keep the default path to open it with `rb axi-profile notebook`. The command runs in the foreground even with `--daemon`. Use a hub-launched notebook when the caller needs to return immediately. `--headless` disables the marimo token for the loopback-only hub.
 
 ## Find artefacts and logs
 
-```text
-artefacts/axi/
-├── <model>/
-│   ├── axi.f
-│   ├── axi-bundles.yaml
-│   ├── axi-profile-discover.log
-│   └── axi-profile-gen-monitor.log
-└── <test>/
-    ├── axi.f
-    ├── axi-perf.json
-    ├── axi-txns.parquet
-    ├── axi-profile-run.log
-    └── axi-profile-notebook.log
-```
-
-Files exist only for stages that ran, and a custom `-o` path replaces the matching default.
-
-Each subcommand returns the profiler's exit code. For elaboration, ingest or write failures, read the matching log. Configuration errors and missing manifest, trace or notebook prerequisites are reported before the tool is invoked.
+Read `axi-profile-<subcommand>.log` and the generated `axi.f` under `artefacts/axi/<model>/` for discovery or monitor generation, or `artefacts/axi/<test>/` for profiling or notebook launch. The command reports missing prerequisites before the tool starts and returns the profiler's exit code after it runs.
 
 ## Hub integration
 
-Show how busy an AXI bundle is alongside the schematic. From the project root, pass the path to the test's performance summary.
+Use `axi-perf.json` to show performance badges on the schematic and link its AXI selections to the notebook. [Set up the hub overlay](hub.md#axi-perf-overlay-and-notebook-spawning)
 
-```bash
-rb hub start --serve-viewer \
-  --axi-perf-from <suite>/artefacts/axi/<test>/axi-perf.json
-```
-
-Keep the file at the per-test path shown above so the hub can find the test and suite. Look for performance badges on the schematic.
-
-Once you have the notebook tools and the per-test Parquet file, open the notebook from the schematic. Select a bundle in the schematic to see it in both views. [Open the transaction notebook](#open-the-transaction-notebook)
+[Profiler options](../reference/cli.md#axi-profile)
 
 
 ---
@@ -498,8 +440,8 @@ rb --builder icarus test cocotb_smoke
 ```
 
 - An unsupported simulator family or a missing `toplevel:` is a fatal configuration error.
-- `toplevel:` becomes `COCOTB_TOPLEVEL` and also sets the compile top (Verilator `--top-module`, VCS `-top`, Icarus and xezim `-s`), unless the builder's `compile-time` options already set one.
-- RTL Buddy connects cocotb to the simulator through VPI. With xezim it loads cocotb's `libcocotbvpi_vcs` through `--vpi-lib`.
+- `toplevel:` sets `COCOTB_TOPLEVEL` and the compile top. A top set in the builder's `compile-time` options takes precedence for compilation.
+- The xezim builder uses cocotb's `libcocotbvpi_vcs` library.
 
 See [Tests YAML](../reference/yaml.md#testsyaml) for the schema and [Simulation Backends](simulators.md) for backend differences.
 
@@ -513,25 +455,94 @@ Check the verdict in the test summary and open `cocotb_results.xml` in the test'
 <!-- source: concepts/coverage -->
 
 ---
-description: Collect Verilator or xezim coverage, merge and export results, and inspect saved coverage by file, module, point, and test.
+description: Run the template's coverage example, find what your tests missed, and configure, merge, or export coverage for your own project.
 ---
 
 # Coverage
 
-Use coverage to see which parts of your design the tests exercised, such as a branch or a signal changing value. RTL Buddy can collect coverage with Verilator or xezim and combine it across tests. Read the results with `rb cov`, the hub, or the machine-readable interfaces.
+Coverage shows what your tests exercised, such as which branches they took or which signals changed value. Use the report to find parts of the design that need another test.
 
-For this example, start in a project with a regression configured. For HTML output with Verilator, select a builder mode called `cov` that enables coverage, set `use-lcov: true`, and install `genhtml` from LCOV. The next section shows how to set up the Verilator mode.
+## Measure coverage on the template
+
+Start from the root of the project created in [Quick Start](../quickstart.md). Use Verilator 5.054 or newer because the template's `cov` mode uses `--coverage-branch`. This command runs four arithmetic and logic unit (ALU) tests and reads the saved coverage report.
 
 ```bash
-rb -M cov regression --coverage-merge --coverage-html
-rb cov summary
+(
+  cd verif/demo_tiny_alu &&
+    uv run rb -M cov test basic ops_sweep flags random &&
+    uv run rb cov summary
+)
 ```
 
-Open `coverage_merge.html` beside the regression manifest for the HTML report, or read the `rb cov summary` table for totals and files with the lowest coverage.
+In the example report, compare the `Line` column for the whole run and for the ALU file. The `run` row includes the testbench and its shared code. The ALU itself hits all 10 of its line coverage points in this run. See [the coverage example in the Features Tour](../tour.md#measure-coverage).
+
+| Table | Row | Line |
+| --- | --- | --- |
+| Coverage — Totals | `run` | 41/55 (75%) |
+| Coverage — Coldest Files | `design/demo_tiny_alu/demo_tiny_alu.sv` | 10/10 (100%) |
+
+If the tests fail before the report appears, open `verif/demo_tiny_alu/rtl_buddy.log` for the first error.
+
+## Query saved coverage with `rb cov`
+
+Start with the files with the lowest coverage in `rb cov summary`. Use `rb cov module` to see the missed points in one module. For the template example, run `uv run rb cov module demo_tiny_alu --all` from `verif/demo_tiny_alu` to include the points the tests hit.
+
+`rb cov` reads the saved artefacts without changing them. Set `--cov-dir` to select a run. Otherwise it uses the newest `cov_dir/manifest.json` under the project root. Replace `blk` and `verif/blk/cov_dir` in the examples with your module name and coverage directory.
+
+```bash
+rb cov summary
+rb cov summary --limit 0
+rb cov summary --by-source
+rb cov summary --cov-dir verif/blk/cov_dir
+rb cov module blk
+rb cov module blk --all
+```
+
+- `summary` reports run and test totals and the coldest files. `--limit 0` shows all files. `--by-source` shows the same files with source-point figures.
+- `module` reports the points of exactly the named module, and `--all` includes hit points as well as misses. Module figures are per elaboration.
+
+An unknown module exits 2 and lists close candidates. With `--machine`, both totals blocks are always present. `rb mcp` exposes the same data as `cov_summary` and `cov_module`, with no hub needed; see [The MCP server](graph.md#the-mcp-server).
+
+## Per-elaboration vs source-point figures
+
+Use the source-point figure to ask whether any test reached a point in the RTL. Use the per-elaboration figure when you need to see coverage for each compiled variant. Verilator records its points per elaborated module, so a parameter change or a different set of defines can give the same source point more than one entry. Here is an example from a suite with seven distinct builds.
+
+| Metric | Source points | Per elaboration |
+|---|---|---|
+| line | 355/399 (89.0%) | 760/924 (82.3%) |
+| branch | 351/374 (93.9%) | 792/954 (83.0%) |
+| toggle | 140715/145692 (96.6%) | 290437/313312 (92.7%) |
+
+RTL Buddy reports both figures.
+
+- **Per elaboration** (`totals`) counts a point separately for each build that contains it. A build that missed a block leaves its copy uncovered even if another build hit it.
+- **Source point** (`source_totals`) counts a point as covered when any elaboration hit it. Use this figure for a coverage target stated across the whole suite.
+
+Verilator counts a line point for each block of code. An `if` arm and its `else` on one source line count as two points. The units stay the same for a test, a file, and the full run.
+
+Source points come from the coverage model. A run with only LCOV fallback records no module, so its two figures are equal. If the run produced no model, the summary prints `Coverage source points: unavailable (no coverage model)`.
+
+## Inspect coverage in the hub
+
+After a run saves a coverage model, start the hub and open the coverage pane at `/cov`.
+
+```bash
+rb hub start --serve-viewer
+```
+
+The pane shows totals, ranked files, source annotations, points, and per-test attribution from the same model as `rb cov`. The default figures are per elaboration. Use the `figures` picker or `/cov?by=source` for source-point figures. Select a line to focus the source and schematic views, or a module to focus the graph. See [Coverage pane](hub.md#coverage-pane).
+
+After `rb graph results`, the design graph also joins declared `covers:` relationships to observed coverage; see [Coverage on the graph](graph.md#coverage-on-the-graph).
+
+## Inspect cover-property hits
+
+To read hits on labeled cover properties in a script, run the tests with `--machine`. For Verilator and xezim, the output lists each labeled user cover point as `{name, file, line, module, hits}` on the test result and in the run-level aggregate. The data comes from the per-test `coverage.dat` or xezim `coverage.json`, so you can get it without merging. RTL Buddy combines hits across tests by file, line, name and module. The same included property compiled into different modules keeps separate counts.
+
+Other simulator families omit the field. Omitted means not collected, not zero coverage.
 
 ## Enable coverage
 
-To collect coverage with Verilator, add a `cov` mode under your builder and a `cfg-coverage` entry in `root_config.yaml`. The mode adds coverage counters to the simulation build. Run the test or regression with `-M cov`.
+In your own project, add a `cov` mode to the Verilator builder in `root_config.yaml`. The mode adds coverage counters to the simulation build. Add a `cfg-coverage` entry whose `name` matches the simulator family. The example also sets `use-lcov: true` for LCOV output and [HTML export](#merge-and-export-results).
 
 ```yaml
 cfg-rtl-builder:
@@ -548,19 +559,12 @@ cfg-coverage:
     use-lcov: true
 ```
 
-```bash
-rb -M cov test basic
-rb -M cov regression
-```
-
-`cfg-coverage.name` must match the simulator family. `use-lcov: true` enables LCOV conversion and HTML generation.
+From the directory containing `tests.yaml`, run `rb -M cov test basic`. To collect coverage across suites, run `rb -M cov regression` from the project root. Coverage follows the builder selected for the project or specified with `--builder`. See [Collect coverage](simulators.md#collect-coverage).
 
 `--coverage` turns on every kind of Verilator coverage. If you select the kinds one by one, include each metric you expect to report.
 
 - With Verilator 5.054 or newer, add `--coverage-branch` to count `if`/`else` and `?:` branch points. Without it, branch points are missing from `rb cov` and the coverage model. `--coverage-line` counts the two `if` and `else` blocks as line points, and the LCOV branch figure counts only lines with multiple points.
 - Verilator 5.052 and earlier include branch points in `--coverage-line` and reject `--coverage-branch`.
-
-To configure Coverview packaging, use `cfg-coverview`. See [YAML formats](../reference/yaml.md#root_configyaml).
 
 ## Collect coverage with xezim
 
@@ -581,21 +585,21 @@ cfg-coverage:
     use-lcov: true
 ```
 
-Each run writes `artefacts/<test>/coverage.json` (`run-NNNN/coverage.json` for `randtest`) through `XEZIM_COV_DB`. The merge flags work as for Verilator. `--coverage-merge` sums the per-test files in Python into `cov_dir/coverage_merged.json`; there is no xezim merge tool, and `merge-timeout` bounds the merge. The points read differently from Verilator's:
+Each run writes `artefacts/<test>/coverage.json` (`run-NNNN/coverage.json` for `randtest`). Use the same merge flags as for Verilator. `--coverage-merge` writes `cov_dir/coverage_merged.json`, and `merge-timeout` limits the merge. Read the points as follows.
 
 | Metric | xezim points |
 |---|---|
 | Line | One point per statement, so a line with two statements has two points. `column` numbers the statements on a line from 0. |
 | Branch | One point per arm, on the arm's line, named by the arm (`if`, `else`, a case item). |
 | Toggle | One point per bit, named `sig[i]`. A bit is hit only when it rose and fell. xezim counts each direction separately, so its own toggle percentage is higher. Toggles have no source line: they are filed under the module's file at line 0. |
-| Cover | One point per `cover` statement, named by its label (`label: cover property ...`): from the `name` field xezim writes since 0.11.3 (git 8082de3c), else read back from the source line; an unlabelled point is `cover@<line>`. These give the `F:` figure. Covergroups are not imported. |
+| Cover | One point per `cover` statement. RTL Buddy reads the label from xezim's `name` field (0.11.3 or newer), or from the source line. An unlabeled point is `cover@<line>`. The `F:` figure counts these points. Covergroups are not imported. |
 | Expression | Not collected. Shows as `UNSP`. |
 
 LCOV export, and the HTML built from it, has line and branch data only. A line's count is its highest statement count, and each branch construct is one block on the construct's line. Coverview gets no toggle or expression datasets.
 
 ## Merge and export results
 
-Merge coverage to see what the selected tests exercise together. Choose at most one merge mode. Without one, coverage stays per test.
+Merge coverage to create a combined database for the selected tests, for example when you want to share a regression's coverage as HTML or as a Coverview archive. Choose at most one merge mode. Without one, the raw coverage files stay per test and `rb cov` can still read the saved model.
 
 | Flag | Processing | Outputs |
 |---|---|---|
@@ -603,21 +607,24 @@ Merge coverage to see what the selected tests exercise together. Choose at most 
 | `--coverage-merge-raw` | Raw Verilator merge | Summary, HTML, Coverview |
 | `--coverage-merge-info-process` | info-process only | Summary, Coverview; no HTML |
 
+- For HTML, set `use-lcov: true` and install LCOV's `genhtml`. Open `coverage_merge.html` beside the regression manifest. Use `rb tool-check --explain lcov` if the tool is missing.
+- For a Coverview archive, install `info-process` and compatible Coverview tooling. Configure packaging with `cfg-coverview`. See [YAML formats](../reference/yaml.md#root_configyaml).
+
 ```bash
 rb -M cov regression --coverage-merge --coverage-html
 rb -M cov regression --coverage-merge --coverage-coverview
 rb -M cov regression --coverage-coverview --coverage-per-test
 ```
 
-`rb randtest` takes the same flags and runs the same merge, model and manifest over its seeds. Each seed is one coverage test named like its artefact directory, `<test>/run-NNNN`, so per-test exports and attribution stay apart. `--coverage-per-test` is regression-only, because it packages one Coverview dataset per test across a regression's suites; `randtest` does not accept it. A replay (`-r`) runs the tail in-process over its one seed, rewriting `cov_dir/manifest.json` and `coverage-model.json` for that seed alone, and never checks for an earlier run's coverage job (see [Interrupted runs](dispatch.md#interrupted-runs-warn-cancel-adopt)).
+`rb randtest` accepts the same merge flags. Each seed has its own coverage entry named `<test>/run-NNNN`. Use `--coverage-per-test` with `regression` to export one Coverview dataset per test.
 
 ```bash
 rb -M cov randtest basic 50 --coverage-merge
 ```
 
-`verilator_coverage` is single-threaded, so a raw merge of many tests runs in parallel shards: the databases are split into contiguous groups of at least 16, each group is merged into a partial database in a hidden directory under `cov_dir/`, and the partials are merged into the result, which is the same database. In the head it uses up to 8 of the host's CPUs; a [dispatched tail](dispatch.md#run-the-coverage-tail-as-a-job) uses its reservation. Each process needs roughly as much memory as one merge over all inputs, and `merge-timeout` bounds the whole merge.
+Replaying with `-r` replaces `cov_dir/manifest.json` and `coverage-model.json` with results for the replayed seed alone. A replay runs its merge locally and leaves any earlier coverage job alone. See [Interrupted runs](dispatch.md#interrupted-runs-warn-cancel-adopt).
 
-To write `coverage_merge.html` beside the run's configuration, set `use-lcov: true` and install `genhtml`. Use `rb tool-check --explain lcov` if the tool is missing. To export an archive for Coverview, install `info-process` and the compatible Coverview tools. For interactive inspection, use `rb cov` or the hub. See the [CLI reference](../reference/cli.md) for all options.
+For all merge and export options, see the [CLI reference](../reference/cli.md).
 
 ## Add directory and source-point summaries
 
@@ -639,54 +646,9 @@ Each prefix sums the coverage model's source points (`source_totals`) over the f
 rb -M cov regression --coverage-merge --coverage-source-summary
 ```
 
-## Read a failed merge
-
-If a run shows `FAIL` in place of a coverage number, check whether the coverage merge failed. The summary distinguishes a failed measurement from a metric the run never collected.
-
-| Token | Meaning |
-|---|---|
-| `UNSP` | The metric was never measured: not instrumented, or not representable in the source. An LCOV `.info` has no toggle, expression or functional coverage. |
-| `FAIL` | The metric was measured, but the only tool run that produced it failed. |
-
-Under `--coverage-merge` and `--coverage-merge-raw`, `verilator_coverage --write` is the only source of toggle, expression and functional coverage. If it is killed, runs out of memory or exits non-zero, those metrics read `FAIL`. Line and branch still report when `use-lcov` or `--coverage-html` is on; otherwise they read `FAIL` too.
-
-```text
-Merged Coverage: L:0.92 B:0.95 T:FAIL F:FAIL
-Coverage merge FAILED: verilator_coverage --write wrote no merged database, so toggle, expression, functional read FAIL (measurement lost), not UNSP (not instrumented) — see the coverage.merge.failed event
-```
-
-The run exits 1, even when every test passed. Results and saved coverage are still written, and the `coverage.merge.failed` event carries the tool's return code and output. If the cause is memory or a killed process, rerun the coverage command on a compute node instead of the submit host; under `--dispatch slurm` the merge already runs in its own job, so raise its reservation in `cfg-dispatch.coverage` (see [Run the coverage tail as a job](dispatch.md#run-the-coverage-tail-as-a-job)). A merge stopped by `cfg-coverage` `merge-timeout` fails the same way. Machine output reports the failure as `merge_failed`.
-
-A dispatched coverage tail that leaves no answer (refused submission, killed job, `max-wait` expiry) is reported as `Coverage tail FAILED` and `tail_failed` in machine output, with the job id and log. No model or manifest is written, every test result is, and the run exits 1. The previous run's `cov_dir/manifest.json` and `coverage-model.json` are removed before the job is submitted, so `rb cov summary`, the MCP coverage tools and the hub never present them as this run's.
-
-## Per-elaboration vs source-point figures
-
-Use the source-point figure to ask whether any test reached a point in the RTL. Use the per-elaboration figure when you need to see coverage for each compiled variant. Verilator records its points per elaborated module, so a parameter change or a different set of defines can give the same source point more than one entry. Here is an example from a suite with seven distinct builds.
-
-| Metric | Source points | Per elaboration |
-|---|---|---|
-| line | 355/399 (89.0%) | 760/924 (82.3%) |
-| branch | 351/374 (93.9%) | 792/954 (83.0%) |
-| toggle | 140715/145692 (96.6%) | 290437/313312 (92.7%) |
-
-RTL Buddy reports both figures.
-
-- **Per elaboration** (`totals`) counts a point separately for each build that contains it. A build that missed a block leaves its copy uncovered even if another build hit it.
-- **Source point** (`source_totals`) counts a point as covered when any elaboration hit it. Use this figure for a coverage target stated across the whole suite.
-
-Both figures use one unit at every scope, so a test's figure compares with its file's and the run's. A line point is one block of code, not one source line: an `if` arm and its `else` on one line are two points, and the per-elaboration line count equals the `t=line` records in the merged `coverage.dat`. `rb cov summary` shows both figures, and `--by-source` shows the coldest files' source-point figures in the same order. `--coverage-dir-summary` reports source points.
-
-Source points come from the coverage model. A run with only LCOV fallback records no module, so its two figures are equal. If the run produced no model, the summary prints `Coverage source points: unavailable (no coverage model)`.
-
-## Inspect cover-property hits
-
-For Verilator and xezim, machine output lists each labeled user cover point as `{name, file, line, module, hits}` on the test result and in the run-level aggregate. The data comes from the per-test `coverage.dat` (or xezim `coverage.json`); no merge flag is needed. Hits are combined across tests by file, line, name and module, so the same included property compiled into different modules stays separate.
-
-Other simulator families omit the field. Omitted means not collected, not zero coverage.
-
 ## Use saved coverage artefacts
 
-Every coverage run writes `<command root>/cov_dir/manifest.json`, even without merging, and `cov_dir/coverage-model.json` with the per-file, per-module and per-point detail. `rb cov` and the hub read these; you do not need to open them.
+Keep `<command root>/cov_dir/manifest.json` and `cov_dir/coverage-model.json` if you want to query a run later with `rb cov` or the hub. RTL Buddy writes the manifest even when you leave coverage per test. The model holds per-file, per-module, and per-point detail. You can control how much detail is saved with [`--coverage-model`](#skip-the-model-when-nothing-will-read-it).
 
 Toggle, expression and labeled cover detail need the raw per-test files (`coverage.dat`, or `coverage.json` for xezim). Without them the model falls back to LCOV and holds only unnamed line and branch data.
 
@@ -706,35 +668,27 @@ rb -M cov regression --coverage-merge --coverage-model none
 
 `rb cov` and the hub `/cov` pane need a model. Under `totals` they show points and totals without attribution; under `none` they exit with an error.
 
-## Query saved coverage with `rb cov`
+## Read a failed merge
 
-Use `rb cov` after a run to find coverage totals and the files or points that need more tests. It reads the saved artefacts without changing them. Set `--cov-dir` to select a run. Otherwise it uses the newest `cov_dir/manifest.json` under the project root.
+If a run shows `FAIL` in place of a coverage number, check whether the coverage merge failed. The summary distinguishes a failed measurement from a metric the run never collected.
 
-```bash
-rb cov summary
-rb cov summary --limit 0
-rb cov summary --by-source
-rb cov summary --cov-dir verif/blk/cov_dir
-rb cov module blk
-rb cov module blk --all
+| Token | Meaning |
+|---|---|
+| `UNSP` | The metric was never measured: not instrumented, or not representable in the source. An LCOV `.info` has no toggle, expression or functional coverage. |
+| `FAIL` | The metric was measured, but the only tool run that produced it failed. |
+
+Under `--coverage-merge` and `--coverage-merge-raw`, `verilator_coverage --write` is the only source of toggle, expression and functional coverage. If it is killed, runs out of memory or exits non-zero, those metrics read `FAIL`. Line and branch still report when `use-lcov` or `--coverage-html` is on; otherwise they read `FAIL` too.
+
+```text
+Merged Coverage: L:0.92 B:0.95 T:FAIL F:FAIL
+Coverage merge FAILED: verilator_coverage --write wrote no merged database, so toggle, expression, functional read FAIL (measurement lost), not UNSP (not instrumented) — see the coverage.merge.failed event
 ```
 
-- `summary` reports run and test totals and the coldest files. `--limit 0` shows all files. `--by-source` shows the same files with source-point figures.
-- `module` reports the points of exactly the named module, and `--all` includes hit points as well as misses. Module figures are per elaboration.
+The run exits 1, even when every test passed. Results and saved coverage are still written, and the `coverage.merge.failed` event carries the tool's return code and output. If the cause is memory or a killed process, rerun the coverage command on a compute node instead of the submit host; under `--dispatch slurm` the merge already runs in its own job, so raise its reservation in `cfg-dispatch.coverage` (see [Run the coverage tail as a job](dispatch.md#run-the-coverage-tail-as-a-job)). A merge stopped by `cfg-coverage` `merge-timeout` fails the same way. Machine output reports the failure as `merge_failed`.
 
-An unknown module exits 2 and lists close candidates. With `--machine`, both totals blocks are always present. `rb mcp` exposes the same data as `cov_summary` and `cov_module`, with no hub needed; see [The MCP server](graph.md#the-mcp-server).
+A large local merge can use up to eight CPUs, and a dispatched merge uses its reservation. Each merge process needs roughly as much memory as one merge over all inputs.
 
-## Inspect coverage in the hub
-
-After a run saves a coverage model, start the hub and open the coverage pane at `/cov`.
-
-```bash
-rb hub start --serve-viewer
-```
-
-The pane shows totals, ranked files, source annotations, points, and per-test attribution from the same model as `rb cov`. The default figures are per elaboration. Use the `figures` picker or `/cov?by=source` for source-point figures. Select a line to focus the source and schematic views, or a module to focus the graph. See [Coverage pane](hub.md#coverage-pane).
-
-After `rb graph results`, the design graph also joins declared `covers:` relationships to observed coverage; see [Coverage on the graph](graph.md#coverage-on-the-graph).
+A dispatched coverage tail that leaves no answer (refused submission, killed job, `max-wait` expiry) is reported as `Coverage tail FAILED` and `tail_failed` in machine output, with the job id and log. No model or manifest is written, every test result is, and the run exits 1. The previous run's `cov_dir/manifest.json` and `coverage-model.json` are removed before the job is submitted, so `rb cov summary`, the MCP coverage tools and the hub never present them as this run's.
 
 ## Troubleshooting
 
@@ -1012,9 +966,7 @@ models:
 rb --machine elab core --profile smoke -c design/models.yaml
 ```
 
-- A profile `top` overrides the model `top`, which overrides the model name.
-- Profile source and include paths resolve from `models.yaml`.
-- `warnings` entries are the text after `-W`. They can suppress warnings but not hard parse, type, or elaboration errors.
+Profile source and include paths resolve from `models.yaml`. See [Elaboration profiles](../reference/yaml.md#elaboration-profiles) for top selection and warning controls.
 
 ## Raise the parser nesting limit
 
@@ -1255,8 +1207,7 @@ To test a module that rejects a bad parameter at elaboration, build it with the 
 | `vcs` | The first `Error-[...]` or `Fatal-[...]` report, its indented detail lines joined onto the header |
 | `xezim`, other | None, so the test always fails with `xfail: no compile error line found to match` |
 
-- Under dispatch, the build job reads the line from the full transcript and records it in its envelope, so a sim job, or the head when a sim job left no result, grades from the build job's line, including for a test that adopted a same-key sibling's failed compile.
-- The compile key does not include the marker. Tests that share a failing compile are graded each by its own marker, and a failed compile leaves no build stamp, so a later run compiles again.
+- Tests that share a failed compile, including under dispatch, are graded against their own markers using the build's first error line. A later run tries the failed compile again.
 
 ## What the marker covers
 
@@ -1521,28 +1472,11 @@ verifications:
     reglvl: 1000
 ```
 
-- Paths are relative to `fpv.yaml`.
-- Choose `bmc` to check assertions up to `depth`, `prove` to try to establish that they hold without that bound, `cover` to look for a trace that reaches a condition, or `live` to check that an event eventually occurs.
-- `top` defaults to the model's root module, `depth` to 20 and `engines` to `smtbmc yices`.
-- `properties` may be omitted when assertions live in RTL under `` `ifdef FORMAL ``. Both frontends define `FORMAL`.
+Choose `bmc` to check assertions up to `depth`, `prove` to try to establish that they hold without that bound, `cover` to look for a trace that reaches a condition, or `live` to check that an event eventually occurs.
 
-Other fields: `params` (parameter overrides), `tool_overrides` (`timeout`, `extra_args`), `frontend`, `coi` and `vacuity` toggles, `vacuity_engines`, `covers` for [spec traceability](spec-traceability.md), and `xfail` / `xfail_strict` for [expected failures](expected-failures.md). See [YAML formats](../reference/yaml.md) for the schema.
+Paths resolve from `fpv.yaml`. If the assertions live in the RTL under `` `ifdef FORMAL ``, you can omit `properties`. Both frontends define `FORMAL`. See [FPV fields and defaults](../reference/yaml.md#fpvyaml) for the full run configuration.
 
-Project-wide tool settings go in `root_config.yaml`:
-
-```yaml
-cfg-fpv-tools:
-  - name: sby
-    tool: sby
-    opts:
-      timeout: 600
-      extra-args: ""
-      solver-versions:
-        yices: "2.6.4"
-        z3: "4.13.0"
-```
-
-`solver-versions` pins exact versions for `yices`, `z3`, `boolector`, `bitwuzla`, `btormc` and `abc`. A run fails before starting if any pin does not match, and lists every mismatch.
+Set project-wide tool options, including any exact solver version pins, under [`cfg-fpv-tools`](../reference/yaml.md#formal-and-other-flow-tools) in `root_config.yaml`. A version mismatch fails the run before the solver starts.
 
 ## Choose the SystemVerilog frontend
 
@@ -1588,7 +1522,7 @@ After a run passes, check that the result covers the behavior you intended to ve
 
 - The cone of influence (COI) tells you which design cells can affect an assertion. With `coi: true` (the default), the summary reports the fraction of those cells and counts assumptions that are disconnected from every assertion. A disconnected assumption has no effect on the checks, and a connected one may still be unnecessary. Missing Yosys or a failed analysis warns and leaves COI unavailable. The proof verdict stays the same.
 - The vacuity check asks whether a rule's starting condition, its antecedent, can occur. RTL Buddy runs a cover for each single-line `|->` or `|=>` antecedent. An antecedent the cover does not reach is reported as vacuous. Missing results are unknown. This check is on by default for `bmc` and `prove`, and off for `cover` and `live`. Set `vacuity: false` to turn it off for a run.
-- The vacuity covers run as a separate sby `cover` task. Set `vacuity_engines:` to choose its engines. The default is the `smtbmc` entries in `engines:` or, if there are none, `smtbmc yices`. This lets a run that uses `abc pdr` to prove properties run the covers with a different engine.
+- A run that proves properties with `abc pdr` uses a separate engine for vacuity covers. To choose a different cover solver, set [`vacuity_engines`](../reference/yaml.md#fpvyaml).
 - **Negative check.** Mutate the RTL, or strengthen a property beyond the design guarantee, and confirm the expected assertion fails. [Mutation testing](mut.md) automates this across a suite.
 
 ## Debug `UNKNOWN` from `prove`
@@ -1652,10 +1586,7 @@ verifications:
     depth: 24
 ```
 
-- Names must be identifiers. Values are integers, booleans, or strings holding verbatim SystemVerilog text, so a string parameter needs embedded quotes: `MODE: '"small"'`.
-- Whitespace in values is rejected, as are YAML 1.1 boolean-like keys such as unquoted `on` or `off`.
-
-A reduced proof covers only that configuration. Keep a full-size run at a feasible depth if the shipping configuration also needs it.
+A reduced proof covers only that configuration. Keep a full-size run at a feasible depth if the shipping configuration also needs it. See [FPV parameter syntax](../reference/yaml.md#fpvyaml) for the rules for strings and whitespace.
 
 ## Inspect artefacts and counterexamples
 
@@ -1702,46 +1633,24 @@ description: Find which designs use a module and which tests cover a requirement
 
 # Design Knowledge Graph
 
-Use the design knowledge graph to answer questions that cross files, such as which designs use a module you’re about to change or which tests cover a requirement. The graph connects the RTL hierarchy to project configuration, tests, specifications, and relationships in source files. Explore it from the command line, the hub, or an MCP client.
+Use the design knowledge graph to find which designs use a module or which tests cover a requirement. It connects RTL hierarchy, project configuration, tests, specifications, and source relationships.
 
 ## Choose graph or source lookup
 
-Use the graph to follow a change through several levels of hierarchy, trace a path from a design to a requirement or test, or see the latest test and coverage results for those connections. For a port list or a YAML setting, read the source file. Use the graph to find the file when you need its path.
+Use the graph to trace a relationship across files. For a port list or YAML setting, read the file directly. Use the graph to find the file if you need its path.
 
 ## Build and refresh the graph
 
-From the project root, check that the hierarchy renderer is available and build the graph. Install the renderer if the first command reports it missing. [Install the renderer](hier.md#install-the-renderer)
+Install the hierarchy renderer and Verible's syntax tool to build the graph's design hierarchy. From the project root, check for the renderer and build the graph. [Install the renderer](hier.md#install-the-renderer)
 
 ```bash
 rb tool-check --explain rtl-buddy-view
 rb graph build
 ```
 
-`rb graph build` covers every model under the design directory and writes `artefacts/graph/graph.json`. Rebuild after changing RTL or configuration. To add saved test and coverage results to the graph, run `rb graph results` after those runs finish.
-
-- Narrow a build with a repeatable `--model NAME` or with `-c/--regression FILE`. The two are mutually exclusive.
-- `--no-design`, `--no-tb`, `--no-flow-tops`, `--no-bind` and `--no-extract` skip individual parts; `--force` ignores the cache. See the [CLI reference](../reference/cli.md#graph).
-
-A build groups relationships into three tiers. The design tier comes from `rtl-buddy-view`, the configuration tier from RTL Buddy’s YAML files, and the binding tier from source relationships such as cocotb, Python imports, signal accesses, golden models, and DPI. Installing `rtl-buddy-graph-extract` adds an external binding tier. Without it, that tier is `skipped` and the rest of the graph is usable.
+`rb graph build` covers every model under the design directory and writes `artefacts/graph/graph.json`. Rebuild after changing RTL or configuration. [Refresh test results separately](#results-overlay)
 
 Open `artefacts/graph/graph-meta.json` to check which tiers built and which failed. A missing or incompatible `rtl-buddy-view` makes the design tier `failed`. Per-model failures make the command exit non-zero only with `--strict`.
-
-## Cached builds
-
-A build reuses the previous result when the inputs, tool versions, and selected tiers match. That includes failed builds. Pass `--force` to retry with the same inputs.
-
-## Models with no elaborable root
-
-The design tier starts at the model’s `top:` module, which defaults to the model name. If your library or vendored filelist uses a different name, set `top:` to its root module. If the entry has no root module, such as a standalone SystemVerilog `interface`, set `graph: false` in [`models.yaml`](../reference/yaml.md#modelsyaml).
-
-- A `graph: false` model is listed under the design tier's `skipped` entries, not `failures`, and does not change the exit code even with `--strict`. If every model in scope opts out, the whole tier is `skipped`.
-- Its cocotb testbenches and synth, CDC and FPGA runs that would elaborate the same root are skipped with it, and a hierarchy exported earlier is deleted.
-- The model keeps its config-tier node, so `spec:` and test references resolve, but it has no edge into the design tier. A model outside the `--model` or `-c` selection is treated the same way.
-- `rb hier`, `rb hier-query` and `rb axi-profile` ignore `graph: false`.
-
-## Model names and tops must be distinct
-
-Every selected model needs a distinct `name`, and every exported model needs a distinct top module. `graph build` refuses a violation and names both models and both `models.yaml` files. Rename one of two models with the same name; `graph: false` does not help. For two models with the same top, give one a different `top:` or set `graph: false` on it.
 
 ## Query the graph
 
@@ -1784,12 +1693,7 @@ To convert one regression's results, pass the tag it ran with:
 
 Use `rb graph results` to see whether a declared `covers:` item was exercised. The command reads coverage saved by earlier simulations. [Coverage](coverage.md)
 
-The default `--coverage auto` uses the newest coverage manifest and model, and falls back to per-test `coverage.dat` files. Other choices:
-
-- `--cov-dir` or `--cov-manifest` selects a manifest.
-- A merged LCOV `.info` file can be passed as the source.
-- `--coverage model` requires the model source.
-- `--no-coverage` disables the join.
+The default `--coverage auto` uses the newest coverage manifest and model, then falls back to per-test `coverage.dat` files. Use `--coverage model` to require a model or `--no-coverage` to omit coverage. [Choose a coverage source](../reference/cli.md#graph-results)
 
 Each coverage item gets one state:
 
@@ -1799,17 +1703,23 @@ Each coverage item gets one state:
 | `declared-only` | The item was declared but no matched point fired. |
 | `observed-but-undeclared` | An observed cover point has no `covers:` declaration. |
 
-Names match exactly first, then case-insensitively, then after normalisation, then with a `cov`/`cvr`/`c` affix removed. The overlay records which rule matched. If you see an `affix` match, align the names. LCOV has no module or per-test identity, so RTL Buddy matches its coverage by source file and uses any available per-test databases for test badges and coverage-item verdicts. Check the report for paths that could not be matched.
+Names match exactly first, then case-insensitively, then after normalisation, then with a `cov`/`cvr`/`c` affix removed. Align names if the overlay reports an `affix` match. LCOV coverage is matched by file. Per-test databases still supply test badges and coverage-item verdicts when available. [Coverage attribution](../known-issues.md#graph-coverage-source-changes-attribution)
+
+## Looking at the Graph
+
+Open `/gph` in the hub. To focus a node from a script, send its ID.
+
+```bash
+rb hub send graph-focus module:dma_engine
+```
+
+See [Open and use the graph pane](hub.md#design-knowledge-graph-pane).
 
 ## Physical Heat on the Graph
 
-Color the modules in `/gph` by area or power to see which parts of the design contribute most. The graph uses the saved synthesis and power results shown in the [`/phy` pane](phys.md#browse-the-model-in-the-hub).
+Open `/gph` and turn on `heat` to color modules by cells, area, leakage, dynamic power, or total power. If no physical results are available, run `rb synth` or `rb power` and reload. Choose the run from the menu or pass `/gph?dir=<phys dir>`. A refused selection keeps the current run and displays its reason. Enabling `heat` turns off coverage coloring.
 
-- Turn on `heat` in the header to load the model.
-- Choose `cells`, `area`, `leakage`, `dynamic`, or `total` from `metric`. Choose an artefact directory from `run` or open `/gph?dir=<phys dir>` for that run. If the run has no manifest or lies outside the project, the current model stays open and the status line shows why the selection failed.
-- Read the selected metric on each node. Hover for all metrics or open the inspector for the full row. Coverage and heat share the node color, so enabling one turns off the other.
-
-Cells and area are counted once per module definition; power is summed over every instantiation. Do not add cells or area to power, and do not divide power by area. Power is attributed by instance path, so an incomplete design tier degrades it; see [Known Issues](../known-issues.md#graph-pane-heat-attributes-a-leaf-to-the-nearest-instance-the-graph-knows).
+Read the chosen metric on the node or hover for all metrics. Cells and area count each module definition once. Power sums all its instances, so an incomplete hierarchy can skew the attribution. [Graph heat limitations](../known-issues.md#graph-pane-heat-attributes-a-leaf-to-the-nearest-instance-the-graph-knows)
 
 A `phys-focus` from a script turns heat on, loads the model if needed, and highlights the node:
 
@@ -1817,42 +1727,32 @@ A `phys-focus` from a script turns heat on, loads the model if needed, and highl
 rb hub send phys-focus module:dma_engine --metric area
 ```
 
-## Looking at the Graph
-
-To browse the graph instead of reading it in the terminal, start the hub from the project root and open `/gph` at the printed URL.
-
-```bash
-rb graph build
-rb graph results
-rb hub start --serve-viewer
-```
-
-Reload after rebuilding the graph or refreshing results. Use the coverage overlay to color design nodes by coverage or `heat` to color modules by a physical metric. Select a node to focus the connected schematic or open its source in a connected editor. To focus a node from a script, send its ID.
-
-```bash
-rb hub send graph-focus module:dma_engine
-```
-
-See [Hub](hub.md#design-knowledge-graph-pane) for pane behavior.
-
 ## The MCP Server
 
-To query the graph from an MCP client, add the optional SDK to your project and list the available tools. Configure the client to launch the server over standard input and output.
+After setting up the MCP server, run `rb mcp --list-tools` to find the graph tools. They return the same payloads as `rb --machine` and pick up new artefacts on the next call. A running hub adds tools for selections, source navigation, and view focus. [MCP setup](../agents.md#use-the-mcp-server)
 
-```bash
-uv add 'rtl_buddy[mcp]'
-rb mcp --list-tools
-```
+## Build a smaller graph
 
-```json
-{
-  "mcpServers": {
-    "rtl-buddy": {"command": "rb", "args": ["mcp"]}
-  }
-}
-```
+Narrow a build with one or more `--model NAME` options, or with `-c/--regression FILE`. Choose one selection method. [Options for skipping parts of the graph](../reference/cli.md#graph-build)
 
-The graph, test-status, coverage, physical-metrics, and hierarchy tools return the same payloads as `rb --machine`. Each call reads the artefact files again, so updates appear without a restart. Connect a running hub to add tools for hub state, selection, source opening, diagnostics, and coverage and physical focus.
+Install `rtl-buddy-graph-extract` to add external bindings. Without it, the external binding tier is `skipped` and the rest of the graph is usable.
+
+## Cached builds
+
+A build reuses the previous result when the inputs, tool versions, and selected tiers match. That includes failed builds. Pass `--force` to retry with the same inputs.
+
+## Models with no elaborable root
+
+The design tier starts at the model’s `top:` module, which defaults to the model name. If your library or vendored filelist uses a different name, set `top:` to its root module. If the entry has no root module, such as a standalone SystemVerilog `interface`, set `graph: false` in [`models.yaml`](../reference/yaml.md#modelsyaml).
+
+- A `graph: false` model is listed under the design tier's `skipped` entries, not `failures`, and does not change the exit code even with `--strict`. If every model in scope opts out, the whole tier is `skipped`.
+- Its cocotb testbenches and synth, CDC and FPGA runs that would elaborate the same root are skipped with it, and a hierarchy exported earlier is deleted.
+- The model keeps its config-tier node, so `spec:` and test references resolve, but it has no edge into the design tier. A model outside the `--model` or `-c` selection is treated the same way.
+- `rb hier`, `rb hier-query` and `rb axi-profile` ignore `graph: false`.
+
+## Model names and tops must be distinct
+
+Every selected model needs a distinct `name`, and every exported model needs a distinct top module. `graph build` refuses a violation and names both models and both `models.yaml` files. Rename one of two models with the same name; `graph: false` does not help. For two models with the same top, give one a different `top:` or set `graph: false` on it.
 
 ## Graph data model
 
@@ -1866,7 +1766,7 @@ The graph, test-status, coverage, physical-metrics, and hierarchy tools return t
 
 Node ids you pass to `path` and `explain`: `module:<name>`, `inst:<top>/<dot.path>`, `port:<module>.<port>`, `test:<suite dir>#<name>`, `tb:<suite dir>#<name>`, `model:<models.yaml>#<name>`, `spec:<block>`, `covitem:<block>#<id>`, `doc:<path>`, `link:<url>`, `py:<path>`. Use `explain` on a node to see its edges.
 
-Edges relate a suite to its tests, a test to its testbench and coverage items, a testbench or run to its model and top module, a spec block to its coverage items and documentation, and a Python module to the DUT signals it drives or checks. `drives` and `implemented_by` can be `INFERRED`; an unresolved match has `resolved: false`.
+`drives` and `implemented_by` can be `INFERRED`. An unresolved match has `resolved: false`.
 
 A spec block's documentation is reached through `documented_by`. The target is a `spec_doc` node for a `docs:` file, with `file` and `exists`, or a `spec_link` node for a `links:` URL, with `url`, `kind` and `title`. The graph never fetches a URL; follow it to continue past the graph. Blocks that link one URL share its node, which takes its title and kind from the first block read. See [Spec traceability](spec-traceability.md#link-specification-pages-on-the-web).
 
@@ -1884,8 +1784,7 @@ with open("artefacts/graph/graph.json") as handle:
 
 Build errors:
 
-- `N models are named 'X'`: rename one; the message lists the `models.yaml` files.
-- `two or more models would be exported with the same top module`: give one a distinct `top:` or set `graph: false` on it.
+- `N models are named 'X'` or `two or more models would be exported with the same top module`: [Resolve duplicate names](#model-names-and-tops-must-be-distinct).
 - `declares graph: false, but its previous design-tier export could not be removed`: fix the permissions on the named directory or delete it, then rerun.
 - `refusing to retract the export of model 'X'`: `artefacts/graph/design/<model>` resolves outside the design directory. Fix the model name or remove the symlink.
 
@@ -1918,15 +1817,16 @@ description: See how instances are nested or connected in your design or testben
 
 # Hierarchy Rendering
 
-Use `rb hier` to see which instances sit inside a design or testbench. Start with a tree in the terminal, or draw a block diagram to follow connections. Use `rb hier-query` to find a specific instance, follow a port connection, or read the source lines for a block. [See a block diagram](../gui-features.md#draw-the-hierarchy)
+Use `rb hier` to see the instances in a design or testbench and how they connect. Use `rb hier-query` to look up a particular instance or a declaration. [See a block diagram](../gui-features.md#draw-the-hierarchy)
 
 ## Install the renderer
 
-Install `rtl-buddy-sch` to get the `rtl-buddy-view` executable. Use `tool-check` to confirm that RTL Buddy can find it.
+Install `rtl-buddy-sch` to get the `rtl-buddy-view` executable. For the default frontend, put Verible's `verible-verilog-syntax` executable on `PATH`. Use `tool-check` to confirm both tools are available. [Install Verible](../install.md#external-tools-by-feature)
 
 ```bash
 uv tool install rtl-buddy-sch
 rb tool-check --explain rtl-buddy-view
+rb tool-check --explain verible
 ```
 
 Use `--tool /absolute/path/to/rtl-buddy-view` to select a specific executable. Install these tools when you need the corresponding options.
@@ -1934,7 +1834,7 @@ Use `--tool /absolute/path/to/rtl-buddy-view` to select a specific executable. I
 - Graphviz `dot`, to convert DOT to SVG or PNG.
 - `pyslang`, for `--frontend slang`.
 
-See [Installation](../install.md#external-tools-by-feature) for tool setup. If an older `rtl-buddy-view` package conflicts with `rtl-buddy-sch`, see [Known Issues](../known-issues.md#the-viewer-distribution-and-executable-have-different-names).
+If an older `rtl-buddy-view` package conflicts with `rtl-buddy-sch`, see [Known Issues](../known-issues.md#the-viewer-distribution-and-executable-have-different-names).
 
 ## Render a hierarchy
 
@@ -1946,24 +1846,7 @@ rb hier demo_top -c design/demo_top/models.yaml
 
 Look for a tree of instances under the model’s top module in the terminal. The command starts at the model’s `top:` setting, or uses the model name if `top:` is absent. If it cannot render the hierarchy, read `hier.log` in the [model’s artefact directory](#find-outputs-and-diagnose-failures).
 
-From the directory containing `models.yaml`, you can omit `-c`. Choose a format to save or process the result.
-
-```bash
-rb hier demo_top --format mermaid -o demo_top.mmd
-rb hier demo_top --format dot | dot -Tsvg -o demo_top.svg
-rb hier demo_top --format json -o demo_top.hier.json
-```
-
-RTL Buddy builds the renderer’s filelist from the model, stripping tool options and duplicate entries.
-
-| Format | Use |
-| --- | --- |
-| `tree` | Terminal inspection (default). |
-| `dot` | Graphviz input for diagrams. |
-| `mermaid` | Mermaid source for Markdown. |
-| `json` | Structured data for downstream tools. |
-
-Without `-o` the output goes to stdout and can be piped. With `-o` the renderer writes the file.
+From the directory containing `models.yaml`, you can omit `-c`. Use `--format` to choose `tree` (the default), `dot` for Graphviz, `mermaid` for Markdown, or `json` for scripts. Set `-o` to write a file or leave it out to use stdout. [CLI reference](../reference/cli.md#hier)
 
 ## Render a testbench hierarchy
 
@@ -2008,13 +1891,10 @@ These options need `rtl-buddy-sch >= 0.12.0`; older renderers fail with an upgra
 
 ## Query hierarchy data
 
-From the model directory, use `rb hier-query` to find where a module is instantiated, inspect one subtree, or follow its port connections. `source-snippet` prints the source lines for the named instance.
+From the model directory, find where a module is instantiated, then use an instance path from the result to see its source.
 
 ```bash
-rb hier-query demo_top find-module axi_arbiter
-rb hier-query demo_top subtree demo_top.u_fabric --format tree
 rb hier-query demo_top instances-of axi_arbiter
-rb hier-query demo_top port-connections demo_top.u_fabric.u_arb0
 rb hier-query demo_top source-snippet demo_top.u_fabric.u_arb0 --context 4
 ```
 
@@ -2056,11 +1936,10 @@ rtl_buddy resolves annotation paths from the current directory and checks that t
 
 ## Render a set of views in CI
 
-Run `rb hier-regression` from the project root to check that every view in your `hier.yaml` suites still renders. CI gets one verdict per view and a combined exit code.
+Run `rb hier-regression` from the project root to check that the views in your `hier.yaml` suites still render. Use `-c` and `-l` to select a regression file and level.
 
 ```bash
 rb hier-regression
-rb hier-regression -c ci/hier_regression.yaml -l 2
 ```
 
 `hier_regression.yaml` lists the `hier.yaml` suites, and each suite lists views: a model plus the render options to apply. See the [YAML reference](../reference/yaml.md#hieryaml) for both files.
@@ -2107,55 +1986,73 @@ description: Open the schematic, graph, coverage, and area and power views in yo
 
 # Hub (`rb hub`)
 
-Use `rb hub` to browse the design in your browser and keep the schematic, waveform, and source editor in step. For example, select an instance in the design graph to highlight it in the schematic and open its source in a connected editor. The hub keeps track of how the same instance is named in each view. [See the connected views](../gui-features.md#browse-it-live-in-the-hub)
+Use `rb hub` to browse the design and share selections between the browser, waveform, and source editor. [See the connected views](../gui-features.md#browse-it-live-in-the-hub)
 
 ## Quick start
 
-Install `rtl-buddy-sch` for the schematic, then start the hub from your project root. Live waveform integration also needs the RTL Buddy build of Surfer. [Installation](../install.md#external-tools-by-feature) · [Waveform Viewer](wave.md)
+Open the example ALU subsystem in the schematic. Set up the project template with `uv sync --locked --python 3.11`. The template installs the schematic renderer. Put Verible's `verible-verilog-syntax` on `PATH`, then run this from the template root. [Set up the project template](../tour.md#follow-along) · [Install Verible](../install.md#external-tools-by-feature)
 
 ```bash
-uv run rb hub start --serve-viewer
+uv run rb hub start --serve-viewer --model demo_tiny_alu_subsys_top \
+    --models-file design/demo_tiny_alu_subsys/models.yaml
 ```
 
-Open the printed `http://127.0.0.1:<http_port>/` URL. The landing page shows which views are ready. If a card is disabled, follow the command on that card to produce its data, then reload.
+Open the printed `http://127.0.0.1:<http_port>/` URL and choose **Schematic** (`/sch`). Expand `u_compute` to find the ALU. If it fails to render, check the renderer and Verible. [Renderer setup](hier.md#install-the-renderer)
 
-| Route | App |
-| --- | --- |
-| `/sch` | Interactive schematic |
-| `/gph` | Design knowledge graph |
-| `/cov` | Coverage browser |
-| `/phy` | Synthesis area and power browser |
-
-From a second shell in the project, check what is connected, follow the log, or stop the hub.
-
-```bash
-uv run rb hub status
-uv run rb hub log --follow
-uv run rb hub stop
-```
+If a card is disabled, follow the command on it to produce its data, then reload. From a second shell in the project, use `uv run rb hub status` to see what is connected, `uv run rb hub log --follow` to follow the log file, or `uv run rb hub stop` to stop the hub.
 
 `rb hub start` stays in the foreground by default. Use `--daemon` to run it in the background and log to `.rtl-buddy/hub.log`. An early failure returns non-zero and prints the tail of the log.
 
 ## Start with a model or testbench
 
-From the project root, choose which model to see as soon as you open the schematic. Replace the example name and path with the model and file you use.
-
-```bash
-rb hub start --serve-viewer --model ip_demo_tiny_npu
-rb hub start --serve-viewer --model ip_demo_tiny_npu \
-  --models-file design/npu/models.yaml
-```
-
-Use `--model` with `--serve-viewer`. Without `--models-file`, the hub searches for a unique model across the project. If it finds zero or several matches, it reports the candidates. Pass `--models-file` when names overlap.
-
-Use the browser’s model or test picker to switch designs while the hub runs. To switch or list views from a client, use these endpoints.
-
-- `GET /models` lists models and their view status.
-- `GET /view.json?model=NAME` builds or reuses the model's view and activates it.
-- `GET /tests` lists runnable testbench views.
-- `GET /view.json?test=NAME` builds and activates a view rooted at the test's testbench.
+Install `rtl-buddy-sch` for your own project. From the project root, run `rb hub start --serve-viewer` and use the browser's model or test picker. Add `--model NAME` to open a model at startup. With no unique match, the hub reports the candidates. Pass `--models-file PATH` to choose the file when names overlap. [Installation](../install.md#external-tools-by-feature)
 
 The hub caches views. Restart it after changing RTL. If a build fails, the hub reports the failure and leaves the requested view unavailable.
+
+## Design knowledge graph pane
+
+To follow a requirement through its design and tests, build the graph from the project root and open `/gph` at the URL printed by the hub.
+
+```bash
+rb graph build
+rb graph results
+rb hub start --serve-viewer
+```
+
+Select a node to highlight the instance in the schematic, open its source if that node has a file location, and focus coverage on that selection. A module node selects the instance closest to the top of the hierarchy. A model with `graph: false` has no position in the design hierarchy, so its send buttons are disabled and explain why.
+
+Reload after rebuilding the graph or refreshing results. To color modules by area or power, turn on `heat`. [Physical heat on the graph](graph.md#physical-heat-on-the-graph)
+
+## Coverage pane
+
+After collecting coverage, open `/cov` to find missed source points or see which tests exercised a covered point. Select a source location to open the connected editor, or a module to focus the graph. Reload after a new run. [Coverage](coverage.md)
+
+Use `figures` to switch the totals, file list, and tests table between per-elaboration counts (the default) and source points, like `rb cov summary --by-source`. The files and order stay the same. Hover over the header to see the other count. Open `/cov?by=source` to start on source points. The address keeps `?by=` as you switch.
+
+From a script, send `rb hub send cov-focus TARGET --by source` or `--by elaboration` to make the same selection, including for a pane that opens later. `--by` applies even if the target is absent from the run. Omit `--by` to keep the current choice.
+
+## Synth+power pane
+
+After `rb synth` or `rb power`, open `/phy` to see the cells, area, and power reported for your design. Select a module to focus the graph or an instance to select it in the schematic. A selection from another view highlights the matching instance row.
+
+If you only have synthesis or power results, the pane names the command that produces the rest. [Pair synthesis and power results](phys.md#read-a-model-with-only-one-half)
+
+### Select a run
+
+The run dropdown lists the 50 newest runs. A refused selection keeps the current run on screen and reports the reason.
+
+## AXI-perf overlay and notebook spawning
+
+Start with a per-test `axi-perf.json` to add AXI performance data to generated schematics:
+
+```bash
+rb hub start --serve-viewer \
+  --axi-perf-from <suite>/artefacts/axi/<test>/axi-perf.json
+```
+
+Keep `axi-perf.json` at the per-test path shown above. The hub uses that path to identify the suite and test.
+
+After setting up the notebook and saving the per-test Parquet file, open it from the schematic. Select a bundle to see it in both views. [Notebook setup](axi-profile.md#open-the-transaction-notebook)
 
 ## Diagnose view errors
 
@@ -2170,7 +2067,7 @@ When a schematic fails to load, use the `error.kind` in the JSON from `GET /view
 
 ## Discovery and configuration
 
-The running hub writes `.rtl-buddy/hub.json` with its process ID, TCP address, and HTTP port. Connected apps find it by walking up from their working directory. For an app outside the project tree, set `RTL_BUDDY_HUB=<host>:<port>` to the `tcp` address in `hub.json`.
+Apps find `.rtl-buddy/hub.json` by walking up from their working directory. For an app outside the project tree, set `RTL_BUDDY_HUB=<host>:<port>` to the file’s `tcp` address. The file also records the hub’s process ID and HTTP port.
 
 To choose ports, a log file, or signal-name mappings, create `.rtl-buddy/hub.toml` in the project.
 
@@ -2193,19 +2090,7 @@ Port `0` lets the OS choose a free port. Relative paths resolve from the project
 
 ## Connect peers
 
-Each browser pane, editor adapter, or command connects to the hub as a client. A client handles its own connection and reconnection.
-
-| Peer | Origin | Transport |
-| --- | --- | --- |
-| Schematic | `view` | WebSocket `/ws` |
-| Graph pane | `graph` | WebSocket `/ws` |
-| Coverage pane | `cov` | WebSocket `/ws` |
-| Synth+power pane | `phys` | WebSocket `/ws` |
-| `rb wave` bridge | `wave` | Line-delimited JSON over TCP |
-| Editor adapter | `src` | Line-delimited JSON over TCP |
-| `rb hub send` | `cli` | One-shot TCP client |
-
-The hub allows one client for each origin in the table. A second tab for the same app takes over the connection. To use the first tab again, take the connection back there. `rb hub status` lists origins by protocol name (`view`, `graph`, `phys`), and the browser labels the same apps `sch`, `gph`, and `phy`.
+The hub allows one connection per client origin. A second browser tab for the same app disconnects the first. To use the first tab again, take the connection back there. `rb hub status` uses the [protocol origin names](#protocol-and-adapters). For live waveform integration, use the RTL Buddy build of Surfer. [Waveform Viewer](wave.md)
 
 ## Drive the hub from the CLI
 
@@ -2213,12 +2098,6 @@ Send an action to a running hub from a terminal or script. Use `state` to inspec
 
 ```bash
 rb hub send state
-rb hub send select demo_top.u_dma
-rb hub send open-source design/dma.sv:84
-rb hub send graph-focus module:dma_engine
-rb hub send cov-focus file:design/dma.sv --line 84
-rb hub send phys-focus module:dma_engine --metric area
-rb hub send wave-add tb.dut.req tb.dut.ready
 rb hub send capture --out schematic.png --format png
 ```
 
@@ -2226,67 +2105,20 @@ All verbs and arguments are in the [CLI reference](../reference/cli.md#hub-send)
 
 The hub remembers the latest selection and the latest graph, coverage, and physical focus. A focus sent before its app opens is delivered when the app connects. If an action exits non-zero, check the hub error for an unknown ID, a disconnected target, or a Surfer rejection.
 
-## Design knowledge graph pane
-
-To follow a requirement through its design and tests, build the graph from the project root and open `/gph` at the URL printed by the hub.
-
-```bash
-rb graph build
-rb graph results
-rb hub start --serve-viewer
-```
-
-Select a node to highlight the instance in the schematic, open its source if that node has a file location, and focus coverage on that selection. A module node selects the instance closest to the top of the hierarchy. A model with `graph: false` has no position in the design hierarchy, so its send buttons are disabled and explain why.
-
-Turn on `heat` to color modules by a synthesis or power metric from `/phy`. To open a particular run, use `/gph?dir=<phys dir>`. If `heat` is disabled because there is no `phys-manifest.json`, run `rb synth` or `rb power` and reload. Enabling heat turns off coverage coloring, and enabling coverage turns off heat. [Area and power pane](#synthpower-pane)
-
-Reload after rebuilding the graph or refreshing results. `GET /graph.json` combines the graph, results overlay, and coverage in memory. It returns 404 with a command hint when no graph exists. [Design Knowledge Graph](graph.md)
-
-## Coverage pane
-
-After a run that collects coverage, open `/cov`. Choose a metric, sort files by lowest coverage, or select a file and check which tests hit its source points. Clicking a source location opens the connected editor, and clicking a module focuses the graph. If the landing page still shows the previous run or a disabled card, reload after the run finishes.
-
-Use `figures` to switch the totals, file list, and tests table between per-elaboration counts (the default) and source points, like `rb cov summary --by-source`. The files and order stay the same. Hover over the header to see the other count. Open `/cov?by=source` to start on source points. The address keeps `?by=` as you switch.
-
-From a script, send `rb hub send cov-focus TARGET --by source` or `--by elaboration` to make the same selection, including for a pane that opens later. `--by` applies even if the target is absent from the run. Omit `--by` to keep the current choice.
-
-`GET /cov.json` uses the same totals as `rb cov summary`. `GET /cov/source?path=...` serves only files under the project root that the coverage model names. [Coverage](coverage.md)
-
-## Synth+power pane
-
-After `rb synth` or `rb power`, open `/phy` to see the cells, area, and power reported for your design. Select a module to focus the graph or an instance to select it in the schematic. A selection from another view highlights the matching instance row.
-
-Choose `cells`, `area`, `leakage`, `dynamic`, or `total`. `dynamic` is internal plus switching power. The header shows the flow’s total beside the sum of the rows and flags a disagreement.
-
-If you only have synthesis or power results, you can still browse those figures. The pane names the command that produces the missing results. To pair measurements from both runs, synthesize and run `rb power` on that netlist. Power from a routed database (`netlist-source: pnr`) stays separate.
-
-`GET /phy.json` uses the same data as `rb phys summary` and returns all rows for sorting and filtering in the browser. It returns 404 with a command hint when the project has no `phys-manifest.json`. [Physical Metrics](phys.md)
-
-### Select a run
-
-The run dropdown in the pane header lists the 50 newest runs. `/phy.json` follows the newest run; `/phy.json?dir=<project-relative phys_dir>` selects another.
-
-- A `dir` outside the project root returns 403, and a directory with no `phys-manifest.json` returns 404 and names `rb phys runs`.
-- A refused selection keeps the current run on screen and reports the refusal in the status line.
-
-## AXI-perf overlay and notebook spawning
-
-Start with a per-test `axi-perf.json` to add AXI performance data to generated schematics:
-
-```bash
-rb hub start --serve-viewer \
-  --axi-perf-from <suite>/artefacts/axi/<test>/axi-perf.json
-```
-
-Keep `axi-perf.json` at the per-test path shown above. The hub uses that path to identify the suite and test.
-
-To open the marimo notebook too, install the profiler with the `parquet` and `notebook` extras. From the suite directory, run `rb axi-profile run <test> --emit-txns-parquet` to save `axi-txns.parquet` beside `axi-perf.json`. Open the notebook from the schematic and select a bundle to see it in both views. [Open the transaction notebook](axi-profile.md#open-the-transaction-notebook)
-
 ## Protocol and adapters
 
-The protocol is UTF-8 line-delimited JSON over TCP or WebSocket. A peer sends `hello`, receives `welcome`, and tracks `peer_joined` and `bye`. State events go to every peer except their origin. Requests go to the origin that owns the target coordinate system; an absent target returns `not_connected`. `GET /healthz` is the liveness endpoint.
+| HTTP endpoint | Response |
+| --- | --- |
+| `GET /models`, `GET /tests` | Models with view status, or runnable testbench views. |
+| `GET /view.json?model=NAME`, `GET /view.json?test=NAME` | Build or load a view and make it active. |
+| `GET /graph.json` | Graph with saved test results and coverage. Without a graph, returns 404 with a command hint. |
+| `GET /cov.json`, `GET /cov/source?path=...` | Same totals as `rb cov summary`, or source named by the model and under the project root. |
+| `GET /phy.json`, `GET /phy.json?dir=<project-relative phys_dir>` | Full `rb phys summary` payload for the newest or selected run, plus the run list. An outside path returns 403. A missing manifest returns 404 with a command hint. |
+| `GET /healthz` | Liveness. |
 
-The JSON Schema is `src/rtl_buddy/hub/schema/hub-protocol-v1.json`, a vendored copy of [`rtl-buddy-sch/schemas/hub-protocol-v1.json`](https://github.com/rtl-buddy/rtl-buddy-sch/blob/main/schemas/hub-protocol-v1.json). Do not edit the copy; re-copy it from `rtl-buddy-sch`. A new adapter should validate envelopes against the schema and follow `src/rtl_buddy/tools/wave_hub_bridge.py`.
+Validate adapter messages against the [hub protocol schema](https://github.com/rtl-buddy/rtl-buddy-sch/blob/main/schemas/hub-protocol-v1.json). The schematic, graph, coverage, and area and power panes use origins `view`, `graph`, `cov`, and `phys` over WebSocket `/ws`. The waveform bridge and editor use `wave` and `src` over TCP. The `rb hub send` command uses `cli` over a short-lived TCP connection.
+
+The protocol uses UTF-8 line-delimited JSON over TCP or WebSocket. Send `hello` and read `welcome`, then track `peer_joined` and `bye`. State events go to every peer except their origin. Requests go to the origin that owns the target coordinate system. An absent target returns `not_connected`.
 
 ## Auto-start on macOS
 
@@ -2301,7 +2133,6 @@ The LaunchAgent runs the hub from the project directory, restarts it, and logs t
 
 - **Already running:** run `rb hub status`. Stop the live process, or remove `.rtl-buddy/hub.json` only if the recorded PID is stale.
 - **Port in use:** choose a free fixed port in `hub.toml`, override it on the command line, or use `0` for OS assignment.
-- **Peer cannot discover the hub:** set `RTL_BUDDY_HUB` to the `tcp` address in `hub.json`.
 - **Wave bridge disconnected:** check that the supported Surfer fork is running with WCP enabled. The hub keeps running while the bridge reconnects.
 - **Empty hub log:** foreground mode logs to the terminal; `--daemon` and the LaunchAgent write to the log file.
 - **Viewer placeholder:** install `rtl-buddy-sch`, or pass `--viewer-bundle PATH` for a development SPA build.
@@ -2372,16 +2203,7 @@ Simulation enables Verilator assertions by default; see [Assertion-based verific
 
 ## Choose operators
 
-| Operator | Mutation |
-|---|---|
-| `arith_flip` | Flip an arithmetic operator |
-| `bit_op_flip` | Flip a bitwise or logical operator |
-| `cond_negate` | Negate a condition |
-| `cond_const` | Replace a condition with a constant |
-| `assign_drop` | Drop an assignment |
-| `port_binding_swap` | Swap two port bindings |
-
-An operator the installed engine does not support is fatal. `operators` may be empty or omitted when `mutants` is set; a campaign with neither is fatal.
+Choose operators for changes your verification should catch, such as flipping an arithmetic or logical operation, changing a condition, dropping an assignment, or swapping port connections. Look up the names in the [`mut.yaml` reference](../reference/yaml.md#mutyaml). The installed engine must support each selected operator.
 
 ## Add curated mutants
 
@@ -2397,11 +2219,9 @@ mutants:
     strip: 1
 ```
 
-- `patch` is relative to `mut.yaml`; a missing file is fatal at load.
-- Paths inside the diff are relative to the model directory, the one containing `models.yaml`. `strip` (default 1) removes leading path components, as `git apply -p<strip>`; the default matches the `a/` and `b/` prefixes of `git diff`. Make a patch from the model directory with `git diff --relative`.
-- The diff is applied with `git apply`. A diff that no longer applies, for example after an RTL edit moved its context, makes the mutant `ERRORED`, with git's message in the mutation column and a `mut_runner.user_mutant_not_applied` warning. A diff that would write outside the model tree also errors.
-- `name` must be unique and contain only letters, digits, underscore, dot or hyphen. The mutant id is `user_<name>` and its operator is `user`.
-- User mutants run after the baseline and before generated mutants. The budget and `per_file` counts cover generated mutants only; `scope` needs a non-empty `operators`.
+Make patches from the model directory with `git diff --relative`. A missing patch file stops the campaign at configuration load. A patch that no longer applies marks that mutant `ERRORED`. Check the mutation column or the `mut_runner.user_mutant_not_applied` warning for Git's message. Patches must stay inside the model tree.
+
+User mutants run before generated mutants. The campaign budget and `per_file` counts cover generated mutants only. See the [patch and scope fields](../reference/yaml.md#mutyaml) for name rules, path resolution and `strip`.
 
 ## Scope a hierarchical campaign
 
@@ -2476,22 +2296,11 @@ After running synthesis or power analysis, open its summary from the project roo
 rb phys summary
 ```
 
-Look for the design totals and the rankings by cell count and power. If no manifest was found, run `rb synth` or `rb power` on your design, or point `rb phys` at an existing run directory.
+The summary shows design totals, modules ranked by cell count, and instances ranked by power. If it finds no manifest, run `rb synth` or `rb power`, or select an existing result with `--phys-dir`.
 
 These runs write `phys-model.json` and `phys-manifest.json` into the run’s artefact directory or the directory selected by the power run’s `phys-run:`. By default, `rb phys` reads the newest manifest under the project root. Automatic discovery and `rb phys runs` skip `artefacts/.runs/`. To inspect a run made with `rb power --run-tag`, pass `--phys-dir <power-dir>/artefacts/.runs/<tag>/<run>`. [Read a tagged P&R run](power.md#read-a-tagged-pr-run)
 
-Narrow the result to one module, instance, or run, or choose which rankings to print.
-
-```bash
-rb phys summary --limit 0 --instances-limit none
-rb phys module sub
-rb phys instance u_sub
-rb phys summary --phys-dir verif/blk/artefacts/nightly
-```
-
-- `summary` reports the run header, design totals, the heaviest modules by cell count and the hottest instances by total power. `--limit 0` shows every row. `--modules-limit` and `--instances-limit` override `--limit` for one ranking each and accept `none` to drop a ranking. A mapped design has hundreds of thousands of leaf instances, so `--limit 0 --instances-limit none` gives the full module table without them.
-- `module` reports one module's cells and area, then its instances and their power. The name may be an RTL module (synthesis half) or a Liberty cell (power half); see [What the module join can answer](#what-the-module-join-can-answer).
-- `instance` reports one instance's power. A path that names a subtree lists the leaves under it, hottest first, and rolls them up. `u_sub.u_leaf` and `u_sub/u_leaf` name the same instance.
+`--limit 0` shows every row. Use `--modules-limit` and `--instances-limit` to set a separate limit for each ranking. For a full module table without a long instance listing, pass `--limit 0 --instances-limit none`.
 
 `--phys-dir` selects an artefact directory and `--manifest` names the manifest directly. RTL Buddy uses `--manifest` first, then `--phys-dir`, then automatic discovery.
 
@@ -2537,7 +2346,7 @@ A name can exist in both namespaces, such as an RTL module called `DFF_X1`. `rb 
 
 ## Roll up a hierarchy
 
-Use `rb phys instance <path>` to find a block’s power. The command adds the saved leaf values under that path when you query it.
+Use `rb phys instance u_cpu` to find a block’s power. The command rolls up the saved leaf values under that path and lists the leaves, highest power first. Use either dots or slashes between path components, as in `u_cpu.u_leaf` or `u_cpu/u_leaf`.
 
 - `match` is `exact` for a path that names a row and `prefix` for a subtree.
 - A path that is both a row and a prefix of other rows rolls up to the row alone. The rows below it are listed and counted in `child_count` for navigation, and the console says they are not in the total.
@@ -2558,8 +2367,6 @@ Pick a run and sort the modules or instances by the number you want to inspect. 
 - **Large tables.** The instance table shows 500 rows at a time (`show more`, `show all`). Sorting, filtering and totals cover the whole set.
 - **Totals.** `dynamic` is internal plus switching power, summed in the browser. The header shows the flow's own scraped total beside the sum of the rows and says when they disagree.
 
-`GET /phy.json` returns the `rb phys summary` payload with every row plus the `rb phys runs` listing. Use `GET /phy.json?dir=<phys dir>` to select a run from a client. [Area and power pane](hub.md#synthpower-pane)
-
 ## Focus the pane from another app
 
 With the hub running, send a module or leaf instance to focus it in the pane.
@@ -2577,9 +2384,7 @@ If a selection fails to highlight the schematic, open `/sch` on the synthesis `t
 
 ## Paint the graph with physical heat
 
-To see which parts of the design use the most area or power, open `/gph` and turn on `heat`. Cells and area come from synthesis, matched by module name. Power comes from the leaf values under every instance of that module, matched by instance path. The pane shows how many instances and rows it counted. [Physical Heat on the Graph](graph.md#physical-heat-on-the-graph)
-
-The graph's run dropdown selects the same runs as this pane, and a `phys-focus` turns the overlay on.
+Open `/gph` and turn on `heat` to compare cells, area or power across connected blocks. [Physical Heat on the Graph](graph.md#physical-heat-on-the-graph)
 
 ## Machine output
 
@@ -2596,7 +2401,7 @@ The graph's run dropdown selects the same runs as this pane, and a `phys-focus` 
 
 ## Use phys from MCP
 
-`rb mcp` exposes `phys_runs`, `phys_summary`, `phys_module` and `phys_instance`. They read files directly and need no EDA tool and no running hub. See [The MCP server](graph.md#the-mcp-server).
+`phys_runs`, `phys_summary`, `phys_module` and `phys_instance` read saved results without EDA tools or a running hub. [Set up the MCP server](../agents.md#use-the-mcp-server)
 
 - `phys_runs` takes `limit` and is where the `phys_dir` for the other tools comes from.
 - `phys_dir` and `manifest` are the tool arguments for `--phys-dir` and `--manifest`; a relative path resolves against the project root.
@@ -2654,14 +2459,12 @@ for i in range(4):
 | Variable | Value |
 |---|---|
 | `test_cfg` | The original, immutable `TestConfig`. A copy may change any field except `reglvl`. |
-| `root_cfg` | The project `RootConfig`, read-only. Reads and method calls work; setting or deleting an attribute raises `AttributeError`, which fails the hook. |
+| `root_cfg` | The project `RootConfig`, read-only. You can read attributes and call methods. |
 | `suite_dir` | Absolute directory containing `tests.yaml`. |
 | `artifact_dir` | Artefact root for the incoming test name. |
 | `out_test_cfgs` | Output list the script must assign. |
 | `logger` | The rtl_buddy logger. |
 | `__file__` | Absolute path of the hook. |
-
-If the script raises, the source test is a setup failure and the remaining tests continue.
 
 ## Modify a test with `preproc`
 
@@ -2693,7 +2496,7 @@ A `preproc` script receives the sweep variables except `out_test_cfgs`, plus:
 | `run_id` | Run index for a dispatched element or a single test. `None` when one invocation serves several local `randtest` runs. |
 | `run_artifact_dir` | `artifact_dir/run-NNNN` when `run_id` is set, otherwise `artifact_dir`. Also the simulation working directory. |
 
-Both directories exist before the hook runs. If the script raises, the test is a setup failure and the remaining tests continue.
+Both directories exist before the hook runs.
 
 ## Write generated files safely
 
@@ -2719,7 +2522,7 @@ Build input paths from `suite_dir` so that the script can find its inputs from a
 
 ## Handle hook execution context
 
-Write your hook logic at module scope so RTL Buddy runs it when it loads the script. It uses `exec()` with `__name__` set to `"__rtl_buddy_hook__"`, so an `if __name__ == "__main__":` block is skipped.
+Write your hook logic at module scope. RTL Buddy sets `__name__` to `"__rtl_buddy_hook__"`, so an `if __name__ == "__main__":` block is skipped.
 
 Hooks use the working directory of the process that runs them. The main process starts in the directory where you invoke `rb`. When a dispatch worker runs `preproc`, it starts in the suite directory. Build paths from `suite_dir` so the hook finds the same inputs in both cases.
 
@@ -2738,7 +2541,7 @@ See [Execution Context](execution-context.md) for path ownership.
 
 ## Read a failed hook
 
-If a test reports a hook setup failure, start with the exception and script line in its result. The line is the deepest one in the hook's part of the traceback.
+An exception in either hook fails that test at setup and lets the remaining tests continue. Start with the exception and script line in the result.
 
 ```text
 Setup failed in preproc: KeyError: 'width' at my_preproc.py:12
@@ -4706,7 +4509,7 @@ rb regression --dispatch local-parallel -j 4
 rb regression --dispatch slurm
 ```
 
-- Dispatch implies shared builds. RTL Buddy expands each suite, creates one build job for the suite's unique compile keys (two chained jobs when [verilation is split off](dispatch.md#split-verilation-from-the-c-build)), runs the dependent simulation jobs and combines their results.
+- Parallel dispatch shares compiled builds. See [Parallel Dispatch](dispatch.md#split-verilation-from-the-c-build) to size Verilator and C++ build jobs separately.
 - `local-parallel` uses subprocesses on the current host and needs no scheduler. It cannot enforce `resources:` reservations or collect usage telemetry.
 - Slurm needs a Linux submit host, Slurm client commands and a filesystem shared with the compute nodes.
 
@@ -5156,9 +4959,7 @@ Choose the simulator that supports what your testbench uses. Start with Verilato
 | cocotb through VPI | Yes | Yes | Yes (VCS-flavour VPI library) |
 | Default waveform | FST | VCD | FST, with `--fst` |
 
-Verilator compiles a cycle-based `simv` binary. Icarus compiles a `.vvp` snapshot and runs it with `vvp`; RTL Buddy generates a `simv` wrapper so the rest of the flow is the same.
-
-xezim checks syntax and elaboration during the compile stage with `xezim --compile`. The generated `simv` wrapper drops that flag for simulation and reuses the elaborated design through `--cache-dir`. The wrapper adds `--error-exit` so that `$error` and assertion failures give a nonzero exit status, even if the test printed a verdict marker.
+xezim checks syntax and elaboration during compilation. During simulation, RTL Buddy uses `--error-exit` so `$error` and assertion failures give a nonzero exit status, even if the test printed a verdict marker.
 
 xezim reports a failed assertion or `$error` as `** Error: <message>` followed by a `Time: … Scope: …` line. For an assertion without an action block, the message is `Assertion error.`. For `else $error(...)` or a standalone `$error`, it uses the message you supply. Set `assertions: true` to count these reports in the test result. See [Interpret assertion results](abv-simulation.md#interpret-assertion-results).
 
@@ -5320,7 +5121,7 @@ Use `--machine` for structured output. See the [CLI reference](../reference/cli.
 
 ## Query the relationships as a graph
 
-The [design knowledge graph](graph.md) holds the same spec, model, test, and formal-run relationships and uses the same loaders as `rb spec`, so graph queries and traceability checks read the YAML identically.
+Use the [design knowledge graph](graph.md) to follow a requirement from its spec to the models, tests, and proofs that reference it.
 
 
 ---
@@ -5966,21 +5767,15 @@ The test's `compile.log` records the same message with the command a rebuild wou
 
 ### Changed Verilator toolchain
 
-If a Verilator build directory was compiled by a different Verilator (an upgrade, another install, or the same checkout built on a laptop and a cluster node) or runs under `--rebuild`, rtl_buddy deletes its `*.o`, `*.d` and `*.a` files first, in every subdirectory too (a `--hierarchical` build makes each sub-model in one). The verilation's own `*__ver.d` stays. This prevents make errors such as `No rule to make target '.../include/verilated.cpp'`. The console reports it:
+Changing the Verilator installation or passing `--rebuild` clears stale C++ build products before compiling, including in hierarchical builds. An ordinary source edit stays incremental unless [intermediate pruning](#pruning-verilator-intermediates) is enabled.
 
 ```text
 basic: dropped 12 stale object/dependency files from … (built by …, now …); the C++ build starts clean
 ```
 
-An ordinary source edit keeps the objects and stays incremental unless [intermediate pruning](#pruning-verilator-intermediates) is enabled.
-
 ### Failed or killed C++ build
 
-If the C++ build dies while writing an object file, a later build could try to link that incomplete file. RTL Buddy tracks builds while make is running so it can clear incomplete output after a disk, quota, or compiler failure. This applies to shared and per-test build directories.
-
-- A failed make has its `*.o`, `*.d`, `*.a`, precompiled headers and `*__ALL.cpp` deleted at once, in every subdirectory of the build directory (a `--hierarchical` build makes each sub-model in one), together with the executable the compile line links (`-o`, else `--prefix`, else `V<top>`). The next build of that key rebuilds them.
-- A make killed before rtl_buddy saw it fail leaves the mark, and the next build deletes the same files before its make runs and reports `dropped … (an earlier make there did not finish)`.
-- A compile that failed in Verilator's front end ran no make and keeps its objects.
+Retry after correcting the disk, quota, or compiler error. RTL Buddy clears incomplete C++ output from failed and interrupted builds in shared and per-test directories. After an interrupted build, the next build reports `dropped … (an earlier make there did not finish)`. Errors in Verilator before make starts leave C++ build products available for incremental reuse.
 
 ### Changing only C++ compile or link flags
 
@@ -5990,13 +5785,9 @@ Verilator passes `-CFLAGS` and `-LDFLAGS` only to the C++ compile and link of th
 basic: reusing the verilation in obj_dir_c6d5c70100b51c6d; only the C++ build runs, since the compile line differs from it only in -CFLAGS/-LDFLAGS
 ```
 
-- Each set of C++ flags still gets its own build directory, keyed on the whole compile line, so builds with different flags never share object files or an executable. Existing build directories keep their keys.
-- The verilation lives in the build directory of the same compile line without its `-CFLAGS` and `-LDFLAGS`. A build with neither option verilates there as before and records its verilation in `.rb-verilation.json`. A build with them verilates there without them if no recorded verilation matches the current inputs, then copies the generated C++ into its own directory, rewrites the C++ flag lists in `V<top>.mk` to its own, and runs `verilator ... --no-verilate`. The resulting executable is stamped like any other build.
-- The copy rewrites only files whose content changed, so after a source edit make recompiles only what the new verilation changed.
-- A verilation whose make failed is still recorded, so after a link failure (for example, a model too large for the default code model) adding a flag such as `-CFLAGS -mcmodel=large` does not verilate again.
-- In YAML, compile options are split on whitespace, so give each flag its own option: `-CFLAGS -O2 -CFLAGS -g`, not `-CFLAGS "-O2 -g"`.
-- The full compile runs as before under `--rebuild`, with `--hierarchical`, with a Verilator without `--no-verilate`, when a `-f` file or a library or object named on the compile line precedes a `-CFLAGS`/`-LDFLAGS` option (the flag order could differ from Verilator's), and when the verilation belongs to another checkout sharing a [persistent cache](#persistent-build-cache).
-- Only `-CFLAGS` and `-LDFLAGS` are treated this way. `-MAKEFLAGS` and every other option still key the verilation.
+Only `-CFLAGS` and `-LDFLAGS` allow this reuse. Each flag set gets its own build directory, objects, and executable. If a model is too large for the compiler's default code model, you can add `-CFLAGS -mcmodel=large` and reuse the generated sources. Give each flag its own option in YAML, for example `-CFLAGS -O2 -CFLAGS -g`.
+
+Expect a full compile with `--rebuild`, `--hierarchical`, or a Verilator without `--no-verilate`. RTL Buddy also runs a full compile if a `-f` file, library, or object precedes the C++ options, or if the existing verilation belongs to another checkout in a [persistent cache](#persistent-build-cache).
 
 ## Pruning Verilator intermediates
 
@@ -6008,13 +5799,11 @@ cfg-rtl-reg:
   shared-build-prune: true
 ```
 
-The [configuration reference](../reference/yaml.md#regression-manifest-defaults) defines the setting. It defaults to false and applies with `--share-build`, including dispatch and persistent caches. Only a newly completed, successfully stamped Verilator build is pruned; existing cache hits, other simulators, and the verilate-only half of a split build are left intact. Use `--rebuild` to rebuild and prune an existing entry.
+Pruning applies to new, successful shared Verilator builds. To prune an existing cache entry, rebuild it with `--rebuild`. See [regression manifest defaults](../reference/yaml.md#regression-manifest-defaults) for when the setting applies.
 
-Pruning removes generated C++ sources, headers, makefiles, object files, static archives, dependency files and precompiled headers from the build directory's top level. Generated sources are identified by Verilator's prefix metadata and file headers. It also removes each `--hierarchical` sub-model directory (`V<block>/`, `V<top>__hier.dir/`) whole, recognised by the `*__verFiles.dat` or `*_classes.mk` Verilator writes at its top; the executable already links the sub-model's archive. It preserves `simv`, the compile stamp, toolchain metadata, the build lock, other subdirectories, shared libraries and other runtime assets. Symlink targets are never traversed.
+Pruning removes generated C++ and its build intermediates, including hierarchical sub-model build directories. It leaves unrelated subdirectories and symlink targets intact. The executable and its runtime assets remain usable for simulation, waveforms, and coverage. Disable pruning and use `--rebuild` to debug the generated C++.
 
-The saved stamp still tracks consumed RTL and headers, so unchanged inputs reuse the executable and edited inputs rebuild correctly. A rebuild regenerates the removed files and performs a full C++ compile. Waveforms and coverage remain available from the executable, but generated C++ is unavailable for debugging until pruning is disabled and the build is forced again.
-
-Cleanup holds the build lock and invalidates split-verilation, skip-identical and [reusable-verilation](#changing-only-c-compile-or-link-flags) metadata before removing generated sources. A directory that only holds a verilation for builds with other C++ flags is never pruned. If the filesystem cannot acquire the lock, pruning is skipped. Cleanup errors warn without failing the compiled simulation. `compile.shared_build_pruned` records `removed_files` and `removed_bytes` in the run log.
+Check `compile.shared_build_pruned` in the run log for `removed_files` and `removed_bytes`. A cleanup error warns and leaves the simulation usable.
 
 ## Persistent build cache
 
@@ -6032,8 +5821,7 @@ rb regression --share-build --shared-build-root /shared/nfs/rb-build-cache
 
 - Precedence: `--shared-build-root`, then `RTL_BUDDY_SHARED_BUILD_ROOT`, then the config key. An empty flag or variable turns the cache off for that run.
 - A relative root resolves against the project root (the directory holding `root_config.yaml`). The root is created on demand and applies only with `--share-build`.
-- Builds land in `<root>/<suite-namespace>/obj_dir_<key>/`, where the namespace is the suite directory relative to the project root with `/` replaced by `__`.
-- Every checkout on the host shares the cache. Checkouts with identical inputs reuse each other's build.
+- Builds land in `<root>/<suite-namespace>/obj_dir_<key>/`. Checkouts using this root can share builds when their inputs match.
 - Switching the cache on or off recompiles once.
 - [Intermediate pruning](#pruning-verilator-intermediates) can reduce each entry's size; entries themselves are never expired automatically. Remove old entries between runs, never during one (see [Known issues](../known-issues.md)):
 
@@ -6047,8 +5835,8 @@ The key is built from input contents and project-relative paths, so the same inp
 
 - A generated input that is not byte-reproducible, such as a `preproc` hook stamping a timestamp into a header, changes the key every run and leaves one directory per run behind.
 - A path outside the project root is keyed as written, so checkouts that name the same absolute path still share a key.
-- A `-f`/`-F` filelist chain nested deeper than the depth bound is only partly read, and the unread entries enter the key as absolute paths. That suite's key becomes checkout-specific, and the console reports `compile.cache_key_depth_bound`.
-- An input over 64 MB, such as a ROM image, is keyed by size and modification time. Checkouts with different mtimes stop sharing that suite's builds.
+- If `compile.cache_key_depth_bound` appears, shorten the nested `-f`/`-F` filelist chain to share builds across checkouts.
+- Inputs over 64 MB, such as ROM images, must also have matching sizes and modification times for checkouts to share the build.
 
 ## Run with randomized seeds
 
@@ -6226,7 +6014,7 @@ description: Inspect a saved simulation or formal waveform in Surfer. Jump to RT
 
 # Waveform Viewer
 
-Use `rb wave` to see how a test’s signals change over time in Surfer. For example, check the ALU’s inputs and result at a clock edge. With the RTL Buddy build of Surfer and the Neovim plugin, you can jump from a signal to its RTL declaration, see its value at the waveform cursor, and add more signals from the editor. [See the example waveform](../gui-features.md#look-at-the-waveform)
+Use `rb wave` to open a test waveform in Surfer. You can check the ALU’s inputs and result at a clock edge, then use the Neovim integration to see those values alongside the RTL. [See the example waveform](../gui-features.md#look-at-the-waveform)
 
 ## Install Surfer
 
@@ -6243,14 +6031,13 @@ Put the binary on `PATH` or set its path in `cfg-surfer` in `root_config.yaml`. 
 
 ## Open a test waveform
 
-Run from the suite directory containing `tests.yaml`. Use a test name from that file. The first command opens the latest waveform, and the second runs a fresh debug simulation before opening it.
+Run from the suite directory containing `tests.yaml`. Use a test name from that file.
 
 ```bash
 uv run rb wave basic
-uv run rb wave basic --resim
 ```
 
-Look for the waveform from `artefacts/basic/` in Surfer. If `basic.surfer` exists beside `tests.yaml`, Surfer loads its saved signal layout. RTL Buddy runs the test in debug mode when the test has no trace yet. To open a test from another suite, pass `-c` with the path to its `tests.yaml`.
+Surfer opens the waveform from `artefacts/basic/` and loads `basic.surfer` if it exists beside `tests.yaml`. RTL Buddy runs a debug simulation if there is no saved trace or you pass `--resim`. To open a test from another suite, pass `-c` with its `tests.yaml`.
 
 If the debug run fails, start with `rtl_buddy.log` beside `tests.yaml`. If simulation started, also read `test.log` and `test.err` under `artefacts/basic/`. If it passes with no trace, check that the testbench dumps a waveform in debug mode. When the newest trace is a VCS VPD, rerun with a Verilator or Icarus builder that produces FST or VCD for Surfer.
 
@@ -6284,20 +6071,19 @@ With another editor, omit both sockets to get one-way source navigation. See [YA
 
 ## Install the nvim integration
 
-Install the Neovim plugin for jumping to declarations and seeing waveform values in the editor. `--update` refreshes an existing installation.
+Install the Neovim plugin for jumping to declarations and seeing waveform values in the editor.
 
 ```bash
 rb nvim-install
-rb nvim-install --update
 ```
 
-Online installation needs Git and network access. The installer selects a compatible `rtl-buddy-nvim` revision and writes a setup file Neovim loads automatically. For an offline checkout, pass its path and branch.
+Online installation needs Git and network access. Neovim loads the generated setup automatically. For an offline checkout, pass its path and branch.
 
 ```bash
 rb nvim-install --source /path/to/rtl-buddy-nvim --ref <branch>
 ```
 
-`--force` replaces a broken install. In nvim, `:checkhealth rtlbuddy` verifies the hub, language-server and wave integration.
+Use `--update` to refresh an installation or `--force` to replace a broken one. In Neovim, `:checkhealth rtlbuddy` verifies the hub, language-server and wave integration.
 
 ## Navigate and annotate signals
 
@@ -6329,7 +6115,6 @@ If the trace is missing, check the formal run’s result. The command reports wh
 
 Convert the time value to the unit used by the command or API you’re calling.
 
-- pywellen signal reads use waveform timescale ticks. Convert with `Waveform.timescale`.
 - Hub and WCP navigation, including `rb hub send wave-cursor` and `wave-zoom`, use femtoseconds.
 - Surfer command files use waveform ticks.
 
@@ -6337,7 +6122,7 @@ With a 10 ps waveform tick, 95 ns is 9,500 ticks and 95,000,000 fs.
 
 ## Use the coordination hub
 
-When the hub is running, `rb wave` connects automatically. The connected views share the waveform cursor position, instance scope, signal selection, and values. The hub can also move the cursor or change which signals Surfer displays. You can view waveforms and annotate your editor on their own when the hub is unavailable. [Hub](hub.md)
+`rb wave` connects automatically to a running hub so connected views can follow the waveform cursor and selection. Viewing and editor annotation work without the hub. [Browser views and adapters](hub.md)
 
 
 ---
@@ -7157,15 +6942,7 @@ Open the PNG in `pnr/demo_tiny_alu_subsys/artefacts/demo_tiny_alu_subsys_pnr_nan
 
 ## Browse it live in the hub
 
-Open the hub to explore the design in a browser. Select a block in the schematic and the connected views can follow that selection. From the template root, build the design graph and start the hub.
-
-```bash
-uv run rb graph build
-uv run rb hub start --serve-viewer --model demo_tiny_alu_subsys_top \
-    --models-file design/demo_tiny_alu_subsys/models.yaml
-```
-
-Open the local URL printed by `rb hub start`. The schematic and graph can use the design files you already have. To fill the coverage and area and power views, measure coverage and run synthesis and power analysis. Reload the landing page after the runs finish if a card is still disabled. [Measure coverage](tour.md#measure-coverage) · [Synthesize](tour.md#synthesize) · [Analyze power](tour.md#analyze-power)
+[Open the template schematic in the hub](concepts/hub.md#quick-start), then run `uv run rb graph build` from the template root to fill the graph. The other views use saved coverage, synthesis and power results. Run those steps and reload the hub landing page to enable their cards. [Measure coverage](tour.md#measure-coverage) · [Synthesize](tour.md#synthesize) · [Analyze power](tour.md#analyze-power)
 
 ![Hub start page with cards for the schematic, graph, coverage, and area and power](../static/img/tour/hub-index.png)
 

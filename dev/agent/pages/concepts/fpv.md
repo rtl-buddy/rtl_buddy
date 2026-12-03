@@ -34,28 +34,11 @@ verifications:
     reglvl: 1000
 ```
 
-- Paths are relative to `fpv.yaml`.
-- Choose `bmc` to check assertions up to `depth`, `prove` to try to establish that they hold without that bound, `cover` to look for a trace that reaches a condition, or `live` to check that an event eventually occurs.
-- `top` defaults to the model's root module, `depth` to 20 and `engines` to `smtbmc yices`.
-- `properties` may be omitted when assertions live in RTL under `` `ifdef FORMAL ``. Both frontends define `FORMAL`.
+Choose `bmc` to check assertions up to `depth`, `prove` to try to establish that they hold without that bound, `cover` to look for a trace that reaches a condition, or `live` to check that an event eventually occurs.
 
-Other fields: `params` (parameter overrides), `tool_overrides` (`timeout`, `extra_args`), `frontend`, `coi` and `vacuity` toggles, `vacuity_engines`, `covers` for [spec traceability](spec-traceability.md), and `xfail` / `xfail_strict` for [expected failures](expected-failures.md). See [YAML formats](../reference/yaml.md) for the schema.
+Paths resolve from `fpv.yaml`. If the assertions live in the RTL under `` `ifdef FORMAL ``, you can omit `properties`. Both frontends define `FORMAL`. See [FPV fields and defaults](../reference/yaml.md#fpvyaml) for the full run configuration.
 
-Project-wide tool settings go in `root_config.yaml`:
-
-```yaml
-cfg-fpv-tools:
-  - name: sby
-    tool: sby
-    opts:
-      timeout: 600
-      extra-args: ""
-      solver-versions:
-        yices: "2.6.4"
-        z3: "4.13.0"
-```
-
-`solver-versions` pins exact versions for `yices`, `z3`, `boolector`, `bitwuzla`, `btormc` and `abc`. A run fails before starting if any pin does not match, and lists every mismatch.
+Set project-wide tool options, including any exact solver version pins, under [`cfg-fpv-tools`](../reference/yaml.md#formal-and-other-flow-tools) in `root_config.yaml`. A version mismatch fails the run before the solver starts.
 
 ## Choose the SystemVerilog frontend
 
@@ -101,7 +84,7 @@ After a run passes, check that the result covers the behavior you intended to ve
 
 - The cone of influence (COI) tells you which design cells can affect an assertion. With `coi: true` (the default), the summary reports the fraction of those cells and counts assumptions that are disconnected from every assertion. A disconnected assumption has no effect on the checks, and a connected one may still be unnecessary. Missing Yosys or a failed analysis warns and leaves COI unavailable. The proof verdict stays the same.
 - The vacuity check asks whether a rule's starting condition, its antecedent, can occur. RTL Buddy runs a cover for each single-line `|->` or `|=>` antecedent. An antecedent the cover does not reach is reported as vacuous. Missing results are unknown. This check is on by default for `bmc` and `prove`, and off for `cover` and `live`. Set `vacuity: false` to turn it off for a run.
-- The vacuity covers run as a separate sby `cover` task. Set `vacuity_engines:` to choose its engines. The default is the `smtbmc` entries in `engines:` or, if there are none, `smtbmc yices`. This lets a run that uses `abc pdr` to prove properties run the covers with a different engine.
+- A run that proves properties with `abc pdr` uses a separate engine for vacuity covers. To choose a different cover solver, set [`vacuity_engines`](../reference/yaml.md#fpvyaml).
 - **Negative check.** Mutate the RTL, or strengthen a property beyond the design guarantee, and confirm the expected assertion fails. [Mutation testing](mut.md) automates this across a suite.
 
 ## Debug `UNKNOWN` from `prove`
@@ -165,10 +148,7 @@ verifications:
     depth: 24
 ```
 
-- Names must be identifiers. Values are integers, booleans, or strings holding verbatim SystemVerilog text, so a string parameter needs embedded quotes: `MODE: '"small"'`.
-- Whitespace in values is rejected, as are YAML 1.1 boolean-like keys such as unquoted `on` or `off`.
-
-A reduced proof covers only that configuration. Keep a full-size run at a feasible depth if the shipping configuration also needs it.
+A reduced proof covers only that configuration. Keep a full-size run at a feasible depth if the shipping configuration also needs it. See [FPV parameter syntax](../reference/yaml.md#fpvyaml) for the rules for strings and whitespace.
 
 ## Inspect artefacts and counterexamples
 

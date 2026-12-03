@@ -9,9 +9,7 @@
 | cocotb through VPI | Yes | Yes | Yes (VCS-flavour VPI library) |
 | Default waveform | FST | VCD | FST, with `--fst` |
 
-Verilator compiles a cycle-based `simv` binary. Icarus compiles a `.vvp` snapshot and runs it with `vvp`; RTL Buddy generates a `simv` wrapper so the rest of the flow is the same.
-
-xezim checks syntax and elaboration during the compile stage with `xezim --compile`. The generated `simv` wrapper drops that flag for simulation and reuses the elaborated design through `--cache-dir`. The wrapper adds `--error-exit` so that `$error` and assertion failures give a nonzero exit status, even if the test printed a verdict marker.
+xezim checks syntax and elaboration during compilation. During simulation, RTL Buddy uses `--error-exit` so `$error` and assertion failures give a nonzero exit status, even if the test printed a verdict marker.
 
 xezim reports a failed assertion or `$error` as `** Error: <message>` followed by a `Time: … Scope: …` line. For an assertion without an action block, the message is `Assertion error.`. For `else $error(...)` or a standalone `$error`, it uses the message you supply. Set `assertions: true` to count these reports in the test result. See [Interpret assertion results](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/abv-simulation/#interpret-assertion-results).
 

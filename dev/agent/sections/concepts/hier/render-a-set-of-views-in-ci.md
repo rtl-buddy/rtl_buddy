@@ -1,10 +1,9 @@
 ## Render a set of views in CI
 
-Run `rb hier-regression` from the project root to check that every view in your `hier.yaml` suites still renders. CI gets one verdict per view and a combined exit code.
+Run `rb hier-regression` from the project root to check that the views in your `hier.yaml` suites still render. Use `-c` and `-l` to select a regression file and level.
 
 ```bash
 rb hier-regression
-rb hier-regression -c ci/hier_regression.yaml -l 2
 ```
 
 `hier_regression.yaml` lists the `hier.yaml` suites, and each suite lists views: a model plus the render options to apply. See the [YAML reference](https://rtl-buddy.github.io/rtl_buddy/dev/reference/yaml/#hieryaml) for both files.

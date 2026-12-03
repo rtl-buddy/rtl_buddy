@@ -214,9 +214,39 @@
       "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/concepts/cocotb.md"
     },
     {
-      "description": "Collect Verilator or xezim coverage, merge and export results, and inspect saved coverage by file, module, point, and test.",
+      "description": "Run the template's coverage example, find what your tests missed, and configure, merge, or export coverage for your own project.",
       "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/coverage/",
       "sections": [
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/coverage/#measure-coverage-on-the-template",
+          "slug": "measure-coverage-on-the-template",
+          "title": "Measure coverage on the template",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/coverage/measure-coverage-on-the-template.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/coverage/#query-saved-coverage-with-rb-cov",
+          "slug": "query-saved-coverage-with-rb-cov",
+          "title": "Query saved coverage with `rb cov`",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/coverage/query-saved-coverage-with-rb-cov.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/coverage/#per-elaboration-vs-source-point-figures",
+          "slug": "per-elaboration-vs-source-point-figures",
+          "title": "Per-elaboration vs source-point figures",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/coverage/per-elaboration-vs-source-point-figures.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/coverage/#inspect-coverage-in-the-hub",
+          "slug": "inspect-coverage-in-the-hub",
+          "title": "Inspect coverage in the hub",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/coverage/inspect-coverage-in-the-hub.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/coverage/#inspect-cover-property-hits",
+          "slug": "inspect-cover-property-hits",
+          "title": "Inspect cover-property hits",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/coverage/inspect-cover-property-hits.md"
+        },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/coverage/#enable-coverage",
           "slug": "enable-coverage",
@@ -242,24 +272,6 @@
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/coverage/add-directory-and-source-point-summaries.md"
         },
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/coverage/#read-a-failed-merge",
-          "slug": "read-a-failed-merge",
-          "title": "Read a failed merge",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/coverage/read-a-failed-merge.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/coverage/#per-elaboration-vs-source-point-figures",
-          "slug": "per-elaboration-vs-source-point-figures",
-          "title": "Per-elaboration vs source-point figures",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/coverage/per-elaboration-vs-source-point-figures.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/coverage/#inspect-cover-property-hits",
-          "slug": "inspect-cover-property-hits",
-          "title": "Inspect cover-property hits",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/coverage/inspect-cover-property-hits.md"
-        },
-        {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/coverage/#use-saved-coverage-artefacts",
           "slug": "use-saved-coverage-artefacts",
           "title": "Use saved coverage artefacts",
@@ -272,16 +284,10 @@
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/coverage/skip-the-model-when-nothing-will-read-it.md"
         },
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/coverage/#query-saved-coverage-with-rb-cov",
-          "slug": "query-saved-coverage-with-rb-cov",
-          "title": "Query saved coverage with `rb cov`",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/coverage/query-saved-coverage-with-rb-cov.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/coverage/#inspect-coverage-in-the-hub",
-          "slug": "inspect-coverage-in-the-hub",
-          "title": "Inspect coverage in the hub",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/coverage/inspect-coverage-in-the-hub.md"
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/coverage/#read-a-failed-merge",
+          "slug": "read-a-failed-merge",
+          "title": "Read a failed merge",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/coverage/read-a-failed-merge.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/coverage/#troubleshooting",
@@ -713,24 +719,6 @@
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/graph/build-and-refresh-the-graph.md"
         },
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/graph/#cached-builds",
-          "slug": "cached-builds",
-          "title": "Cached builds",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/graph/cached-builds.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/graph/#models-with-no-elaborable-root",
-          "slug": "models-with-no-elaborable-root",
-          "title": "Models with no elaborable root",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/graph/models-with-no-elaborable-root.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/graph/#model-names-and-tops-must-be-distinct",
-          "slug": "model-names-and-tops-must-be-distinct",
-          "title": "Model names and tops must be distinct",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/graph/model-names-and-tops-must-be-distinct.md"
-        },
-        {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/graph/#query-the-graph",
           "slug": "query-the-graph",
           "title": "Query the graph",
@@ -749,22 +737,46 @@
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/graph/coverage-on-the-graph.md"
         },
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/graph/#physical-heat-on-the-graph",
-          "slug": "physical-heat-on-the-graph",
-          "title": "Physical Heat on the Graph",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/graph/physical-heat-on-the-graph.md"
-        },
-        {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/graph/#looking-at-the-graph",
           "slug": "looking-at-the-graph",
           "title": "Looking at the Graph",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/graph/looking-at-the-graph.md"
         },
         {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/graph/#physical-heat-on-the-graph",
+          "slug": "physical-heat-on-the-graph",
+          "title": "Physical Heat on the Graph",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/graph/physical-heat-on-the-graph.md"
+        },
+        {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/graph/#the-mcp-server",
           "slug": "the-mcp-server",
           "title": "The MCP Server",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/graph/the-mcp-server.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/graph/#build-a-smaller-graph",
+          "slug": "build-a-smaller-graph",
+          "title": "Build a smaller graph",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/graph/build-a-smaller-graph.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/graph/#cached-builds",
+          "slug": "cached-builds",
+          "title": "Cached builds",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/graph/cached-builds.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/graph/#models-with-no-elaborable-root",
+          "slug": "models-with-no-elaborable-root",
+          "title": "Models with no elaborable root",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/graph/models-with-no-elaborable-root.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/graph/#model-names-and-tops-must-be-distinct",
+          "slug": "model-names-and-tops-must-be-distinct",
+          "title": "Model names and tops must be distinct",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/graph/model-names-and-tops-must-be-distinct.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/graph/#graph-data-model",
@@ -869,30 +881,6 @@
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/hub/start-with-a-model-or-testbench.md"
         },
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/hub/#diagnose-view-errors",
-          "slug": "diagnose-view-errors",
-          "title": "Diagnose view errors",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/hub/diagnose-view-errors.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/hub/#discovery-and-configuration",
-          "slug": "discovery-and-configuration",
-          "title": "Discovery and configuration",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/hub/discovery-and-configuration.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/hub/#connect-peers",
-          "slug": "connect-peers",
-          "title": "Connect peers",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/hub/connect-peers.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/hub/#drive-the-hub-from-the-cli",
-          "slug": "drive-the-hub-from-the-cli",
-          "title": "Drive the hub from the CLI",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/hub/drive-the-hub-from-the-cli.md"
-        },
-        {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/hub/#design-knowledge-graph-pane",
           "slug": "design-knowledge-graph-pane",
           "title": "Design knowledge graph pane",
@@ -915,6 +903,30 @@
           "slug": "axi-perf-overlay-and-notebook-spawning",
           "title": "AXI-perf overlay and notebook spawning",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/hub/axi-perf-overlay-and-notebook-spawning.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/hub/#diagnose-view-errors",
+          "slug": "diagnose-view-errors",
+          "title": "Diagnose view errors",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/hub/diagnose-view-errors.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/hub/#discovery-and-configuration",
+          "slug": "discovery-and-configuration",
+          "title": "Discovery and configuration",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/hub/discovery-and-configuration.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/hub/#connect-peers",
+          "slug": "connect-peers",
+          "title": "Connect peers",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/hub/connect-peers.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/hub/#drive-the-hub-from-the-cli",
+          "slug": "drive-the-hub-from-the-cli",
+          "title": "Drive the hub from the CLI",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/hub/drive-the-hub-from-the-cli.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/hub/#protocol-and-adapters",

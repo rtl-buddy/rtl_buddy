@@ -20,25 +20,8 @@ verifications:
     reglvl: 1000
 ```
 
-- Paths are relative to `fpv.yaml`.
-- Choose `bmc` to check assertions up to `depth`, `prove` to try to establish that they hold without that bound, `cover` to look for a trace that reaches a condition, or `live` to check that an event eventually occurs.
-- `top` defaults to the model's root module, `depth` to 20 and `engines` to `smtbmc yices`.
-- `properties` may be omitted when assertions live in RTL under `` `ifdef FORMAL ``. Both frontends define `FORMAL`.
+Choose `bmc` to check assertions up to `depth`, `prove` to try to establish that they hold without that bound, `cover` to look for a trace that reaches a condition, or `live` to check that an event eventually occurs.
 
-Other fields: `params` (parameter overrides), `tool_overrides` (`timeout`, `extra_args`), `frontend`, `coi` and `vacuity` toggles, `vacuity_engines`, `covers` for [spec traceability](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/spec-traceability/), and `xfail` / `xfail_strict` for [expected failures](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/expected-failures/). See [YAML formats](https://rtl-buddy.github.io/rtl_buddy/dev/reference/yaml/) for the schema.
+Paths resolve from `fpv.yaml`. If the assertions live in the RTL under `` `ifdef FORMAL ``, you can omit `properties`. Both frontends define `FORMAL`. See [FPV fields and defaults](https://rtl-buddy.github.io/rtl_buddy/dev/reference/yaml/#fpvyaml) for the full run configuration.
 
-Project-wide tool settings go in `root_config.yaml`:
-
-```yaml
-cfg-fpv-tools:
-  - name: sby
-    tool: sby
-    opts:
-      timeout: 600
-      extra-args: ""
-      solver-versions:
-        yices: "2.6.4"
-        z3: "4.13.0"
-```
-
-`solver-versions` pins exact versions for `yices`, `z3`, `boolector`, `bitwuzla`, `btormc` and `abc`. A run fails before starting if any pin does not match, and lists every mismatch.
+Set project-wide tool options, including any exact solver version pins, under [`cfg-fpv-tools`](https://rtl-buddy.github.io/rtl_buddy/dev/reference/yaml/#formal-and-other-flow-tools) in `root_config.yaml`. A version mismatch fails the run before the solver starts.

@@ -1,6 +1,6 @@
 ## Discovery and configuration
 
-The running hub writes `.rtl-buddy/hub.json` with its process ID, TCP address, and HTTP port. Connected apps find it by walking up from their working directory. For an app outside the project tree, set `RTL_BUDDY_HUB=<host>:<port>` to the `tcp` address in `hub.json`.
+Apps find `.rtl-buddy/hub.json` by walking up from their working directory. For an app outside the project tree, set `RTL_BUDDY_HUB=<host>:<port>` to the file’s `tcp` address. The file also records the hub’s process ID and HTTP port.
 
 To choose ports, a log file, or signal-name mappings, create `.rtl-buddy/hub.toml` in the project.
 

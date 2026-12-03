@@ -1,12 +1,9 @@
 ## Query hierarchy data
 
-From the model directory, use `rb hier-query` to find where a module is instantiated, inspect one subtree, or follow its port connections. `source-snippet` prints the source lines for the named instance.
+From the model directory, find where a module is instantiated, then use an instance path from the result to see its source.
 
 ```bash
-rb hier-query demo_top find-module axi_arbiter
-rb hier-query demo_top subtree demo_top.u_fabric --format tree
 rb hier-query demo_top instances-of axi_arbiter
-rb hier-query demo_top port-connections demo_top.u_fabric.u_arb0
 rb hier-query demo_top source-snippet demo_top.u_fabric.u_arb0 --context 4
 ```
 
