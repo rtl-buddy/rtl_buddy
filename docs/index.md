@@ -1,49 +1,31 @@
 ---
-description: RTL Buddy runs Verilog and SystemVerilog simulation, regressions, formal verification, synthesis, place-and-route, sign-off, and power analysis from YAML.
+description: Get started with RTL Buddy, a command-line tool for running tests and building Verilog and SystemVerilog designs.
 ---
 
 # RTL Buddy
 
-RTL Buddy gives an RTL project one command surface for simulation, regressions, synthesis, formal verification, physical design, coverage, and debug tooling. The project describes models, tests, and flows in YAML; RTL Buddy resolves filelists, runs the external tools, records artefacts, and reports results the same way for local, CI, and agent runs.
-
-## Supported workflows
-
-- Simulation and randomized testing with Verilator, Icarus Verilog, xezim, or VCS
-- Multi-suite regressions with local, local-parallel, or Slurm dispatch
-- Yosys synthesis and OpenROAD timing, place-and-route, and power analysis
-- Sign-off with KLayout DRC, Magic DRC and Netgen LVS, up to a GDS a shuttle accepts
-- SymbiYosys formal verification and mutation testing
-- Verilator coverage collection, merge, query, and export
-- Surfer waveform viewing and RTL hierarchy queries
-- Verible linting, spec traceability, FPGA implementation, and AXI profiling
-- Machine-readable output, a design knowledge graph, and an MCP server for agents
-
-Each workflow needs its own external tools. See [Installation](install.md#external-tools-by-feature).
-
-## Which release supports my workflow?
-
-| Workflow | First tagged stable release |
-| --- | --- |
-| [Simulation and regressions](concepts/tests.md) | v2.1.4 |
-| [Synthesis](concepts/synthesis.md) | v3.3.0 |
-| [Place-and-route](concepts/pnr.md) | v4.0.0 |
-| [Formal property verification](concepts/fpv.md) and [power analysis](concepts/power.md) | v4.0.1 |
-| [Mutation testing](concepts/mut.md) | v5.2.0 |
-| [FPGA implementation](concepts/fpga.md) | v6.13.0 |
-| [Standalone physical sign-off](concepts/signoff.md) | v8.12.0 |
-
-For configuration changes between major versions, see [Migrations](migrations.md).
+RTL Buddy runs the tools you use to test and build a Verilog or SystemVerilog design. It reads your project's YAML files, runs the tools they name, and saves the logs and results. You can use the same commands on your machine and in continuous integration (CI).
 
 ## Start here
 
-- [Tour](tour.md) — see the real output of every workflow on the template project before setting one up
-- [Installation](install.md) — install RTL Buddy and the tools your workflow needs
-- [Quick Start](quickstart.md) — run a test, regression, or synthesis entry in an existing project
-- [Tape Out on wafer.space](wafer-space.md) — take a chip from RTL to a GDS that wafer.space's GF180MCU shuttle accepts
-- [Root Config](concepts/root-config.md) — configure platforms and tools
-- [Tests](concepts/tests.md) — define and run a verification suite
+- Run your first test on an example design in the [Quick Start](quickstart.md).
+- See what the commands produce in the [Features Tour](tour.md).
+- Explore waveforms, schematics, and results in [GUI Features](gui-features.md).
+- Add RTL Buddy to your own project with [Installation](install.md).
+
+## Choose a workflow
+
+- Run one simulation or gather results from several test suites. [Tests](concepts/tests.md) and [Regressions](concepts/regressions.md)
+- Find out which parts of your design the tests exercise. [Coverage](concepts/coverage.md)
+- Check rules about how your design behaves. [Formal Property Verification](concepts/fpv.md)
+- Turn an RTL design into gates, lay them out, and check the resulting layout. [Synthesis](concepts/synthesis.md), [Place-and-Route](concepts/pnr.md), and [Sign-off](concepts/signoff.md)
+- Follow an example chip from RTL through the checks it needs before you submit it to wafer.space. [Tape Out on wafer.space](wafer-space.md)
+
+Each workflow uses its own tools. You can install them as you need them. [External tools by feature](install.md#external-tools-by-feature)
 
 ## Reference
 
-- [CLI Reference](reference/cli.md) — commands and options
-- [YAML Formats](reference/yaml.md) — configuration schemas
+- Look up a command or option. [CLI Reference](reference/cli.md)
+- Set project-wide defaults and tool paths. [Root Config](concepts/root-config.md)
+- Look up configuration fields. [YAML Formats](reference/yaml.md)
+- Check what you need to change when upgrading. [Migrations](migrations.md)

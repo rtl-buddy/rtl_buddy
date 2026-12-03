@@ -9,7 +9,7 @@
 
 It covers simulation and randomized regressions, filelist generation, synthesis, place-and-route, sign-off, power analysis, formal property verification, mutation testing, waveform viewing, hierarchy rendering, AXI profiling, and spec traceability.
 
-To see what each of those produces before installing anything, take the **[Tour](https://rtl-buddy.github.io/rtl_buddy/latest/tour/)**: every command on it ran unchanged against the [project template](https://github.com/rtl-buddy/rtl-buddy-project-template), and every table and image is that run's real output.
+The **[Features Tour](https://rtl-buddy.github.io/rtl_buddy/latest/tour/)** follows a design from its first test through verification and layout using the [project template](https://github.com/rtl-buddy/rtl-buddy-project-template).
 
 ```bash
 uv run rb test basic
@@ -90,6 +90,6 @@ Artefacts go under `artefacts/{sanitized_test_name}/`. A single run writes `test
 
 ## Documentation
 
-Full documentation: **[rtl-buddy.github.io/rtl_buddy](https://rtl-buddy.github.io/rtl_buddy/)**. Start with the [Tour](https://rtl-buddy.github.io/rtl_buddy/latest/tour/) for real output of every workflow, then [Installation](https://rtl-buddy.github.io/rtl_buddy/latest/install/) and the [Quick Start](https://rtl-buddy.github.io/rtl_buddy/latest/quickstart/). The [agent index](https://rtl-buddy.github.io/rtl_buddy/llms.txt) links to the latest release’s Markdown pages and JSON catalog. Each numbered version also publishes its own `llms.txt` and `agent/catalog.json`. Offline, use `rb docs list` and `rb docs show`.
+See the **[RTL Buddy documentation](https://rtl-buddy.github.io/rtl_buddy/)** for workflow guides and reference material. Use [Installation](https://rtl-buddy.github.io/rtl_buddy/latest/install/) and [Quick Start](https://rtl-buddy.github.io/rtl_buddy/latest/quickstart/) to set up RTL Buddy and run a test. The [agent index](https://rtl-buddy.github.io/rtl_buddy/llms.txt) links to the latest release’s Markdown pages and JSON catalog. Each numbered version also publishes its own `llms.txt` and `agent/catalog.json`. Offline, use `rb docs list` and `rb docs show`.
 
 Known limitations are on the [known issues page](https://rtl-buddy.github.io/rtl_buddy/latest/known-issues/).
