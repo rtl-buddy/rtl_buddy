@@ -1,5 +1,5 @@
 # Setup repair repeated while it makes progress, as
-# docs/concepts/pnr.md#repeat-setup-repair-until-the-margin-is-met describes.
+# docs/concepts/pnr-timing.md#repeat-setup-repair-until-the-margin-is-met describes.
 namespace eval rb::setup {}
 
 # The endpoints whose setup slack is under `margin`, and the worst setup slack,
