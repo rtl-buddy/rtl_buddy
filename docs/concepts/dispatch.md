@@ -16,6 +16,7 @@ Use parallel dispatch when a regression takes too long to run one test at a time
 
 Use `--dispatch` on `rb test` or `rb elab` to opt in. Regressions and randomized tests can take their default from [`cfg-dispatch.backend`](../reference/yaml.md#parallel-dispatch).
 
+- Dispatch implies [`--share-build`](tests.md#sharing-compiled-builds-across-tests).
 - `rb pnr --dispatch slurm` runs each stage of a P&R run as a chained job, sized by the run's `resources:` over `cfg-dispatch.resources`. See [Dispatch the stages to Slurm](pnr.md#dispatch-the-stages-to-slurm).
 
 ## Run on one host
