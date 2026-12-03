@@ -1,23 +1,35 @@
 ---
-description: Run your first RTL Buddy test on an example design, then use the same commands in your own project.
+description: Create a repository from the RTL Buddy project template, set up its tools, and run your first simulation test.
 ---
 
 # Quick Start
 
-Run one simulation and find its results. You can use the example project below or [run tests](#run-tests) in a project that already has RTL Buddy.
+Open the [RTL Buddy project template](https://github.com/rtl-buddy/rtl-buddy-project-template) on GitHub. Click **Use this template**, then **Create a new repository**. Choose an owner and a name for your project and create it. The walkthrough below uses the example design and tests that come with your new repository. If you already have an RTL Buddy project, you can skip to [Run tests](#run-tests).
 
-## Try the example
+You can also point a coding agent at this page or the [RTL Buddy repository](https://github.com/rtl-buddy/rtl_buddy) and ask it to walk you through creating a project from the template and running the first test. If you’ve already created your repository, open it in your coding agent and ask it to start with setup.
 
-The project template includes a small arithmetic and logic unit and a test called `basic`. It checks operations such as addition and shifts.
+## Clone your repository
 
-To run the test, you need Git, [uv](https://docs.astral.sh/uv/getting-started/installation/), and Verilator with Clang and Make. Use the [template setup instructions](https://github.com/rtl-buddy/rtl-buddy-project-template#setup) to install Verilator.
-
-Clone the template and use `uv sync` to set up its Python 3.11 environment. This installs the version of RTL Buddy that the template uses.
+In your new repository, open **Code** and copy the HTTPS clone URL. With Git installed, run the commands below using that URL and your repository name in place of `YOUR-OWNER` and `YOUR-REPO`.
 
 ```bash
-git clone https://github.com/rtl-buddy/rtl-buddy-project-template
-cd rtl-buddy-project-template
+git clone https://github.com/YOUR-OWNER/YOUR-REPO.git
+cd YOUR-REPO
+```
+
+## Set up the project
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), Verilator, Clang, and Make. The template uses Verilator 5.054. Run `uv sync` from your repository root to create the Python 3.11 environment and install the template’s pinned version of RTL Buddy. [Template setup and tool notes](https://github.com/rtl-buddy/rtl-buddy-project-template#setup)
+
+```bash
 uv sync --locked --python 3.11
+```
+
+## Run your first test
+
+The template includes a small arithmetic and logic unit. Its `basic` test checks operations such as addition and shifts. Run the command below from your repository root.
+
+```bash
 (cd verif/demo_tiny_alu && uv run rb test basic)
 ```
 

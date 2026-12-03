@@ -1,5 +1,5 @@
 ---
-description: Follow an example design through simulation, regression, coverage, formal checks, synthesis, place-and-route, and power analysis.
+description: Follow an example design through simulation, regression, coverage, formal checks, synthesis, place-and-route, and power analysis, then see how sign-off checks a chip layout.
 ---
 
 # Features Tour
@@ -119,7 +119,7 @@ Use the netlist you just built to make a layout. [OpenROAD](install.md#external-
 uv run rb pnr demo_tiny_alu_subsys_pnr_nangate45 -c pnr/demo_tiny_alu_subsys/pnr.yaml -l 1000
 ```
 
-The example passed with zero routing design-rule violations and positive setup and hold slack, so the reported timing met its constraints. The same row still reported one slew violation and 50 capacitance violations. Read the description as well as the verdict to see which checks still need attention. You can also [look at the routed layout](gui-features.md#look-at-the-routed-layout). For a flow with manufacturing checks, see [Tape Out on wafer.space](wafer-space.md).
+The example passed with zero routing design-rule violations and positive setup and hold slack, so the reported timing met its constraints. The same row still reported one slew violation and 50 capacitance violations. Read the description as well as the verdict to see which checks still need attention. You can also [look at the routed layout](gui-features.md#look-at-the-routed-layout).
 
 ## Analyze power
 
@@ -133,6 +133,25 @@ uv run rb power -c power/demo_tiny_alu_subsys/power.yaml -l 1000
 ```
 
 Look for the row ending in `power_postpnr` to see the estimate using the routed layout and activity from the simulation. This run estimated 2.81 mW total. Other rows use the synthesized netlist and different activity inputs. [Power Analysis](concepts/power.md)
+
+## Sign off a chip layout
+
+Sign-off checks the layout against manufacturing rules and compares the circuit in the layout with the routed netlist. This example uses the template’s GF180MCU chip for wafer.space. First [build its GDS layout](wafer-space.md#build-the-layout) and [set up the precheck](wafer-space.md#check-the-gds-and-submit-it). Then run the checks from the template root.
+
+```bash
+uv run rb signoff demo_wafer_space_chip_0p5x0p5_5v -c signoff/demo_wafer_space_chip/signoff.yaml -l 1000
+```
+
+The example run reported `PASS` with seven checks passed. Open `signoff/demo_wafer_space_chip/artefacts/demo_wafer_space_chip_0p5x0p5_5v/result.json` to see each verdict and the paths to its reports.
+
+| What to look for | Example result |
+| --- | --- |
+| KLayout design-rule, antenna, and density checks | Zero violations |
+| Magic design-rule check | Zero violations in this advisory check |
+| Layout versus schematic (`lvs`) | No differences between the layout and routed netlist |
+| wafer.space `precheck` and `precheck-cob` | Both pass, including the chip-on-board checks |
+
+wafer.space runs its acceptance check when you submit the GDS. [Tape Out on wafer.space](wafer-space.md) · [Sign-off reports](concepts/signoff.md#read-the-results)
 
 ## Where to next?
 
