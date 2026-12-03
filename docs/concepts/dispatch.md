@@ -46,7 +46,7 @@ rb randtest my_test 20 --dispatch local-parallel -j 4
 
 Run `rb tool-check --explain slurm` from the submit host. To submit, track, and cancel jobs, make sure `sbatch`, `squeue`, and `scancel` are on `PATH`. Use `sacct` for job accounting and reservation advice. `scontrol` can read the cluster’s array limits and let simulations start as their builds finish.
 
-Use the same absolute paths for the project, artefacts, and Python environment on the submit and compute hosts. Each worker runs `python -m rtl_buddy` using the interpreter that started the run. On the compute host running the build, put `scontrol` on `PATH` so the build can release its simulations individually. [Start simulations as each build finishes](#start-simulations-as-each-build-finishes)
+Use a shared filesystem that exposes the project, artefacts, and Python environment at the same absolute paths on the submit and compute hosts. Each worker runs `python -m rtl_buddy` using the interpreter that started the run. On the compute host running the build, put `scontrol` on `PATH` so the build can release its simulations individually. [Start simulations as each build finishes](#start-simulations-as-each-build-finishes)
 
 ## Follow a Slurm run
 
