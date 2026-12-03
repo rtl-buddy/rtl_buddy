@@ -32,6 +32,8 @@ class SynthPlatformConfigFile:
     abc_output_load: float | int | None = field(rename="abc-output-load", default=None)
     # `<cell> <ce>:<clk>:<gclk>`: the ICG `clockgate -pos` uses instead of picking one from the Liberty (#786).
     clock_gating_cell: str = field(rename="clock-gating-cell", default="")
+    # Yosys techmap file mapping `$_DLATCH_P_`/`$_DLATCH_N_` to the library's latches, run before `dfflibmap` (#1116).
+    latch_map: str = field(rename="latch-map", default="")
 
 
 def _validate_clock_gating_cell(spec, where: str) -> str:
@@ -85,7 +87,7 @@ class SynthPlatformConfig:
     `get_paths()` is the corner's standard-cell Liberty, one or more files, for STA and tech mapping; `get_lef_paths()` is the PDK's tech LEF and its macro LEFs. Block-specific LEFs come from `SynthConfig.get_lef_paths()`.
     """
 
-    def __init__(self, cfg: SynthPlatformConfigFile, pdk_lookup):
+    def __init__(self, cfg: SynthPlatformConfigFile, pdk_lookup, cfg_dir: str = ""):
         self._name = cfg.name
         self._pdk_name = cfg.pdk
 
@@ -106,6 +108,12 @@ class SynthPlatformConfig:
         self._abc_output_load = _validate_abc_output_load(cfg.abc_output_load, where)
         self._clock_gating_cell = _validate_clock_gating_cell(
             cfg.clock_gating_cell, where
+        )
+        # Relative to root_config.yaml, like the PDK's files.
+        self._latch_map = (
+            os.path.normpath(os.path.join(cfg_dir, cfg.latch_map))
+            if cfg.latch_map
+            else ""
         )
 
     def get_name(self) -> str:
@@ -146,6 +154,10 @@ class SynthPlatformConfig:
     def get_clock_gating_cell(self) -> str:
         """The ICG and its pins for `clockgate -pos` (`clock-gating-cell`), or `""` to let `clockgate -liberty` choose."""
         return self._clock_gating_cell
+
+    def get_latch_map(self) -> str:
+        """The Yosys techmap file for latches (`latch-map`), resolved against the root config, or `""`."""
+        return self._latch_map
 
 
 @dataclass
