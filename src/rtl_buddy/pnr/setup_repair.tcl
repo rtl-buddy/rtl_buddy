@@ -1,12 +1,5 @@
-# Setup repair repeated while it makes progress (see `_repair_steps_tcl`).
-# One `repair_timing -setup` can end with endpoints still under its setup
-# margin, some of them under zero, that a further call repairs
-# (rtl-buddy/rtl_buddy#1155). `rb::setup::repair` runs the call, then runs it
-# again while endpoints remain under the margin and the call before made
-# progress, up to `calls` calls. A call made progress when it left fewer
-# endpoints under the margin or raised the worst setup slack by more than
-# 1 ps. Each count is a log line and, when progress events are armed, a
-# `setup_repair` event.
+# Setup repair repeated while it makes progress, as
+# docs/concepts/pnr.md#repeat-setup-repair-until-the-margin-is-met describes.
 namespace eval rb::setup {}
 
 # The endpoints whose setup slack is under `margin`, and the worst setup slack,
@@ -33,8 +26,14 @@ proc rb::setup::measure {margin} {
     return [list $under $worst]
 }
 
+# A detail line under the step `prefix` names: indented, so the flow does not
+# take it for a step.
+proc rb::setup::detail {prefix text} {
+    puts ">>>   [string trimleft $prefix]$text"
+}
+
 # Log and record one count: `call` 0 is the one before the first call; `stop`
-# is "" while the repair goes on.
+# is "" while the repair goes on. `under` is "" for a count that failed.
 proc rb::setup::note {stage round call calls margin unit under worst prefix stop} {
     set margin_ps [format %.3f [expr {$margin * $unit}]]
     if {$worst eq ""} {
@@ -49,16 +48,21 @@ proc rb::setup::note {stage round call calls margin unit under worst prefix stop
     } else {
         set when "after setup repair call $call of at most $calls"
     }
-    puts ">>> ${prefix}$when: $under endpoint(s) under the setup margin of\
-        $margin_ps ps, worst setup slack $wns"
+    if {$under ne ""} {
+        detail $prefix "$when: $under endpoint(s) under the setup margin of\
+            $margin_ps ps, worst setup slack $wns"
+    }
     switch -- $stop {
         no_progress {
-            puts ">>> ${prefix}setup repair stops: call $call lowered neither\
+            detail $prefix "setup repair stops: call $call lowered neither\
                 the count nor the worst setup slack"
         }
         max_calls {
-            puts ">>> ${prefix}setup repair stops: setup-repair-calls is $calls"
+            detail $prefix "setup repair stops: setup-repair-calls is $calls"
         }
+    }
+    if {$under eq ""} {
+        set under null
     }
     if {[llength [info commands ::rb::ckpt::emit]]} {
         set fields [list stage [::rb::ckpt::json_str $stage]]
@@ -83,7 +87,7 @@ proc rb::setup::repair {stage round calls margin prefix command} {
         set unit [expr {[sta::time_ui_sta 1.0] * 1e12}]
         lassign [measure $margin] under worst
     } message]} {
-        puts ">>> ${prefix}setup endpoints not counted ($message); one setup\
+        detail $prefix "setup endpoints not counted ($message); one setup\
             repair call"
         uplevel #0 $command
         return
@@ -95,8 +99,10 @@ proc rb::setup::repair {stage round calls margin prefix command} {
         }
         uplevel #0 $command
         if {[catch {measure $margin} counted]} {
-            puts ">>> ${prefix}setup endpoints not counted after call $call\
+            detail $prefix "setup endpoints not counted after call $call\
                 ($counted); no further call"
+            note $stage $round $call $calls $margin $unit "" "" $prefix \
+                not_counted
             return
         }
         lassign $counted left now

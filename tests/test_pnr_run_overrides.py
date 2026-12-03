@@ -460,7 +460,7 @@ def test_the_routing_and_repair_knobs_render_from_the_run(tmp_path):
     assert "set_global_routing_layer_adjustment $SIGNAL_LAYERS 0.25\n" in text
     assert (
         "estimate_parasitics -placement\n"
-        "rb::setup::repair cts {} 3 0 {  } {repair_timing -setup}\n"
+        "rb::setup::repair {cts} {} 3 0 {  } {repair_timing -setup}\n"
         "repair_timing -hold\n"
     ) in text
     assert 'puts ">>> Post-global-route hold repair"\n' in text
@@ -548,7 +548,7 @@ def _digest_cfg(tmp_path, overrides=PnrRunOverrides(), **kw):
         (PnrRunOverrides(cts_latency_balancing=False), "cts_latency_balancing", False),
         (PnrRunOverrides(cts_repair_clock_nets=True), "cts_repair_clock_nets", True),
         (PnrRunOverrides(post_cts_setup_repair=False), "post_cts_setup_repair", False),
-        (PnrRunOverrides(setup_repair_calls=1), "setup_repair_calls", 1),
+        (PnrRunOverrides(setup_repair_calls=2), "setup_repair_calls", 2),
         (PnrRunOverrides(routing_layer_adjustment=0.2), "routing", None),
         (PnrRunOverrides(port_buffer="BUF_X4"), "port_buffer", "BUF_X4"),
         (PnrRunOverrides(tapcell_tcl="/elsewhere/tap.tcl"), "tcl_hooks", None),
@@ -570,6 +570,14 @@ def test_unset_overrides_and_platform_defaults_add_nothing_to_the_digest(tmp_pat
     config = pnr_abstract.abstract_config(_digest_cfg(tmp_path), platform)
     for key in ("cts_clock_nets", "cts_latency_balancing", "cts_repair_clock_nets"):
         assert key not in config
+    # The one default that enters it: abstracts hardened with one setup repair call go
+    # stale, and `setup-repair-calls: 1` keeps their digest.
+    assert config["setup_repair_calls"] == 3
+    one = pnr_abstract.abstract_config(
+        _digest_cfg(tmp_path, PnrRunOverrides(setup_repair_calls=1)), platform
+    )
+    assert "setup_repair_calls" not in one
+    assert {k: v for k, v in config.items() if k != "setup_repair_calls"} == one
     # Explicit defaults on the run digest as unset ones do.
     explicit = PnrRunOverrides(
         cts_latency_balancing=True,

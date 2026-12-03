@@ -990,7 +990,7 @@ def _repair_steps_tcl(
 ) -> str:
     """Return `repair_design`, then setup and hold `repair_timing`, each after a log line naming it, each with `platform`'s repair options (`_repair_command`), then `after_timing` (the `after-timing-repair` hooks, `_after_timing_repair_block`) when a `repair_timing` ran.
 
-    With `setup_calls` above 1 the setup repair runs in `rb::setup::repair` (`setup_repair.tcl`, which the caller includes with `_with_setup_repair_procs`): it counts the endpoints under the setup margin before and after each call and calls again while some remain and the call before made progress, up to `setup_calls` calls. Its log lines and `setup_repair` events name `stage` and, in a post-route round, `round_`. The hold repair runs once, after the last setup call.
+    With `setup_calls` above 1 the setup repair runs in `rb::setup::repair` (`setup_repair.tcl`, which the caller includes with `_setup_repair_procs`): it counts the endpoints under the setup margin before and after each call and calls again while some remain and the call before made progress, up to `setup_calls` calls. Its count lines are indented under the step, and its `setup_repair` events name `stage` and, in a post-route round, `round_`. The hold repair runs once, after the last setup call.
 
     `sides` are the `repair_timing` sides that run, by default each whose margin is set; a side that runs without a margin passes no margin option, and a set `setup_ns` is still passed to the hold repair when the setup side does not run. Each log line starts with `log_prefix`, by default `title` and a colon, and names only the margins that are set.
 
@@ -1080,7 +1080,7 @@ def _repair_steps_tcl(
                 run = f"rb::rc::ideal {{ {command} }}"
             elif kind == "setup" and setup_calls > 1:
                 run = (
-                    f"rb::setup::repair {stage} {{{'' if round_ is None else round_}}} "
+                    f"rb::setup::repair {{{stage}}} {{{'' if round_ is None else round_}}} "
                     f"{setup_calls} {_value(margin)} {{{prefix}}} {{{command}}}"
                 )
             else:
@@ -1106,11 +1106,16 @@ def _repair_steps_tcl(
     return "".join(f"{line}\n" for line in lines)
 
 
-def _with_setup_repair_procs(text: str) -> str:
-    """`text` after the `rb::setup` procedures (`setup_repair.tcl`) when it runs `rb::setup::repair`, else `text`."""
+def _setup_repair_procs(text: str) -> str:
+    """The `rb::setup` procedures (`setup_repair.tcl`) when `text` runs `rb::setup::repair`, else `""`."""
     if "rb::setup::repair " not in text:
-        return text
-    return files(_TEMPLATE_PACKAGE).joinpath(_SETUP_REPAIR_FILE).read_text() + text
+        return ""
+    return files(_TEMPLATE_PACKAGE).joinpath(_SETUP_REPAIR_FILE).read_text()
+
+
+def _with_setup_repair_procs(text: str) -> str:
+    """`text` after the procedures it needs from `_setup_repair_procs`."""
+    return _setup_repair_procs(text) + text
 
 
 def _after_timing_repair_block(
@@ -1189,7 +1194,7 @@ def _post_cts_repair_tcl(
     if platform.get_post_cts_setup_repair():
         setup = _repair_command("repair_timing -setup", platform)
         if calls > 1:
-            setup = f"rb::setup::repair cts {{}} {calls} 0 {{  }} {{{setup}}}"
+            setup = f"rb::setup::repair {{cts}} {{}} {calls} 0 {{  }} {{{setup}}}"
         setup += "\n"
     return _with_setup_repair_procs(
         head
@@ -4843,10 +4848,7 @@ class OpenRoadPnr:
         )
         if "rb::rc::" in steps:
             parts.append(files(_TEMPLATE_PACKAGE).joinpath(_WIRE_RC_FILE).read_text())
-        if "rb::setup::repair " in steps:
-            parts.append(
-                files(_TEMPLATE_PACKAGE).joinpath(_SETUP_REPAIR_FILE).read_text()
-            )
+        parts.append(_setup_repair_procs(steps))
         if not eco:
             parts += [
                 "remove_fillers\n",

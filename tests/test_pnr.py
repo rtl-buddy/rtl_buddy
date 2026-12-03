@@ -4977,7 +4977,7 @@ def test_pnr_platform_accepts_a_layer_adjustment_at_either_bound(tmp_path, value
 #: The post-CTS repair without margins: setup, repeated by `rb::setup::repair`, then hold.
 _POST_CTS_SETUP_HOLD = (
     "estimate_parasitics -placement\n"
-    "rb::setup::repair cts {} 3 0 {  } {repair_timing -setup}\n"
+    "rb::setup::repair {cts} {} 3 0 {  } {repair_timing -setup}\n"
     "repair_timing -hold\n"
 )
 

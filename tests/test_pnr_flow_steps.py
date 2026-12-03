@@ -148,7 +148,7 @@ def test_the_repair_after_global_route_is_orfs_by_default(tmp_path):
         "repair_design\n"
     ) in text
     assert (
-        "rb::setup::repair global_route {} 3 0 {Global-route repair: } "
+        "rb::setup::repair {global_route} {} 3 0 {Global-route repair: } "
         "{repair_timing -setup}\n"
     ) in text[text.index(">>> Global-route repair") :]
 

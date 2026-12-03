@@ -570,19 +570,29 @@ Each setup repair after CTS, after global route and in each post-route round mak
 - The floorplan's sizing-only setup repair makes one call.
 - With a margin above 0, borrowing latches stay under it ([Known Issues](../known-issues.md#a-setup-margin-repair-reports-rsz-0062-on-a-design-with-borrowing-latches)); they count, and the repeat stops once calls stop making progress.
 
-`pnr.log` shows each count. A repair that stops with endpoints left says why:
+`pnr.log` shows each count, indented under the repair's step. A repair that stops with endpoints left says why:
 
 ```text
->>> Global-route repair: before setup repair: 512 endpoint(s) under the setup margin of 40.000 ps, worst setup slack -180.000 ps
->>> Global-route repair: after setup repair call 1 of at most 3: 96 endpoint(s) under the setup margin of 40.000 ps, worst setup slack -12.500 ps
+>>> Global-route repair: repair_timing -setup -setup_margin 40 (setup margin 0.04 ns in Liberty time unit 1ps)
+>>>   Global-route repair: before setup repair: 512 endpoint(s) under the setup margin of 40.000 ps, worst setup slack -180.000 ps
+>>>   Global-route repair: after setup repair call 1 of at most 3: 96 endpoint(s) under the setup margin of 40.000 ps, worst setup slack -12.500 ps
 >>> Global-route repair: repair_timing -setup -setup_margin 40 (setup repair call 2 of at most 3)
->>> Global-route repair: after setup repair call 2 of at most 3: 96 endpoint(s) under the setup margin of 40.000 ps, worst setup slack -12.500 ps
->>> Global-route repair: setup repair stops: call 2 lowered neither the count nor the worst setup slack
+>>>   Global-route repair: after setup repair call 2 of at most 3: 96 endpoint(s) under the setup margin of 40.000 ps, worst setup slack -12.500 ps
+>>>   Global-route repair: setup repair stops: call 2 lowered neither the count nor the worst setup slack
 ```
 
-A run that writes [`progress.jsonl`](#keep-stage-checkpoints) records each count as a `setup_repair` event with `stage`, `round` (post-route rounds only), `call` (0 before the first call), `calls`, `margin_ps`, `endpoints_under_margin`, `wns_setup_ps` and, on the last one, `stop`: `margin_met`, `no_progress` or `max_calls`.
+A run that writes [`progress.jsonl`](#keep-stage-checkpoints) records each count as a `setup_repair` event with `stage`, `round` (post-route rounds only), `call` (0 before the first call), `calls`, `margin_ps`, `endpoints_under_margin`, `wns_setup_ps` and, on the last one, `stop`:
 
-Set `setup-repair-calls: 1` on the platform or run for one call per repair, as ORFS makes. A value above 3 helps when the last count of a repair still falls and `stop` is `max_calls`.
+| `stop` | The repair stopped because |
+|---|---|
+| `margin_met` | no endpoint is under the margin |
+| `no_progress` | the last call lowered neither the count nor the worst setup slack |
+| `max_calls` | it made `setup-repair-calls` calls; raise the value if the count still fell |
+| `not_counted` | the count after the last call failed; `endpoints_under_margin` and `wns_setup_ps` are `null` |
+
+Set `setup-repair-calls: 1` on the platform or run for one call per repair, as ORFS makes.
+
+Above 1, the post-CTS, global-route and post-route repair scripts differ from those of one call, and the [config digest](#harden-a-block) of a hardened block names the value. A run or abstract made with one call then reads as changed: a resume is refused and the abstract is stale. Set `setup-repair-calls: 1` to keep them, or pass [`--accept-change script`](#accept-a-change-on-resume) to resume the run and `--accept-stale` to use the abstract as it is.
 
 ## Repair timing after CTS
 

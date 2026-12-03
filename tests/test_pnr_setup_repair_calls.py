@@ -9,9 +9,20 @@ import pytest
 from tcl_eval import _tcl_eval
 from test_pnr_repair import _real_platform, _render
 
-from rtl_buddy.config.pnr_repair import DEFAULT_SETUP_REPAIR_CALLS, PostRouteRepair
+from rtl_buddy.config.pnr_repair import (
+    DEFAULT_SETUP_REPAIR_CALLS,
+    PnrMode,
+    PostRouteRepair,
+    RepairDesign,
+)
 from rtl_buddy.errors import FatalRtlBuddyError
-from rtl_buddy.tools.pnr_openroad import _repair_steps_tcl
+from rtl_buddy.tools.pnr_openroad import (
+    _global_route_repair_tcl,
+    _incomplete_desc,
+    _legalize_tcl,
+    _post_cts_repair_tcl,
+    _repair_steps_tcl,
+)
 
 # One endpoint per slack (`get_property <pin> slack_max`) in the current state; each `repair_timing -setup` moves to
 # the next state in `::states`, and stays on the last. Slacks are in ns, the user
@@ -44,7 +55,7 @@ def _repair(states, calls=3, margin="0.04", round_="") -> tuple[list[str], int, 
         _STUBS
         + files("rtl_buddy.pnr").joinpath("setup_repair.tcl").read_text()
         + f"set ::states {{{' '.join('{' + ' '.join(map(str, s)) + '}' for s in states)}}}\n"
-        + f"rb::setup::repair global_route {{{round_}}} {calls} {margin} {{T: }} "
+        + f"rb::setup::repair {{global_route}} {{{round_}}} {calls} {margin} {{T: }} "
         + "{repair_timing -setup -setup_margin 0.04}\n"
         + "set result [list $::calls $::events]\n"
     )
@@ -85,9 +96,9 @@ def test_a_call_that_meets_the_margin_is_the_only_call():
 
     assert made == 1
     assert lines == [
-        ">>> T: before setup repair: 2 endpoint(s) under the setup margin of 40.000 ps,"
+        ">>>   T: before setup repair: 2 endpoint(s) under the setup margin of 40.000 ps,"
         " worst setup slack -100.000 ps",
-        ">>> T: after setup repair call 1 of at most 3: 0 endpoint(s) under the setup"
+        ">>>   T: after setup repair call 1 of at most 3: 0 endpoint(s) under the setup"
         " margin of 40.000 ps, worst setup slack 40.000 ps",
     ]
     assert [_fields(e) for e in events] == [
@@ -150,7 +161,7 @@ def test_a_call_without_progress_ends_the_repeat(after):
 
     assert made == 1
     assert lines[-1] == (
-        ">>> T: setup repair stops: call 1 lowered neither the count nor the worst"
+        ">>>   T: setup repair stops: call 1 lowered neither the count nor the worst"
         " setup slack"
     )
     assert _fields(events[-1])["stop"] == "j:no_progress"
@@ -162,7 +173,7 @@ def test_the_repeat_stops_at_the_cap_with_endpoints_left():
     )
 
     assert made == 2
-    assert lines[-1] == ">>> T: setup repair stops: setup-repair-calls is 2"
+    assert lines[-1] == ">>>   T: setup repair stops: setup-repair-calls is 2"
     assert _fields(events[-1]) == {
         "event": "setup_repair",
         "stage": "j:global_route",
@@ -212,7 +223,7 @@ def test_a_failed_count_runs_the_call_once():
         "set ::calls 0\n"
         "proc repair_timing {args} { incr ::calls }\n"
         + files("rtl_buddy.pnr").joinpath("setup_repair.tcl").read_text()
-        + "rb::setup::repair cts {} 3 0 {  } {repair_timing -setup}\n"
+        + "rb::setup::repair {cts} {} 3 0 {  } {repair_timing -setup}\n"
         + "set result $::calls\n"
     )
     printed, answer = out.rstrip("\n").rsplit("\n", 1)
@@ -220,6 +231,70 @@ def test_a_failed_count_runs_the_call_once():
     assert answer == "1"
     assert printed.startswith(">>>   setup endpoints not counted (")
     assert printed.endswith("); one setup repair call")
+
+
+def test_a_count_that_fails_after_a_call_ends_the_repeat_and_is_recorded():
+    out = _tcl_eval(
+        _STUBS
+        + files("rtl_buddy.pnr").joinpath("setup_repair.tcl").read_text()
+        + "set ::states {{-0.1} {-0.05}}\n"
+        + "proc repair_timing {args} {\n"
+        + "    incr ::calls\n"
+        + "    proc sta::endpoints {} { error {no timing graph} }\n"
+        + "}\n"
+        + "rb::setup::repair {post_route_repair} {2} 3 0 {T: } {repair_timing -setup}\n"
+        + "set result [list $::calls $::events]\n"
+    )
+    printed, answer = out.rstrip("\n").rsplit("\n", 1)
+    made, events = _tcl_list(answer)
+
+    assert made == "1"
+    assert printed.splitlines()[-1] == (
+        ">>>   T: setup endpoints not counted after call 1 (no timing graph); no "
+        "further call"
+    )
+    assert _fields(events[-1]) == {
+        "event": "setup_repair",
+        "stage": "j:post_route_repair",
+        "round": "2",
+        "call": "1",
+        "calls": "3",
+        "margin_ps": "0.000",
+        "endpoints_under_margin": "null",
+        "wns_setup_ps": "null",
+        "stop": "j:not_counted",
+    }
+
+
+@pytest.mark.parametrize(
+    ("crash", "step"),
+    [
+        (1, "Global-route repair: repair_timing -setup (setup margin 0 ns)"),
+        (
+            2,
+            "Global-route repair: repair_timing -setup (setup repair call 2 of at most 3)",
+        ),
+    ],
+)
+def test_a_crash_in_a_call_is_reported_against_that_call(crash, step):
+    """The count and stop lines are not steps, so a session that ends inside a call names the call."""
+    log = _tcl_eval(
+        _STUBS
+        + files("rtl_buddy.pnr").joinpath("setup_repair.tcl").read_text()
+        + "set ::states {{-0.2} {-0.1} {0.1}}\n"
+        + "proc repair_timing {args} {\n"
+        + f"    if {{[incr ::calls] == {crash}}} {{ error crashed }}\n"
+        + "}\n"
+        + 'puts ">>> Global-route repair (reroute incremental)"\n'
+        + 'puts ">>> Global-route repair: repair_timing -setup (setup margin 0 ns)"\n'
+        + "catch {rb::setup::repair {global_route} {} 3 0 {Global-route repair: } "
+        + "{repair_timing -setup}}\n"
+        + "set result {}\n"
+    )
+
+    desc = _incomplete_desc(None, "the end of global route", ">>> DONE", log)
+
+    assert desc.endswith(f"the last step in the log is '{step}'")
 
 
 # -- configuration -------------------------------------------------------------------
@@ -276,12 +351,12 @@ def test_by_default_each_setup_repair_repeats_and_hold_repair_follows_once(tmp_p
     assert (
         'puts ">>> Post-CTS timing repair"\n'
         "estimate_parasitics -placement\n"
-        "rb::setup::repair cts {} 3 0 {  } {repair_timing -setup}\n"
+        "rb::setup::repair {cts} {} 3 0 {  } {repair_timing -setup}\n"
         "repair_timing -hold\n"
     ) in text
     assert (
         'puts ">>> Global-route repair: repair_timing -setup (setup margin 0 ns)"\n'
-        "rb::setup::repair global_route {} 3 0 {Global-route repair: } "
+        "rb::setup::repair {global_route} {} 3 0 {Global-route repair: } "
         "{repair_timing -setup}\n"
         'puts ">>> Global-route repair: repair_timing -hold ('
     ) in text
@@ -298,11 +373,11 @@ def test_the_setup_margin_goes_to_the_repeat_in_the_liberty_unit(tmp_path):
     text = _render(tmp_path, platform)
 
     assert (
-        "rb::setup::repair cts {} 2 40 {  } {repair_timing -setup -setup_margin 40}\n"
+        "rb::setup::repair {cts} {} 2 40 {  } {repair_timing -setup -setup_margin 40}\n"
         'puts ">>>   repair_timing -hold -hold_margin 10 -setup_margin 40'
     ) in text
     assert (
-        "rb::setup::repair global_route {} 2 50 {Global-route repair: } "
+        "rb::setup::repair {global_route} {} 2 50 {Global-route repair: } "
         "{repair_timing -setup -setup_margin 50}\n"
     ) in text
 
@@ -334,7 +409,7 @@ def test_a_post_route_round_repeats_its_setup_repair_and_then_repairs_hold():
 
     lines = steps.splitlines()
     assert lines[1] == (
-        "rb::setup::repair post_route_repair {2} 3 40 {Post-route repair round 2: } "
+        "rb::setup::repair {post_route_repair} {2} 3 40 {Post-route repair round 2: } "
         "{repair_timing -setup -setup_margin 40}"
     )
     assert [line.split()[0] for line in lines[2:] if not line.startswith("puts")] == [
@@ -343,13 +418,114 @@ def test_a_post_route_round_repeats_its_setup_repair_and_then_repairs_hold():
     ]
 
 
-def test_one_call_leaves_repair_steps_as_they_were():
-    args = ("T", None, 0.04, 0.01, 1.0, None)
+_POST_ROUTE_SETUP = (
+    'puts ">>> Post-route repair round 2: repair_timing -setup -setup_margin 40 '
+    '(setup margin 0.04 ns in Liberty time unit 1ps)"\n'
+    "repair_timing -setup -setup_margin 40\n"
+)
+#: Each repair with margins as one setup repair call renders it, which is the text the flow rendered before `setup-repair-calls`.
+_ONE_CALL = {
+    "post-cts": (
+        "\n"
+        'puts ">>> Post-CTS timing repair"\n'
+        "estimate_parasitics -placement\n"
+        'puts ">>>   repair_timing -setup -setup_margin 40 (setup margin 0.04 ns in '
+        'Liberty time unit 1ps)"\n'
+        "repair_timing -setup -setup_margin 40\n"
+        'puts ">>>   repair_timing -hold -hold_margin 10 -setup_margin 40 (hold margin '
+        '0.01 ns, setup margin 0.04 ns in Liberty time unit 1ps)"\n'
+        "repair_timing -hold -hold_margin 10 -setup_margin 40\n"
+    ),
+    "global-route": (
+        'puts ">>> Global-route repair (reroute incremental)"\n'
+        "estimate_parasitics -global_routing\n"
+        'puts ">>> Global-route repair: repair_timing -setup -setup_margin 50 (setup '
+        'margin 0.05 ns in Liberty time unit 1ps)"\n'
+        "repair_timing -setup -setup_margin 50\n"
+        "global_route -start_incremental\n"
+        "detailed_placement\n"
+        "global_route -end_incremental -congestion_report_file $CONGESTION_RPT -verbose\n"
+        "check_placement -verbose\n"
+    ),
+    "post-route-eco": (
+        _POST_ROUTE_SETUP
+        + 'puts ">>> Post-route repair round 2: repair_timing -hold -setup_margin 40 '
+        "(hold margin 0 ns, setup margin 0.04 ns in Liberty time unit 1ps, no signal "
+        'wire RC for the nets it changes)"\n'
+        "rb::rc::ideal { repair_timing -hold -setup_margin 40 }\n"
+        'puts ">>> Post-route repair round 2: repair_timing -hold -hold_margin 10 '
+        "-setup_margin 40 (hold margin 0.01 ns, setup margin 0.04 ns in Liberty time "
+        'unit 1ps)"\n'
+        "repair_timing -hold -hold_margin 10 -setup_margin 40\n"
+    ),
+    "post-route-full": (
+        _POST_ROUTE_SETUP
+        + 'puts ">>> Post-route repair round 2: repair_timing -hold -hold_margin 10 '
+        "-setup_margin 40 (hold margin 0.01 ns, setup margin 0.04 ns in Liberty time "
+        'unit 1ps)"\n'
+        "repair_timing -hold -hold_margin 10 -setup_margin 40\n"
+    ),
+    "post-route-electrical": (
+        'puts ">>> Post-route repair round 2 (electrical): repair_design -slew_margin '
+        '10 -cap_margin 5"\n'
+        "repair_design -slew_margin 10 -cap_margin 5\n"
+        'puts ">>> Post-route repair round 2 (electrical): legalize after '
+        'repair_design"\n'
+        "global_route -start_incremental\n"
+        "detailed_placement\n"
+        "global_route -end_incremental -congestion_report_file $CONGESTION_RPT -verbose\n"
+        "check_placement -verbose\n"
+        'puts ">>> Post-route repair round 2 (electrical): repair_timing -setup '
+        '-setup_margin 100 (setup margin 0.1 ns in Liberty time unit 1ps)"\n'
+        "repair_timing -setup -setup_margin 100\n"
+        'puts ">>> Post-route repair round 2 (electrical): repair_design -slew_margin '
+        '10 -cap_margin 5 after timing repair"\n'
+        "repair_design -slew_margin 10 -cap_margin 5\n"
+    ),
+}
 
-    assert _repair_steps_tcl(*args, setup_calls=1, stage="global_route") == (
-        _repair_steps_tcl(*args)
+
+def _one_call(case: str, tmp_path) -> str:
+    """`case`'s repair rendered with `setup-repair-calls: 1` (a post-route round in round 2, Liberty unit 1 ps)."""
+    if case == "post-cts":
+        platform = _real_platform(
+            tmp_path,
+            setup_repair_calls=1,
+            post_cts_repair={"setup-margin": 0.04, "hold-margin": 0.01},
+        )
+        return _post_cts_repair_tcl(platform, PnrMode.CLOSURE, 1.0)
+    if case == "global-route":
+        platform = _real_platform(
+            tmp_path, setup_repair_calls=1, global_route_repair={"setup-margin": 0.05}
+        )
+        return _global_route_repair_tcl(
+            platform.get_global_route_repair(), PnrMode.CLOSURE, 1.0, platform=platform
+        )
+    title = "Post-route repair round 2"
+    design, setup, hold = None, 0.04, 0.01
+    if case == "post-route-electrical":
+        title += " (electrical)"
+        design = RepairDesign(slew_margin=10, cap_margin=5, after_timing=True)
+        setup, hold = 0.1, None
+    eco = case == "post-route-eco"
+    return _repair_steps_tcl(
+        title,
+        design,
+        setup,
+        hold,
+        1.0,
+        None if eco else _legalize_tcl(""),
+        None,
+        ideal_hold=eco,
+        setup_calls=1,
+        stage="post_route_repair",
+        round_=2,
     )
-    assert "rb::setup::" not in _repair_steps_tcl(*args)
+
+
+@pytest.mark.parametrize("case", list(_ONE_CALL))
+def test_one_call_renders_each_repair_as_it_was(case, tmp_path):
+    assert _one_call(case, tmp_path) == _ONE_CALL[case]
 
 
 def test_a_run_logs_and_records_each_count(tmp_path, monkeypatch):

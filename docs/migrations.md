@@ -213,6 +213,23 @@ See [Place macros](concepts/pnr.md#place-macros).
 
 With `threads:` unset, rb passes no thread count and OpenROAD picks its own, which it does not log: every hardware thread of the host on 26Q4. The `openroad_threads.effective` field of `rb pnr`, `rb power` and `rb synth` results is then null; v7 reported 1. Set `threads:` to a count or `auto` to know the count. See [OpenROAD threads](concepts/pnr.md#openroad-threads).
 
+## v8 to v9
+
+### Setup repair makes up to three calls
+
+Each post-CTS, global-route and post-route setup repair calls `repair_timing -setup` again while endpoints remain under its setup margin and the call before made progress, up to `setup-repair-calls` calls, default `3`. v8 made one call. A run whose first call leaves endpoints under the margin repairs further, so its results and run time change; a run that meets its margin in one call makes no further call.
+
+| Key | v8 | v9 default | v8 behaviour |
+| --- | --- | --- | --- |
+| `setup-repair-calls` | None; one call | `3` | `setup-repair-calls: 1` on the platform or run |
+
+Under the default, the post-CTS, global-route and post-route repair scripts differ from v8's, and the hardened-block config digest names `setup_repair_calls`:
+
+- A resume of a run made with v8 is refused. Set `setup-repair-calls: 1`, or pass `--accept-change script`.
+- An abstract hardened with v8 is stale. Set `setup-repair-calls: 1`, harden the block again, or pass `--accept-stale`.
+
+With `setup-repair-calls: 1`, the scripts and the digest are v8's. See [Repeat setup repair until the margin is met](concepts/pnr.md#repeat-setup-repair-until-the-margin-is-met).
+
 ## Submodule to uv
 
 Replace the `tools/rtl_buddy` submodule and editable pip install with a `uv` dependency:
