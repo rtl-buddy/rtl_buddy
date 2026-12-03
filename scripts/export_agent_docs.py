@@ -95,7 +95,7 @@ def _rebase_section_links(
 
 def _list_pages(docs_dir: Path) -> list[DocsPage]:
     pages = []
-    for path in sorted(docs_dir.rglob("*.md")):
+    for path in docs_dir.rglob("*.md"):
         content = path.read_text()
         slug = path.relative_to(docs_dir).with_suffix("").as_posix()
         lines = content.splitlines()
@@ -108,7 +108,7 @@ def _list_pages(docs_dir: Path) -> list[DocsPage]:
                 content=content,
             )
         )
-    return pages
+    return sorted(pages, key=lambda page: page.slug)
 
 
 def export(

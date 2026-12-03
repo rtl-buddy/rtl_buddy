@@ -26,13 +26,7 @@ The `basic` test checks that the ALU gives the expected result for each operatio
 uv run rb test basic -c verif/demo_tiny_alu/tests.yaml
 ```
 
-Look for `basic` marked `PASS` in the results table.
-
-| Test | Result |
-| --- | --- |
-| `basic` | `PASS` |
-
-If it fails, start with the compile or simulation log in `verif/demo_tiny_alu/artefacts/basic/`. The same directory holds the trace you can open in the [waveform viewer](gui-features.md#look-at-the-waveform). [Tests](concepts/tests.md)
+Look for `PASS` beside `basic` in the results table. If it fails, start with the compile or simulation log in `verif/demo_tiny_alu/artefacts/basic/`. The same directory holds the trace you can open in the [waveform viewer](gui-features.md#look-at-the-waveform). [Tests](concepts/tests.md)
 
 ## Run a regression
 
@@ -142,16 +136,7 @@ Sign-off checks the layout against manufacturing rules and compares the circuit 
 uv run rb signoff demo_wafer_space_chip_0p5x0p5_5v -c signoff/demo_wafer_space_chip/signoff.yaml -l 1000
 ```
 
-The example run reported `PASS` with seven checks passed. Open `signoff/demo_wafer_space_chip/artefacts/demo_wafer_space_chip_0p5x0p5_5v/result.json` to see each verdict and the paths to its reports.
-
-| What to look for | Example result |
-| --- | --- |
-| KLayout design-rule, antenna, and density checks | Zero violations |
-| Magic design-rule check | Zero violations in this advisory check |
-| Layout versus schematic (`lvs`) | No differences between the layout and routed netlist |
-| wafer.space `precheck` and `precheck-cob` | Both pass, including the chip-on-board checks |
-
-wafer.space runs its acceptance check when you submit the GDS. [Tape Out on wafer.space](wafer-space.md) · [Sign-off reports](concepts/signoff.md#read-the-results)
+The example reports seven passing checks, including DRC, LVS, and the wafer.space precheck. Open `signoff/demo_wafer_space_chip/artefacts/demo_wafer_space_chip_0p5x0p5_5v/result.json` for the individual verdicts and report paths. For GDS submission and the shuttle’s acceptance check, see [Tape Out on wafer.space](wafer-space.md).
 
 ## Where to next?
 
