@@ -4,13 +4,55 @@ description: Run OpenROAD gate-level power analysis from synthesis or P&R output
 
 # Power Analysis
 
-Use `rb power` to estimate how much power your design uses. Start from a mapped netlist for an early estimate. Use a routed layout to account for the clock tree and wire capacitance, and add signal activity from a simulation when you want to measure a particular workload. For an FPGA, see [Read power results](fpga.md#read-power-results).
+Use `rb power` to estimate how much power your design uses. Both examples below use the same design from the project template. Start with [an estimate from synthesis](#run-power-analysis), then [measure a workload on the routed design](#capture-saif-activity) when you have a simulation trace and want to account for the clock tree and wire capacitance. For an FPGA, see [Read power results](fpga.md#read-power-results).
 
 ## Install OpenROAD
 
 OpenROAD 25Q1 or newer must be on `PATH` or configured under `cfg-power-tools`. Only `tool: openroad` is supported; other tools report `SKIP`.
 
-The run's `platform` names a `cfg-pnr-platforms` entry. It selects the process design kit (PDK) and the Liberty cell library for the timing corner. A platform with `corners:` analyses every listed corner in one session and one SDC mode. [Configure the physical platform](pnr.md#configure-the-physical-platform), [Known Issues](../known-issues.md#rb-power-times-every-corner-in-one-sdc-mode)
+From the project root, run `uv run rb tool-check --explain openroad` to check the installation. [Install external tools](../install.md#external-tools-by-feature)
+
+## Run power analysis
+
+Run a static estimate on the template's ALU subsystem before making a layout or capturing a waveform. Start at the root of a [template project with its environment set up](../quickstart.md#set-up-the-project). You need `curl` to fetch the Nangate45 cell library, [Yosys](synthesis.md#install-the-tools) to map the design to that library, and [OpenROAD](#install-openroad) to estimate power.
+
+```bash
+./synth/demo_tiny_alu_subsys/download_pdk.sh
+uv run rb synth demo_tiny_alu_subsys_synth_nangate45 -c synth/demo_tiny_alu_subsys/synth.yaml
+uv run rb power demo_tiny_alu_subsys_power_static -c power/demo_tiny_alu_subsys/power.yaml -l 1000
+```
+
+Look for `PASS` beside `demo_tiny_alu_subsys_power_static`, then open `power/demo_tiny_alu_subsys/artefacts/demo_tiny_alu_subsys_power_static/power.rpt` and find the `Total` row. If OpenROAD fails during power analysis, read `power.log` in that directory. If the power run reports a missing `synth_netlist.v`, check the synthesis result first.
+
+## Capture SAIF activity
+
+Use a routed layout and a simulation trace to estimate the power of a workload. Start from the same template root after [mapped synthesis](#run-power-analysis). You need OpenROAD to route the design and Verilator to run `csr_smoke`, a test that writes to the subsystem's registers and checks the results. The debug test writes an FST waveform. `rb saif` converts it to a record of how often signals transition and how long they spend at each logic value.
+
+```bash
+uv run rb pnr demo_tiny_alu_subsys_pnr_nangate45 -c pnr/demo_tiny_alu_subsys/pnr.yaml -l 1000
+uv run rb -M debug test csr_smoke -c verif/demo_tiny_alu_subsys/tests.yaml
+uv run rb saif verif/demo_tiny_alu_subsys/artefacts/csr_smoke/dump.fst \
+  verif/demo_tiny_alu_subsys/artefacts/csr_smoke/dump.saif
+uv run rb power demo_tiny_alu_subsys_power_postpnr -c power/demo_tiny_alu_subsys/power.yaml -l 1000
+```
+
+Look for `PASS` beside `demo_tiny_alu_subsys_power_postpnr`. In `power/demo_tiny_alu_subsys/artefacts/demo_tiny_alu_subsys_power_postpnr/`, open `power.rpt` for the `Total` row and `activity_census.rpt` for the activity sources OpenROAD used. Before relying on the total for your workload, look for warnings about unused trace activity or a clock-rate mismatch. [Check how the trace was used](#check-how-the-trace-was-used), [Check the trace's clock rates](#check-the-traces-clock-rates)
+
+If the routed database is missing, check the P&R run's `pnr.log`. If `dump.fst` is missing, check that the debug test passed before converting its waveform.
+
+### Convert other waveforms
+
+The converter accepts FST or VCD. If the trace starts at the testbench, set `activity.scope` to the design top. It reads the trace in one pass, so its run time grows with the number of value changes in the trace, not with the number of signals times the file size. Its memory grows with the number of time steps, which the trace reader holds as a table, and not with the number of value changes.
+
+Names are written in the form OpenROAD's `read_saif` reads, so one name cannot fail the whole read. An escaped Verilog name loses its leading backslash: the trace's `\u_a.n1` is written `u_a.n1`, and a bracket in a name is written `\[`. A net or instance whose name has no readable form is left out, an instance with everything beneath it, and `rb saif` warns with the count (`saif.names_skipped`). See [Known Issues](../known-issues.md#rb-saif-leaves-out-names-read_saif-cannot-read).
+
+## Interpret results
+
+The summary names the design source and activity source, then reports total, internal, switching, and leakage power in SI units.
+
+On a multi-corner platform the reported watts are those of the worst corner, the one with the highest design total. `worst_corner` names it, `corners` holds every corner's four figures, and `power.rpt`, `power_instances.rpt` and the physical model describe that corner.
+
+A run passes when OpenROAD exits 0, emits no `[ERROR ...]` line, and produces a parseable `Total` row in `power.rpt`; on a multi-corner platform every corner's report must parse. A SAIF run also fails when a SAIF-annotated clock pin switches faster in the SAIF than the SDC clock rate `report_power` used, or in either direction under `activity.clock-rate-check: fail`; see [Check the trace's clock rates](#check-the-traces-clock-rates). It skips when filtered by `reglvl` or when its tool has no backend.
 
 ## Choose the design source
 
@@ -56,61 +98,13 @@ runs:
 
 Paths resolve from `power.yaml`.
 
-An entry, here or inherited, can map each corner to the macro's Liberty for it, as in [Sign off at several corners](pnr.md#sign-off-at-several-corners). Each file is read into its corner only. A map must name every corner of the platform, or the run fails at setup with `power.lib_paths_corners`. Corners the platform lacks are ignored, so `rb power` accepts a map written for a platform with more corners than its own, unlike `rb pnr`. On a single-corner platform, such as the one [Known Issues](../known-issues.md#rb-power-times-every-corner-in-one-sdc-mode) recommends for one corner's figures, the entry is that corner's file. A file listed both as a plain entry and in a map fails setup with `power.lib_paths_duplicate`; drop the plain entry.
+The run's `platform` names a `cfg-pnr-platforms` entry. It selects the process design kit (PDK) and the Liberty cell library for the timing corner. A platform with `corners:` analyses every listed corner in one session and one SDC mode. [Configure the physical platform](pnr.md#configure-the-physical-platform), [Known Issues](../known-issues.md#rb-power-times-every-corner-in-one-sdc-mode)
 
 - A `synth` source requires `synth`, `synth-path` and `constraints`.
 - A `pnr` source requires `pnr` and `pnr-path`. It uses the routed SDC unless `constraints` overrides it.
 - `phys-run` is optional; see [Pair the model with a synthesis run](#pair-the-model-with-a-synthesis-run).
 
 All fields are in [YAML Formats: power.yaml](../reference/yaml.md#poweryaml).
-
-## Run power analysis
-
-From the project root, run the static analysis after the mapped synthesis run has finished:
-
-```bash
-rb power demo_power_static -c power/demo/power.yaml -l 1000
-```
-
-Look for `PASS` in the summary, then open `power/demo/artefacts/demo_power_static/power.rpt` and find the `Total` row. If the run fails, read `power.log` in the same directory. To measure a workload, [capture SAIF activity](#capture-saif-activity) or follow the [Features Tour's routed template example](../tour.md#analyze-power).
-
-Use `--list` to see the suite's runs or run several suites with a regression manifest:
-
-```bash
-rb power --list -c power/demo/power.yaml
-rb power-regression -c power_regression.yaml -l 1000
-```
-
-A regression manifest lists power configs relative to itself:
-
-```yaml
-rtl-buddy-filetype: power_reg_config
-power-configs:
-  - power/block_a/power.yaml
-  - power/block_b/power.yaml
-```
-
-Unset, `threads:` leaves OpenROAD's own thread count; set it to a positive integer or `auto` to choose. See [OpenROAD threads](pnr.md#openroad-threads).
-
-## Interpret results
-
-The summary names the design source and activity source, then reports total, internal, switching, and leakage power in SI units.
-
-On a multi-corner platform the reported watts are those of the worst corner, the one with the highest design total. `worst_corner` names it, `corners` holds every corner's four figures, and `power.rpt`, `power_instances.rpt` and the physical model describe that corner.
-
-A run passes when OpenROAD exits 0, emits no `[ERROR ...]` line, and produces a parseable `Total` row in `power.rpt`; on a multi-corner platform every corner's report must parse. A SAIF run also fails when a SAIF-annotated clock pin switches faster in the SAIF than the SDC clock rate `report_power` used, or in either direction under `activity.clock-rate-check: fail`; see [Check the trace's clock rates](#check-the-traces-clock-rates). It skips when filtered by `reglvl` or when its tool has no backend.
-
-## Extracted parasitics
-
-A `pnr` source reads the P&R run's extracted `<top>.routed.spef` when the PDK sets [`rcx-rules`](pnr.md#configure-the-physical-platform). Otherwise it estimates parasitics from global routing with the wire RC the P&R run timed and repaired with, sourcing the PDK's [`layer-rc-tcl`](pnr.md#set-wire-rc) first when set. A configured `layer-rc-tcl` or `platform-tcl` missing from disk fails the run at `setup`.
-
-When the P&R run has [`session` hooks](pnr.md#run-tcl-hooks), the power session runs them as each P&R session does, on both paths, after the layer RC and before the SPEF or the estimate: the database keeps neither a hook's `set_wire_rc` nor analysis settings such as `set_case_analysis` or `set_load`. The flow variables a hook can read are set as in P&R (`$DESIGN`, `$SIGNAL_LAYERS`, `$LIBERTY` and the rest), except `$OUT_DIR`, which names the power run's directory so that a power run writes nothing into the P&R run. The hooks run in the P&R run's directory, so their relative paths resolve as in P&R. The platform's `dont-use-cells` and `keep-sizing-vt` are applied before them, as in P&R. Two things differ: a multi-corner P&R run that gives each corner its own SDC mode has one mode here, read from the routed SDC, and `$NETLIST` names the synthesis netlist, not the copy a P&R run with `blocks:` reads. A missing hook fails the run at `setup`.
-
-The contents of `layer-rc-tcl` when the run estimates, the `session` hooks and the P&R run's `inputs:` are part of the run's configuration digest, so editing one makes a new experiment.
-
-The SPEF is used only if its `pnr.tcl` contains `write_spef` and the SPEF is no older than that `pnr.tcl`. Otherwise the run logs a `power.spef_rejected` warning naming the reason and uses the estimate. The `parasitics` result field (`spef` or `estimated`) and the summary's Parasitics column show which was used, and one ODB measured both ways counts as two experiments.
-
-Extraction and the estimate can differ in either direction: switching power and slack move with the wire capacitance each one gives.
 
 ## Select activity
 
@@ -124,21 +118,6 @@ Extraction and the estimate can differ in either direction: switching power and 
 `activity.saif` and `activity.vcd` are mutually exclusive. Set `activity.scope` only with a trace, to the hierarchy containing the design, such as `tb_top/u_dut`. Synthetic defaults are a 0.1 toggle rate and 0.5 static probability; override them with `activity.default-toggle-rate` and `activity.default-static-prob`. The inputs take the same values because OpenSTA reports `inf` or `NaN` power downstream of an input with no activity that it does not time, such as a false-pathed input.
 
 Before applying any activity, the script runs `sta::update_generated_clks` after `read_sdc`. OpenSTA leaves a generated clock at period 0 until its waveform is derived, and `report_power` does not derive it, so an activity relative to that clock, such as input activity on a port whose `set_input_delay` names a forwarded clock, would otherwise be infinite.
-
-## Capture SAIF activity
-
-From the project root, run the debug test with its suite config. Convert the FST waveform with `rb saif`, then use the result with the routed design:
-
-```bash
-rb -M debug test csr_smoke -c verif/demo/tests.yaml
-rb saif verif/demo/artefacts/csr_smoke/dump.fst \
-  verif/demo/artefacts/csr_smoke/dump.saif
-rb power demo_power_saif -c power/demo/power.yaml -l 1000
-```
-
-The converter accepts FST or VCD. If the trace starts at the testbench, set `activity.scope` to the design top. It reads the trace in one pass, so its run time grows with the number of value changes in the trace, not with the number of signals times the file size. Its memory grows with the number of time steps, which the trace reader holds as a table, and not with the number of value changes.
-
-Names are written in the form OpenROAD's `read_saif` reads, so one name cannot fail the whole read. An escaped Verilog name loses its leading backslash: the trace's `\u_a.n1` is written `u_a.n1`, and a bracket in a name is written `\[`. A net or instance whose name has no readable form is left out, an instance with everything beneath it, and `rb saif` warns with the count (`saif.names_skipped`). See [Known Issues](../known-issues.md#rb-saif-leaves-out-names-read_saif-cannot-read).
 
 ## Check how the trace was used
 
@@ -233,6 +212,18 @@ u_a__mem_3_     u_a.mem[3]
 - The map applies to `activity.saif` only. `rb power` writes the renamed copy to [`activity.mapped.saif`](#inspect-artefacts) and reads that; the recorded trace and its hash stay the SAIF's, and the map's hash joins the options digest.
 - A malformed line, a trace name given two database names, or a database name `read_saif` cannot read fails setup. A map that renames nothing warns (`power.instance_map_applied`).
 
+## Extracted parasitics
+
+A `pnr` source reads the P&R run's extracted `<top>.routed.spef` when the PDK sets [`rcx-rules`](pnr.md#configure-the-physical-platform). Otherwise it estimates parasitics from global routing with the wire RC the P&R run timed and repaired with, sourcing the PDK's [`layer-rc-tcl`](pnr.md#set-wire-rc) first when set. A configured `layer-rc-tcl` or `platform-tcl` missing from disk fails the run at `setup`.
+
+When the P&R run has [`session` hooks](pnr.md#run-tcl-hooks), the power session runs them as each P&R session does, on both paths, after the layer RC and before the SPEF or the estimate: the database keeps neither a hook's `set_wire_rc` nor analysis settings such as `set_case_analysis` or `set_load`. The flow variables a hook can read are set as in P&R (`$DESIGN`, `$SIGNAL_LAYERS`, `$LIBERTY` and the rest), except `$OUT_DIR`, which names the power run's directory so that a power run writes nothing into the P&R run. The hooks run in the P&R run's directory, so their relative paths resolve as in P&R. The platform's `dont-use-cells` and `keep-sizing-vt` are applied before them, as in P&R. Two things differ: a multi-corner P&R run that gives each corner its own SDC mode has one mode here, read from the routed SDC, and `$NETLIST` names the synthesis netlist, not the copy a P&R run with `blocks:` reads. A missing hook fails the run at `setup`.
+
+The contents of `layer-rc-tcl` when the run estimates, the `session` hooks and the P&R run's `inputs:` are part of the run's configuration digest, so editing one makes a new experiment.
+
+The SPEF is used only if its `pnr.tcl` contains `write_spef` and the SPEF is no older than that `pnr.tcl`. Otherwise the run logs a `power.spef_rejected` warning naming the reason and uses the estimate. The `parasitics` result field (`spef` or `estimated`) and the summary's Parasitics column show which was used, and one ODB measured both ways counts as two experiments.
+
+Extraction and the estimate can differ in either direction: switching power and slack move with the wire capacitance each one gives.
+
 ## Give hard macros a library
 
 The `platform` corner characterises standard cells only. A hard macro such as an SRAM, PLL or hardened partition needs its own Liberty. Without one, the macro stays in `power_instances.rpt` but contributes exactly zero:
@@ -264,6 +255,8 @@ runs:
 
 Paths resolve from `power.yaml`.
 
+An entry, here or inherited, can map each corner to the macro's Liberty for it, as in [Sign off at several corners](pnr.md#sign-off-at-several-corners). Each file is read into its corner only. A map must name every corner of the platform, or the run fails at setup with `power.lib_paths_corners`. Corners the platform lacks are ignored, so `rb power` accepts a map written for a platform with more corners than its own, unlike `rb pnr`. On a single-corner platform, such as the one [Known Issues](../known-issues.md#rb-power-times-every-corner-in-one-sdc-mode) recommends for one corner's figures, the entry is that corner's file. A file listed both as a plain entry and in a map fails setup with `power.lib_paths_duplicate`; drop the plain entry.
+
 ## Read the unpowered-cell warning
 
 An instance whose master no Liberty covers reports `0.00e+00` in every column, the same as a cell that burns nothing. A run that finds one warns:
@@ -275,6 +268,26 @@ power run "demo_power_macro": 1 instance(s) have no Liberty power data and repor
 `--machine` output adds `unpowered_cells`, `unpowered_cell_count` and `unpowered_instance_count`; all three are absent when nothing was found. To fix it, supply the cell's Liberty as described in [Give hard macros a library](#give-hard-macros-a-library).
 
 The verdict does not change: the reported watts are a real measurement of everything that had a library, and a design with a LEF-only macro on purpose, such as a `fakeram45` placeholder, could not otherwise pass. Gate on `unpowered_cell_count` if your flow signs off on power. Fill cells listed in the PDK's `fill-cells` are not reported.
+
+## Run a power regression
+
+Use `--list` to see the named runs in a suite. To run several power suites, use a regression manifest:
+
+```bash
+rb power --list -c power/demo_tiny_alu_subsys/power.yaml
+rb power-regression -c power_regression.yaml -l 1000
+```
+
+A regression manifest lists power configs relative to itself:
+
+```yaml
+rtl-buddy-filetype: power_reg_config
+power-configs:
+  - power/block_a/power.yaml
+  - power/block_b/power.yaml
+```
+
+Unset, `threads:` leaves OpenROAD's own thread count; set it to a positive integer or `auto` to choose. See [OpenROAD threads](pnr.md#openroad-threads).
 
 ## Read a tagged P&R run
 
