@@ -7,7 +7,7 @@ from importlib.resources import files
 
 import pytest
 from tcl_eval import _tcl_eval
-from test_pnr_repair import _real_platform, _render
+from pnr_repair_support import _real_platform, _render
 
 from rtl_buddy.config.pnr_repair import (
     DEFAULT_SETUP_REPAIR_CALLS,

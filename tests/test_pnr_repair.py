@@ -16,6 +16,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+from pnr_repair_support import _platform, _real_platform, _render
 from tcl_eval import _tcl_eval
 from test_pnr_checkpoints import (
     _HARNESS,
@@ -34,11 +35,6 @@ from rtl_buddy.config.pnr import (
     PnrFloorplanFile,
 )
 from rtl_buddy.config.pnr_global_route import GlobalRoute
-from rtl_buddy.config.pnr_platform import (
-    PnrPlatformConfig,
-    PnrPlatformConfigFile,
-    PnrRoutingLayersFile,
-)
 from rtl_buddy.config.pnr_repair import (
     HOLD_REPAIR_DROPPED,
     UNSET,
@@ -68,18 +64,6 @@ from rtl_buddy.tools.pnr_openroad import (
 )
 
 # -- configuration ---------------------------------------------------------------
-
-
-def _platform(pdk=None, **kw):
-    base = dict(
-        name="pl",
-        pdk="p",
-        cts_buffer="BUF",
-        routing_layers=PnrRoutingLayersFile(signal="metal2-metal6", clock="metal4"),
-    )
-    base.update(kw)
-    pdk = pdk or _pdk(Path("/project"))
-    return PnrPlatformConfig(PnrPlatformConfigFile(**base), lambda _name: pdk)
 
 
 def test_no_repair_block_runs_only_the_default_global_route_repair():
@@ -369,23 +353,6 @@ def test_stages_refuse_a_partial_checkpoint_list(tmp_path):
 
 
 # -- rendering -------------------------------------------------------------------
-
-
-def _render(tmp_path, platform, *, ps_per_unit=1.0, **overrides) -> str:
-    """The one-session `pnr.tcl` `platform` and the run's `overrides` render, with checkpoints armed (`checkpoints: []`)."""
-    pnr_cfg = replace(_pnr_cfg(tmp_path, ()), **overrides)
-    pnr_cfg.resolve_synth_cfg = MagicMock(
-        return_value=MagicMock(get_top=lambda: "demo_top", get_name=lambda: "s")
-    )
-    backend = OpenRoadPnr("demo/openroad", pnr_cfg, str(tmp_path), MagicMock())
-    backend._ps_per_unit = ps_per_unit
-    backend._ckpt_run_dir = str(tmp_path / "ck" / "run")
-    os.makedirs(backend._ckpt_run_dir, exist_ok=True)
-    return Path(backend._write_script(platform, pnr_cfg.get_floorplan())).read_text()
-
-
-def _real_platform(tmp_path, **kw):
-    return _platform(_pdk(tmp_path), **kw)
 
 
 #: The flow template's post-CTS repair before `post_cts_repair` replaced it.
