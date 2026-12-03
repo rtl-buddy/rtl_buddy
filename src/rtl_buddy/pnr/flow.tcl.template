@@ -230,7 +230,7 @@ rb::global_connect
 {{ rcx_block }}{{ hook_after_extraction_block }}{{ hook_before_reports_block }}{{ supply_ports_block }}
 puts ">>> Final reports"
 {{ final_parasitics }}
-report_design_area
+report_design_area{{ outline_area_report }}
 # The routed design's instances, after every buffer, tie, tap and fill cell the
 # flow added. Physical-only cells (LEF class CORE SPACER, CORE WELLTAP or
 # ENDCAP*, or a master matching a fill-cells pattern as filler_placement

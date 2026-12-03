@@ -135,6 +135,25 @@ write_timing_model {path}
 """
 
 
+def overlap_layers(tech_lef: str) -> list[str]:
+    """The names of the layers a technology LEF declares `TYPE OVERLAP`; `#` comments are ignored."""
+    try:
+        text = Path(tech_lef).read_text(errors="replace")
+    except OSError:
+        return []
+    names = []
+    layer = None
+    for line in text.splitlines():
+        words = line.split("#", 1)[0].replace(";", " ; ").split()
+        if len(words) >= 2 and words[0] == "LAYER":
+            layer = words[1]
+        elif len(words) >= 2 and words[0] == "END":
+            layer = None
+        elif layer and words[:2] == ["TYPE", "OVERLAP"]:
+            names.append(layer)
+    return names
+
+
 def _obs_groups(
     lines: list[str],
 ) -> tuple[int, int, list[tuple[str, list[str]]]] | None:
@@ -234,6 +253,11 @@ def filelist_sources(filelist: str) -> list[str]:
             line = line[3:].strip()
         sources.append(os.path.normpath(os.path.join(base, line)))
     return sources
+
+
+def _area_config(area) -> list:
+    """A die or core area as the config spells it: `[x0, y0, x1, y1]` or `[[x, y], ...]`."""
+    return [list(v) if isinstance(v, tuple) else v for v in area]
 
 
 def _pin_config(pin) -> dict:
@@ -473,7 +497,10 @@ def abstract_config(pnr_cfg, platform) -> dict:
             **({"pin_snap": False} if not fp.pin_snap else {}),
             **({"pins_complete": True} if fp.pins_complete else {}),
             **(
-                {"die_area": list(fp.die_area), "core_area": list(fp.core_area)}
+                {
+                    "die_area": _area_config(fp.die_area),
+                    "core_area": _area_config(fp.core_area),
+                }
                 if fp.die_area is not None
                 else {}
             ),
@@ -832,6 +859,13 @@ class ResolvedBlock:
     @property
     def stale(self) -> bool:
         return bool(self.changes)
+
+    @property
+    def outline_die(self) -> bool:
+        """Whether the block was hardened on an outline die, which its abstract carries on the OVERLAP layer when the technology has one."""
+        config = self.manifest.get("config") or {}
+        die = (config.get("floorplan") or {}).get("die_area") or []
+        return len(die) > 4 and all(isinstance(v, list) for v in die)
 
     def rerun_hint(self) -> str:
         return rerun_command(self.ref, self.run_tag)

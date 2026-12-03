@@ -6,12 +6,14 @@ manifest, all or nothing. OpenROAD and KLayout are faked to write what the real 
 
 import hashlib
 import json
+import logging
 from contextlib import nullcontext
 from pathlib import Path
 from textwrap import dedent
 from unittest.mock import MagicMock
 
 import pytest
+from pnr_floorplan_support import _floorplan
 
 from rtl_buddy.config.pdk import PdkConfig, PdkConfigFile, PdkPinLayersFile
 from rtl_buddy.config.pnr import GdsMode, PnrConfig, PnrFloorplan, PnrSuiteConfig
@@ -431,3 +433,53 @@ def test_a_parameter_probe_that_fails_still_publishes_the_abstract(
     assert not (out / "demo_top.params.json").exists()
     manifest = json.loads((out / "abstract.manifest.json").read_text())
     assert "params.json" not in manifest["outputs"]
+
+
+#: An L-shaped die and its core, inset by 1 um.
+_L_DIE = (
+    (0.0, 0.0),
+    (26.0, 0.0),
+    (26.0, 11.0),
+    (13.0, 11.0),
+    (13.0, 22.0),
+    (0.0, 22.0),
+)
+_L_CORE = (
+    (1.0, 1.0),
+    (25.0, 1.0),
+    (25.0, 10.0),
+    (12.0, 10.0),
+    (12.0, 21.0),
+    (1.0, 21.0),
+)
+
+
+@pytest.mark.parametrize(
+    ("die_area", "overlap", "warnings"),
+    [
+        (_L_DIE, False, 1),
+        (_L_DIE, True, 0),
+        ((0.0, 0.0, 26.0, 22.0), False, 0),
+    ],
+)
+def test_hardening_an_outline_die_warns_without_an_overlap_layer(
+    tmp_path, monkeypatch, caplog, die_area, overlap, warnings
+):
+    floorplan = _floorplan(die_area=die_area, core_area=_L_CORE)
+    backend = _backend(tmp_path, monkeypatch, pnr_overrides={"floorplan": floorplan})
+    _fake_tools(backend, monkeypatch)
+    if overlap:
+        (tmp_path / "pdk/lef/tech.lef").write_text(
+            "LAYER OVERLAP\n  TYPE OVERLAP ;\nEND OVERLAP\n"
+        )
+
+    with caplog.at_level(logging.WARNING):
+        res = backend.run()
+
+    assert isinstance(res, PnrPassResults), res.results
+    events = [
+        r
+        for r in caplog.records
+        if getattr(r, "rtl_event", None) == "pnr.abstract_no_overlap_layer"
+    ]
+    assert len(events) == warnings
