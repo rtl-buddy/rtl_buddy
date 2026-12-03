@@ -157,6 +157,6 @@ rb hub start --serve-viewer \
   --axi-perf-from <suite>/artefacts/axi/<test>/axi-perf.json
 ```
 
-Keep the file at the per-test path shown above so the hub can find the test and suite. Look for performance badges on the schematic. Open the matching notebook from the hub and select a bundle in the schematic to see it in the notebook.
+Keep the file at the per-test path shown above so the hub can find the test and suite. Look for performance badges on the schematic.
 
-Use `--axi-perf-from` with `rb hub start` to build the view with the overlay. [Hub](hub.md#axi-perf-overlay-and-notebook-spawning)
+Once you have the notebook tools and the per-test Parquet file, open the notebook from the schematic. Select a bundle in the schematic to see it in both views. [Open the transaction notebook](#open-the-transaction-notebook)

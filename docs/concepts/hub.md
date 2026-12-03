@@ -175,7 +175,9 @@ rb hub start --serve-viewer \
   --axi-perf-from <suite>/artefacts/axi/<test>/axi-perf.json
 ```
 
-Before starting the hub, put `axi-perf.json` at the per-test path shown above. The hub uses that path to identify the test and open its marimo notebook. Select a bundle in the schematic to see the same selection in the notebook. [AXI Interconnect Profiling](axi-profile.md#hub-integration)
+Keep `axi-perf.json` at the per-test path shown above. The hub uses that path to identify the suite and test.
+
+To open the marimo notebook too, install the profiler with the `parquet` and `notebook` extras. From the suite directory, run `rb axi-profile run <test> --emit-txns-parquet` to save `axi-txns.parquet` beside `axi-perf.json`. Open the notebook from the schematic and select a bundle to see it in both views. [Open the transaction notebook](axi-profile.md#open-the-transaction-notebook)
 
 ## Protocol and adapters
 
