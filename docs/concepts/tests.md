@@ -240,21 +240,15 @@ The test's `compile.log` records the same message with the command a rebuild wou
 
 ### Changed Verilator toolchain
 
-If a Verilator build directory was compiled by a different Verilator (an upgrade, another install, or the same checkout built on a laptop and a cluster node) or runs under `--rebuild`, rtl_buddy deletes its `*.o`, `*.d` and `*.a` files first, in every subdirectory too (a `--hierarchical` build makes each sub-model in one). The verilation's own `*__ver.d` stays. This prevents make errors such as `No rule to make target '.../include/verilated.cpp'`. The console reports it:
+Changing the Verilator installation or passing `--rebuild` clears stale C++ build products before compiling, including in hierarchical builds. An ordinary source edit stays incremental unless [intermediate pruning](#pruning-verilator-intermediates) is enabled.
 
 ```text
 basic: dropped 12 stale object/dependency files from … (built by …, now …); the C++ build starts clean
 ```
 
-An ordinary source edit keeps the objects and stays incremental unless [intermediate pruning](#pruning-verilator-intermediates) is enabled.
-
 ### Failed or killed C++ build
 
-If the C++ build dies while writing an object file, a later build could try to link that incomplete file. RTL Buddy tracks builds while make is running so it can clear incomplete output after a disk, quota, or compiler failure. This applies to shared and per-test build directories.
-
-- A failed make has its `*.o`, `*.d`, `*.a`, precompiled headers and `*__ALL.cpp` deleted at once, in every subdirectory of the build directory (a `--hierarchical` build makes each sub-model in one), together with the executable the compile line links (`-o`, else `--prefix`, else `V<top>`). The next build of that key rebuilds them.
-- A make killed before rtl_buddy saw it fail leaves the mark, and the next build deletes the same files before its make runs and reports `dropped … (an earlier make there did not finish)`.
-- A compile that failed in Verilator's front end ran no make and keeps its objects.
+Retry after correcting the disk, quota, or compiler error. RTL Buddy clears incomplete C++ output from failed and interrupted builds in shared and per-test directories. After an interrupted build, the next build reports `dropped … (an earlier make there did not finish)`. Errors in Verilator before make starts leave C++ build products available for incremental reuse.
 
 ### Changing only C++ compile or link flags
 
@@ -264,13 +258,9 @@ Verilator passes `-CFLAGS` and `-LDFLAGS` only to the C++ compile and link of th
 basic: reusing the verilation in obj_dir_c6d5c70100b51c6d; only the C++ build runs, since the compile line differs from it only in -CFLAGS/-LDFLAGS
 ```
 
-- Each set of C++ flags still gets its own build directory, keyed on the whole compile line, so builds with different flags never share object files or an executable. Existing build directories keep their keys.
-- The verilation lives in the build directory of the same compile line without its `-CFLAGS` and `-LDFLAGS`. A build with neither option verilates there as before and records its verilation in `.rb-verilation.json`. A build with them verilates there without them if no recorded verilation matches the current inputs, then copies the generated C++ into its own directory, rewrites the C++ flag lists in `V<top>.mk` to its own, and runs `verilator ... --no-verilate`. The resulting executable is stamped like any other build.
-- The copy rewrites only files whose content changed, so after a source edit make recompiles only what the new verilation changed.
-- A verilation whose make failed is still recorded, so after a link failure (for example, a model too large for the default code model) adding a flag such as `-CFLAGS -mcmodel=large` does not verilate again.
-- In YAML, compile options are split on whitespace, so give each flag its own option: `-CFLAGS -O2 -CFLAGS -g`, not `-CFLAGS "-O2 -g"`.
-- The full compile runs as before under `--rebuild`, with `--hierarchical`, with a Verilator without `--no-verilate`, when a `-f` file or a library or object named on the compile line precedes a `-CFLAGS`/`-LDFLAGS` option (the flag order could differ from Verilator's), and when the verilation belongs to another checkout sharing a [persistent cache](#persistent-build-cache).
-- Only `-CFLAGS` and `-LDFLAGS` are treated this way. `-MAKEFLAGS` and every other option still key the verilation.
+Only `-CFLAGS` and `-LDFLAGS` allow this reuse. Each flag set gets its own build directory, objects, and executable. If a model is too large for the compiler's default code model, you can add `-CFLAGS -mcmodel=large` and reuse the generated sources. Give each flag its own option in YAML, for example `-CFLAGS -O2 -CFLAGS -g`.
+
+Expect a full compile with `--rebuild`, `--hierarchical`, or a Verilator without `--no-verilate`. RTL Buddy also runs a full compile if a `-f` file, library, or object precedes the C++ options, or if the existing verilation belongs to another checkout in a [persistent cache](#persistent-build-cache).
 
 ## Pruning Verilator intermediates
 
@@ -282,13 +272,11 @@ cfg-rtl-reg:
   shared-build-prune: true
 ```
 
-The [configuration reference](../reference/yaml.md#regression-manifest-defaults) defines the setting. It defaults to false and applies with `--share-build`, including dispatch and persistent caches. Only a newly completed, successfully stamped Verilator build is pruned; existing cache hits, other simulators, and the verilate-only half of a split build are left intact. Use `--rebuild` to rebuild and prune an existing entry.
+Pruning applies to new, successful shared Verilator builds. To prune an existing cache entry, rebuild it with `--rebuild`. See [regression manifest defaults](../reference/yaml.md#regression-manifest-defaults) for when the setting applies.
 
-Pruning removes generated C++ sources, headers, makefiles, object files, static archives, dependency files and precompiled headers from the build directory's top level. Generated sources are identified by Verilator's prefix metadata and file headers. It also removes each `--hierarchical` sub-model directory (`V<block>/`, `V<top>__hier.dir/`) whole, recognised by the `*__verFiles.dat` or `*_classes.mk` Verilator writes at its top; the executable already links the sub-model's archive. It preserves `simv`, the compile stamp, toolchain metadata, the build lock, other subdirectories, shared libraries and other runtime assets. Symlink targets are never traversed.
+Pruning removes generated C++ and its build intermediates, including hierarchical sub-model build directories. It leaves unrelated subdirectories and symlink targets intact. The executable and its runtime assets remain usable for simulation, waveforms, and coverage. Disable pruning and use `--rebuild` to debug the generated C++.
 
-The saved stamp still tracks consumed RTL and headers, so unchanged inputs reuse the executable and edited inputs rebuild correctly. A rebuild regenerates the removed files and performs a full C++ compile. Waveforms and coverage remain available from the executable, but generated C++ is unavailable for debugging until pruning is disabled and the build is forced again.
-
-Cleanup holds the build lock and invalidates split-verilation, skip-identical and [reusable-verilation](#changing-only-c-compile-or-link-flags) metadata before removing generated sources. A directory that only holds a verilation for builds with other C++ flags is never pruned. If the filesystem cannot acquire the lock, pruning is skipped. Cleanup errors warn without failing the compiled simulation. `compile.shared_build_pruned` records `removed_files` and `removed_bytes` in the run log.
+Check `compile.shared_build_pruned` in the run log for `removed_files` and `removed_bytes`. A cleanup error warns and leaves the simulation usable.
 
 ## Persistent build cache
 
@@ -306,8 +294,7 @@ rb regression --share-build --shared-build-root /shared/nfs/rb-build-cache
 
 - Precedence: `--shared-build-root`, then `RTL_BUDDY_SHARED_BUILD_ROOT`, then the config key. An empty flag or variable turns the cache off for that run.
 - A relative root resolves against the project root (the directory holding `root_config.yaml`). The root is created on demand and applies only with `--share-build`.
-- Builds land in `<root>/<suite-namespace>/obj_dir_<key>/`, where the namespace is the suite directory relative to the project root with `/` replaced by `__`.
-- Every checkout on the host shares the cache. Checkouts with identical inputs reuse each other's build.
+- Builds land in `<root>/<suite-namespace>/obj_dir_<key>/`. Checkouts using this root can share builds when their inputs match.
 - Switching the cache on or off recompiles once.
 - [Intermediate pruning](#pruning-verilator-intermediates) can reduce each entry's size; entries themselves are never expired automatically. Remove old entries between runs, never during one (see [Known issues](../known-issues.md)):
 
@@ -321,8 +308,8 @@ The key is built from input contents and project-relative paths, so the same inp
 
 - A generated input that is not byte-reproducible, such as a `preproc` hook stamping a timestamp into a header, changes the key every run and leaves one directory per run behind.
 - A path outside the project root is keyed as written, so checkouts that name the same absolute path still share a key.
-- A `-f`/`-F` filelist chain nested deeper than the depth bound is only partly read, and the unread entries enter the key as absolute paths. That suite's key becomes checkout-specific, and the console reports `compile.cache_key_depth_bound`.
-- An input over 64 MB, such as a ROM image, is keyed by size and modification time. Checkouts with different mtimes stop sharing that suite's builds.
+- If `compile.cache_key_depth_bound` appears, shorten the nested `-f`/`-F` filelist chain to share builds across checkouts.
+- Inputs over 64 MB, such as ROM images, must also have matching sizes and modification times for checkouts to share the build.
 
 ## Run with randomized seeds
 
