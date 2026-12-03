@@ -18,6 +18,46 @@ rb tool-check --required-for signoff
 
 A check whose tool is missing ends in `ERROR` and names `rb tool-check --explain <tool>`. A PDK's KLayout decks may need a KLayout built with a recent Ruby; `rb tool-check --explain klayout` says what to check.
 
+## Write a sign-off run
+
+A `signoff.yaml` run names the P&R run to check, by name and `pnr.yaml`:
+
+```yaml
+rtl-buddy-filetype: signoff_config
+runs:
+  - name: chip
+    desc: Sign-off of the routed chip
+    pnr: chip_pnr
+    pnr-path: ../pnr/pnr.yaml
+```
+
+```bash
+rb signoff chip
+```
+
+The layout is `<pnr dir>/artefacts/<run>/<top>.gds`, the netlist `<top>.routed.pwr.v`, and the PDK the one the P&R run's platform uses. To check a layout that `rb pnr` did not write, give `gds` and `pdk` instead, with `netlist` for LVS and `top` when the top cell is not named after the file.
+
+## Read the results
+
+Each check writes `artefacts/<run>/<check>/check.json` next to `signoff.yaml`, with its tool's report and log:
+
+| Check | Report | Count |
+|---|---|---|
+| `klayout-<deck>` | `<check>.lyrdb`, KLayout's report database | Marker items, per category in `rules` |
+| `magic-drc` | `magic-drc.rpt`, each rule with its error boxes | Error boxes, per rule in `rules` |
+| `lvs` | `lvs.rpt` and `lvs.json` from Netgen, the extracted `<top>.spice` | Device, net, pin and property differences, as LibreLane counts them |
+| external | `<name>.log` | None; the exit status decides |
+
+A check ends in one of three results:
+
+- `PASS`: no violations.
+- `FAIL`: the tool ran and found violations, or an external command exited non-zero.
+- `ERROR`: the check could not run. Its `stage` is `setup` (a missing tool, input, runset or working directory) or `tool` (the tool exited non-zero or wrote no readable report, or the check stopped on an unexpected error).
+
+The run is `PASS` when no check is `ERROR` and every non-advisory check passed. A run that failed only on violations has no `fail_stage`; one with an `ERROR` check has `fail_stage` `dispatch`, `tool` or `setup`, the first of those that any check reached. `xfail` follows [Expected Failures](expected-failures.md) and never excuses an `ERROR`.
+
+`artefacts/<run>/result.json` holds the whole verdict. `rb --machine signoff` prints the same rows, with `checks`, `failed_checks`, `error_checks` and `advisory_failed_checks`, in the [machine envelope](../agents.md). A `--check` invocation replaces `result.json` with a verdict on the selected checks only, marked `partial: true` with `selected_checks` listing them; a full run's verdict has neither field. A run skipped by `--check` leaves `result.json` as it was.
+
 ## Configure the PDK
 
 The `signoff-tools:` block of a `cfg-pdks` entry names the decks and setup files. Each block is optional, and each one present makes checks available:
@@ -50,25 +90,6 @@ cfg-pdks:
 ```
 
 `env` is set for every sign-off tool and external check, for example the variables a Magic rc file reads. `cpus-define` names the deck define that receives the CPU count the check runs with. `spice` names the cell SPICE netlists: Magic reads them for port order and Netgen for the cells' contents. Every key is in the [YAML reference](../reference/yaml.md#signoffyaml).
-
-## Write a sign-off run
-
-A `signoff.yaml` run names the P&R run to check, by name and `pnr.yaml`:
-
-```yaml
-rtl-buddy-filetype: signoff_config
-runs:
-  - name: chip
-    desc: Sign-off of the routed chip
-    pnr: chip_pnr
-    pnr-path: ../pnr/pnr.yaml
-```
-
-```bash
-rb signoff chip
-```
-
-The layout is `<pnr dir>/artefacts/<run>/<top>.gds`, the netlist `<top>.routed.pwr.v`, and the PDK the one the P&R run's platform uses. To check a layout that `rb pnr` did not write, give `gds` and `pdk` instead, with `netlist` for LVS and `top` when the top cell is not named after the file.
 
 ## Choose the checks
 
@@ -109,27 +130,6 @@ An `external.<name>` entry runs a command on the layout. It passes when the comm
 ```
 
 `command`, `cwd` and `env` values may use `{gds}`, `{netlist}`, `{top}`, `{check_dir}` (the check's own artefact directory) and `{cpus}`; write `{{` and `}}` for literal braces. In a string command, each value goes in shell-quoted, so a path with spaces or shell characters stays one argument; write the placeholder without quotes of your own. A list command gets the values as they are. A relative `cwd` is relative to `signoff.yaml` after its placeholders are filled; without `cwd` the command runs in `{check_dir}`. Its output goes to `<check_dir>/<name>.log`. A command that cannot start, including a shell exit of 126 or 127, is an `ERROR`. The command inherits rb's environment, including the `PATH` of the Python environment rb runs from; a Python tool that starts `python3` itself needs its own environment first on `PATH`, for example `command: "PATH=/opt/precheck/.venv/bin:$PATH python precheck.py --input {gds}"`. An external check's name cannot be `lvs`, `magic-drc` or `dispatch`, or start with `klayout-` or `result.json`: those name built-in checks and the run's own files.
-
-## Read the results
-
-Each check writes `artefacts/<run>/<check>/check.json` next to `signoff.yaml`, with its tool's report and log:
-
-| Check | Report | Count |
-|---|---|---|
-| `klayout-<deck>` | `<check>.lyrdb`, KLayout's report database | Marker items, per category in `rules` |
-| `magic-drc` | `magic-drc.rpt`, each rule with its error boxes | Error boxes, per rule in `rules` |
-| `lvs` | `lvs.rpt` and `lvs.json` from Netgen, the extracted `<top>.spice` | Device, net, pin and property differences, as LibreLane counts them |
-| external | `<name>.log` | None; the exit status decides |
-
-A check ends in one of three results:
-
-- `PASS`: no violations.
-- `FAIL`: the tool ran and found violations, or an external command exited non-zero.
-- `ERROR`: the check could not run. Its `stage` is `setup` (a missing tool, input, runset or working directory) or `tool` (the tool exited non-zero or wrote no readable report, or the check stopped on an unexpected error).
-
-The run is `PASS` when no check is `ERROR` and every non-advisory check passed. A run that failed only on violations has no `fail_stage`; one with an `ERROR` check has `fail_stage` `dispatch`, `tool` or `setup`, the first of those that any check reached. `xfail` follows [Expected Failures](expected-failures.md) and never excuses an `ERROR`.
-
-`artefacts/<run>/result.json` holds the whole verdict. `rb --machine signoff` prints the same rows, with `checks`, `failed_checks`, `error_checks` and `advisory_failed_checks`, in the [machine envelope](../agents.md). A `--check` invocation replaces `result.json` with a verdict on the selected checks only, marked `partial: true` with `selected_checks` listing them; a full run's verdict has neither field. A run skipped by `--check` leaves `result.json` as it was.
 
 ## Run the checks on Slurm
 

@@ -21,18 +21,6 @@ The run's `platform` names a `cfg-pnr-platforms` entry that supplies the PDK and
 
 The `synth` source suits early leakage and activity comparisons but underestimates switching, which lacks wire capacitance. Use `pnr` for a post-route estimate; if the routed ODB is missing, rerun `rb pnr`.
 
-## Extracted parasitics
-
-A `pnr` source reads the P&R run's extracted `<top>.routed.spef` when the PDK sets [`rcx-rules`](pnr.md#configure-the-physical-platform). Otherwise it estimates parasitics from global routing with the wire RC the P&R run timed and repaired with, sourcing the PDK's [`layer-rc-tcl`](pnr.md#set-wire-rc) first when set. A configured `layer-rc-tcl` or `platform-tcl` missing from disk fails the run at `setup`.
-
-When the P&R run has [`session` hooks](pnr.md#run-tcl-hooks), the power session runs them as each P&R session does, on both paths, after the layer RC and before the SPEF or the estimate: the database keeps neither a hook's `set_wire_rc` nor analysis settings such as `set_case_analysis` or `set_load`. The flow variables a hook can read are set as in P&R (`$DESIGN`, `$SIGNAL_LAYERS`, `$LIBERTY` and the rest), except `$OUT_DIR`, which names the power run's directory so that a power run writes nothing into the P&R run. The hooks run in the P&R run's directory, so their relative paths resolve as in P&R. The platform's `dont-use-cells` and `keep-sizing-vt` are applied before them, as in P&R. Two things differ: a multi-corner P&R run that gives each corner its own SDC mode has one mode here, read from the routed SDC, and `$NETLIST` names the synthesis netlist, not the copy a P&R run with `blocks:` reads. A missing hook fails the run at `setup`.
-
-The contents of `layer-rc-tcl` when the run estimates, the `session` hooks and the P&R run's `inputs:` are part of the run's configuration digest, so editing one makes a new experiment.
-
-The SPEF is used only if its `pnr.tcl` contains `write_spef` and the SPEF is no older than that `pnr.tcl`. Otherwise the run logs a `power.spef_rejected` warning naming the reason and uses the estimate. The `parasitics` result field (`spef` or `estimated`) and the summary's Parasitics column show which was used, and one ODB measured both ways counts as two experiments.
-
-Extraction and the estimate can differ in either direction: switching power and slack move with the wire capacitance each one gives.
-
 ## Define power runs
 
 ```yaml
@@ -73,6 +61,45 @@ An entry, here or inherited, can map each corner to the macro's Liberty for it, 
 - `phys-run` is optional; see [Pair the model with a synthesis run](#pair-the-model-with-a-synthesis-run).
 
 All fields are in [YAML Formats: power.yaml](../reference/yaml.md#poweryaml).
+
+## Run power analysis
+
+```bash
+rb power --list -c power/demo/power.yaml
+rb power demo_power_saif -c power/demo/power.yaml
+rb power-regression -c power_regression.yaml -l 1000
+```
+
+A regression manifest lists power configs relative to itself:
+
+```yaml
+rtl-buddy-filetype: power_reg_config
+power-configs:
+  - power/block_a/power.yaml
+  - power/block_b/power.yaml
+```
+
+Unset, `threads:` leaves OpenROAD's own thread count; set it to a positive integer or `auto` to choose. See [OpenROAD threads](pnr.md#openroad-threads).
+
+## Interpret results
+
+The summary names the design source and activity source, then reports total, internal, switching, and leakage power in SI units.
+
+On a multi-corner platform the reported watts are those of the worst corner, the one with the highest design total. `worst_corner` names it, `corners` holds every corner's four figures, and `power.rpt`, `power_instances.rpt` and the physical model describe that corner.
+
+A run passes when OpenROAD exits 0, emits no `[ERROR ...]` line, and produces a parseable `Total` row in `power.rpt`; on a multi-corner platform every corner's report must parse. A SAIF run also fails when a SAIF-annotated clock pin switches faster in the SAIF than the SDC clock rate `report_power` used, or in either direction under `activity.clock-rate-check: fail`; see [Check the trace's clock rates](#check-the-traces-clock-rates). It skips when filtered by `reglvl` or when its tool has no backend.
+
+## Extracted parasitics
+
+A `pnr` source reads the P&R run's extracted `<top>.routed.spef` when the PDK sets [`rcx-rules`](pnr.md#configure-the-physical-platform). Otherwise it estimates parasitics from global routing with the wire RC the P&R run timed and repaired with, sourcing the PDK's [`layer-rc-tcl`](pnr.md#set-wire-rc) first when set. A configured `layer-rc-tcl` or `platform-tcl` missing from disk fails the run at `setup`.
+
+When the P&R run has [`session` hooks](pnr.md#run-tcl-hooks), the power session runs them as each P&R session does, on both paths, after the layer RC and before the SPEF or the estimate: the database keeps neither a hook's `set_wire_rc` nor analysis settings such as `set_case_analysis` or `set_load`. The flow variables a hook can read are set as in P&R (`$DESIGN`, `$SIGNAL_LAYERS`, `$LIBERTY` and the rest), except `$OUT_DIR`, which names the power run's directory so that a power run writes nothing into the P&R run. The hooks run in the P&R run's directory, so their relative paths resolve as in P&R. The platform's `dont-use-cells` and `keep-sizing-vt` are applied before them, as in P&R. Two things differ: a multi-corner P&R run that gives each corner its own SDC mode has one mode here, read from the routed SDC, and `$NETLIST` names the synthesis netlist, not the copy a P&R run with `blocks:` reads. A missing hook fails the run at `setup`.
+
+The contents of `layer-rc-tcl` when the run estimates, the `session` hooks and the P&R run's `inputs:` are part of the run's configuration digest, so editing one makes a new experiment.
+
+The SPEF is used only if its `pnr.tcl` contains `write_spef` and the SPEF is no older than that `pnr.tcl`. Otherwise the run logs a `power.spef_rejected` warning naming the reason and uses the estimate. The `parasitics` result field (`spef` or `estimated`) and the summary's Parasitics column show which was used, and one ODB measured both ways counts as two experiments.
+
+Extraction and the estimate can differ in either direction: switching power and slack move with the wire capacitance each one gives.
 
 ## Select activity
 
@@ -240,25 +267,6 @@ power run "demo_power_macro": 1 instance(s) have no Liberty power data and repor
 
 The verdict does not change: the reported watts are a real measurement of everything that had a library, and a design with a LEF-only macro on purpose, such as a `fakeram45` placeholder, could not otherwise pass. Gate on `unpowered_cell_count` if your flow signs off on power. Fill cells listed in the PDK's `fill-cells` are not reported.
 
-## Run power analysis
-
-```bash
-rb power --list -c power/demo/power.yaml
-rb power demo_power_saif -c power/demo/power.yaml
-rb power-regression -c power_regression.yaml -l 1000
-```
-
-A regression manifest lists power configs relative to itself:
-
-```yaml
-rtl-buddy-filetype: power_reg_config
-power-configs:
-  - power/block_a/power.yaml
-  - power/block_b/power.yaml
-```
-
-Unset, `threads:` leaves OpenROAD's own thread count; set it to a positive integer or `auto` to choose. See [OpenROAD threads](pnr.md#openroad-threads).
-
 ## Read a tagged P&R run
 
 P&R runs made with [`rb pnr --run-tag`](pnr.md#run-several-pr-calls-at-once) are read by `rb power` under the same tag:
@@ -280,14 +288,6 @@ A tagged call writes each power run under `artefacts/.runs/<tag>/<run>/`, with i
 - `blocks:` resolve to the abstract copies the P&R run recorded in `blocks.consumed.json`, as [`rb pnr-export --run-tag`](pnr.md#export-and-read-tagged-results) does.
 - The P&R run's `session` hooks run in its own tagged directory.
 - A `synth` source reads the untagged synthesis netlist through the run's own copy, as untagged. `phys-run` publishes into the synthesis run's untagged directory, so a run that sets it fails at `setup` under a tag.
-
-## Interpret results
-
-The summary names the design source and activity source, then reports total, internal, switching, and leakage power in SI units.
-
-On a multi-corner platform the reported watts are those of the worst corner, the one with the highest design total. `worst_corner` names it, `corners` holds every corner's four figures, and `power.rpt`, `power_instances.rpt` and the physical model describe that corner.
-
-A run passes when OpenROAD exits 0, emits no `[ERROR ...]` line, and produces a parseable `Total` row in `power.rpt`; on a multi-corner platform every corner's report must parse. A SAIF run also fails when a SAIF-annotated clock pin switches faster in the SAIF than the SDC clock rate `report_power` used, or in either direction under `activity.clock-rate-check: fail`; see [Check the trace's clock rates](#check-the-traces-clock-rates). It skips when filtered by `reglvl` or when its tool has no backend.
 
 ## Pair the model with a synthesis run
 

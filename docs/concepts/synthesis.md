@@ -6,15 +6,6 @@ description: Configure and run Yosys synthesis with optional OpenROAD timing ana
 
 `rb synth` runs one or more synthesis runs from `synth.yaml`. Each run resolves RTL through a model file, then writes a netlist and reports under the config directory.
 
-## Choose a backend
-
-| `tool:` | Flow | Clock handling | Results |
-| --- | --- | --- | --- |
-| `yosys` | Yosys and ABC | Uses the shortest SDC clock period | Gates, area, WNS |
-| `openroad` | Yosys mapping, then OpenROAD STA | Reads the full multi-clock SDC | Gates, area, WNS, TNS |
-
-Use `yosys` for technology-independent synthesis or a quick mapped result. Use `openroad` when timing must respect multiple clocks: a Yosys run passes only the shortest `create_clock` period to ABC and warns when there are several.
-
 ## Install the tools
 
 rtl_buddy is validated against the `rtl-buddy-0.71` branch of the [RTL Buddy Yosys fork](https://github.com/rtl-buddy/yosys): Yosys 0.71 plus SystemVerilog frontend fixes that stock Yosys lacks. [rtl-buddy-tools](https://github.com/rtl-buddy/rtl-buddy-tools) builds it together with a matching yosys-slang plugin and the formal solvers, at one pinned set for macOS and Linux.
@@ -36,6 +27,70 @@ yosys -V
 `yosys -V` reports `Yosys 0.71+`. Add the `export` line to your shell profile to keep `yosys` on `PATH`.
 
 `tool: openroad` also needs `openroad` on `PATH` (`openroad -version`). On macOS, follow `tools/openroad/SETUP_OSX.md` in the project template. `rb tool-check --explain yosys` reports what is missing.
+
+## Run synthesis
+
+```bash
+rb synth --list -c synth/block/synth.yaml
+rb synth block_openroad -c synth/block/synth.yaml
+rb synth-regression -c synth_regression.yaml --reg-level 1000
+```
+
+A regression manifest lists config files relative to itself:
+
+```yaml
+rtl-buddy-filetype: synth_reg_config
+synth-configs:
+  - synth/block_a/synth.yaml
+  - synth/block_b/synth.yaml
+```
+
+## Interpret results
+
+Mapped runs report gates and area. A constrained Yosys run reports WNS as clock period minus critical-path delay. OpenROAD reports actual WNS and TNS: negative values are violations, and TNS 0 means no endpoint has negative slack.
+
+Without the effort's `openroad.repair`, OpenROAD times Yosys' netlist as mapped, with no buffering or resizing. One unbuffered high-fanout net, such as a pipeline enable, can then dominate WNS. A constrained OpenROAD run records `timing_repaired` in `--machine` output and labels its description `(pre-repair timing)` or `(repaired timing)`. Turn on `repair` before reading WNS as a measure of logic depth.
+
+A Yosys run passes when the process exits 0, the log has no `ERROR:` line, and no correctness gate fires. An OpenROAD run also needs the OpenROAD stage to exit 0 with no `[ERROR ...]` line. Any failed stage reports `FAIL`; read that stage's log first.
+
+The description says why: the tool's exit code (`Yosys exited with code 17`), the signal that killed it (`Yosys was killed by SIGKILL`), the count of `ERROR` lines, or the gate's finding. The `--machine` event `synth.failed` carries the stage's `log`, the tool's `returncode`, and `signal` when one killed it:
+
+| `returncode` | Meaning |
+| --- | --- |
+| positive | The tool exited with that code. |
+| negative | A signal killed the tool; `signal` names it, such as `SIGKILL` for `-9`. |
+| `0` | OpenROAD backend, Yosys stage only: Yosys exited cleanly, then an `ERROR:` line, an unreadable log or a correctness gate failed the run. |
+| absent | OpenROAD backend, Yosys stage only: a check failed the run before Yosys started. |
+
+## Inspect artefacts
+
+Outputs land under `<synth-dir>/artefacts/<run>/`.
+
+| File | Backend | Purpose |
+| --- | --- | --- |
+| `synth.f`, `synth.ys` | Both | Resolved sources and generated Yosys script |
+| `synth.rtlil` | Unmapped Yosys | Technology-independent netlist |
+| `synth_netlist.v` | Mapped runs | Gate-level Verilog |
+| `synth.log` | Yosys-only | Yosys output |
+| `synth_yosys.log` | OpenROAD | First-stage Yosys output |
+| `synth.tcl`, `synth.log` | OpenROAD | STA script and OpenROAD output |
+| `abc.constr` | Mapped runs | ABC driving cell and output load, when the platform sets them |
+| `yosys-tmp/` | Both | Yosys `TMPDIR`: temp files and the merged Liberty SCL cache that `abc` builds from several cell libraries. It replaces any inherited `TMPDIR`. Every Yosys launch also gets `COLUMNS=100000`, so `yosys-abc` does not hang on a long temp path when `TERM` is unset. With `abc-persistent: false` it also holds the `abc-batch` link. |
+| `synth_stat.json` | Both | Yosys `stat -json`: per-module cell count and area |
+| `phys-model.json`, `phys-manifest.json` | Both | Physical model and its manifest; query with `rb phys` ([Physical Metrics](phys.md)) |
+
+A failed run leaves no netlist. Netlists are deleted at the start of every run, so `rb pnr` and `rb power` never consume a previous run's design and report that `rb synth` must run first. Copy out a netlist before rerunning if you want to keep it.
+
+A power run for the same top in the same artefact directory fills the model's per-instance half; see [Pair the model with a synthesis run](power.md#pair-the-model-with-a-synthesis-run). A re-synthesis keeps those rows only when its netlist is byte-identical to the one the power run read, so after an RTL edit rerun `rb power`.
+
+## Choose a backend
+
+| `tool:` | Flow | Clock handling | Results |
+| --- | --- | --- | --- |
+| `yosys` | Yosys and ABC | Uses the shortest SDC clock period | Gates, area, WNS |
+| `openroad` | Yosys mapping, then OpenROAD STA | Reads the full multi-clock SDC | Gates, area, WNS, TNS |
+
+Use `yosys` for technology-independent synthesis or a quick mapped result. Use `openroad` when timing must respect multiple clocks: a Yosys run passes only the shortest `create_clock` period to ABC and warns when there are several.
 
 ## Define synthesis runs
 
@@ -409,61 +464,6 @@ For each hard macro:
 With both files supplied, the OpenROAD stage keeps the macro's area and timing arcs. Without them rtl_buddy generates a port-only stub, and the reported PPA does not represent the macro.
 
 The declaration can share a SystemVerilog file with other modules and use SystemVerilog in its ports. OpenROAD's `read_verilog` accepts only structural Verilog-2001, so the Yosys stage writes each source file's `(* blackbox *)` modules, and nothing else from the file, as port-only Verilog-2001 modules to `artefacts/<run>/or_<file name>`, and the OpenROAD stage reads that file. A macro with a LEF or Liberty master gets no stub. A blackbox the design does not instance gets none either; Yosys logs `Selection "=<module>" did not match any module`. Widths come from the module as elaborated. A parameterised blackbox has one stub, and an instance that overrides its parameters fails OpenROAD's `read_verilog` unless the module has a LEF and Liberty master; see [Known issues](../known-issues.md#an-overridden-blackbox-needs-a-lef-and-liberty-master-under-openroad).
-
-## Run synthesis
-
-```bash
-rb synth --list -c synth/block/synth.yaml
-rb synth block_openroad -c synth/block/synth.yaml
-rb synth-regression -c synth_regression.yaml --reg-level 1000
-```
-
-A regression manifest lists config files relative to itself:
-
-```yaml
-rtl-buddy-filetype: synth_reg_config
-synth-configs:
-  - synth/block_a/synth.yaml
-  - synth/block_b/synth.yaml
-```
-
-## Interpret results
-
-Mapped runs report gates and area. A constrained Yosys run reports WNS as clock period minus critical-path delay. OpenROAD reports actual WNS and TNS: negative values are violations, and TNS 0 means no endpoint has negative slack.
-
-Without the effort's `openroad.repair`, OpenROAD times Yosys' netlist as mapped, with no buffering or resizing. One unbuffered high-fanout net, such as a pipeline enable, can then dominate WNS. A constrained OpenROAD run records `timing_repaired` in `--machine` output and labels its description `(pre-repair timing)` or `(repaired timing)`. Turn on `repair` before reading WNS as a measure of logic depth.
-
-A Yosys run passes when the process exits 0, the log has no `ERROR:` line, and no correctness gate fires. An OpenROAD run also needs the OpenROAD stage to exit 0 with no `[ERROR ...]` line. Any failed stage reports `FAIL`; read that stage's log first.
-
-The description says why: the tool's exit code (`Yosys exited with code 17`), the signal that killed it (`Yosys was killed by SIGKILL`), the count of `ERROR` lines, or the gate's finding. The `--machine` event `synth.failed` carries the stage's `log`, the tool's `returncode`, and `signal` when one killed it:
-
-| `returncode` | Meaning |
-| --- | --- |
-| positive | The tool exited with that code. |
-| negative | A signal killed the tool; `signal` names it, such as `SIGKILL` for `-9`. |
-| `0` | OpenROAD backend, Yosys stage only: Yosys exited cleanly, then an `ERROR:` line, an unreadable log or a correctness gate failed the run. |
-| absent | OpenROAD backend, Yosys stage only: a check failed the run before Yosys started. |
-
-## Inspect artefacts
-
-Outputs land under `<synth-dir>/artefacts/<run>/`.
-
-| File | Backend | Purpose |
-| --- | --- | --- |
-| `synth.f`, `synth.ys` | Both | Resolved sources and generated Yosys script |
-| `synth.rtlil` | Unmapped Yosys | Technology-independent netlist |
-| `synth_netlist.v` | Mapped runs | Gate-level Verilog |
-| `synth.log` | Yosys-only | Yosys output |
-| `synth_yosys.log` | OpenROAD | First-stage Yosys output |
-| `synth.tcl`, `synth.log` | OpenROAD | STA script and OpenROAD output |
-| `abc.constr` | Mapped runs | ABC driving cell and output load, when the platform sets them |
-| `yosys-tmp/` | Both | Yosys `TMPDIR`: temp files and the merged Liberty SCL cache that `abc` builds from several cell libraries. It replaces any inherited `TMPDIR`. Every Yosys launch also gets `COLUMNS=100000`, so `yosys-abc` does not hang on a long temp path when `TERM` is unset. With `abc-persistent: false` it also holds the `abc-batch` link. |
-| `synth_stat.json` | Both | Yosys `stat -json`: per-module cell count and area |
-| `phys-model.json`, `phys-manifest.json` | Both | Physical model and its manifest; query with `rb phys` ([Physical Metrics](phys.md)) |
-
-A failed run leaves no netlist. Netlists are deleted at the start of every run, so `rb pnr` and `rb power` never consume a previous run's design and report that `rb synth` must run first. Copy out a netlist before rerunning if you want to keep it.
-
-A power run for the same top in the same artefact directory fills the model's per-instance half; see [Pair the model with a synthesis run](power.md#pair-the-model-with-a-synthesis-run). A re-synthesis keeps those rows only when its netlist is byte-identical to the one the power run read, so after an RTL edit rerun `rb power`.
 
 ## Troubleshooting
 
