@@ -4,21 +4,21 @@ description: Configure cocotb testbenches for Verilator, Icarus Verilog, xezim, 
 
 # cocotb Testbenches
 
-RTL Buddy runs cocotb tests through VPI on builders whose simulator family is `verilator`, `icarus`, `xezim`, or `vcs`. cocotb ships no xezim library, so xezim loads the VCS-flavour `libcocotbvpi_vcs` through `--vpi-lib`.
+Use cocotb to drive and check your design from Python. RTL Buddy runs the Python testbench and reports its verdict in the test summary. Choose a builder in the `verilator`, `icarus`, `xezim`, or `vcs` simulator family.
 
 ## Install cocotb
 
-Install cocotb in the same environment as RTL Buddy:
+From the project directory, install cocotb in the same Python environment as RTL Buddy.
 
 ```bash
 uv add cocotb
 ```
 
-RTL Buddy calls `cocotb-config` at compile time and reports an installation error if it is missing.
+If compilation reports a missing `cocotb-config`, check that cocotb is installed in that environment.
 
 ## Configure the testbench
 
-Give the testbench entry a required `toplevel:` and a `cocotb.module` string or list:
+In the suite's `tests.yaml`, set `toplevel:` to the design module that Python will drive. Set `cocotb.module` to the Python test module name or a list of names.
 
 ```yaml
 testbenches:
@@ -39,7 +39,7 @@ tests:
     reglvl: 0
 ```
 
-Choose the simulator as for any test:
+Run from the directory containing `tests.yaml`. The example selects an Icarus builder named `icarus`.
 
 ```bash
 rb --builder icarus test cocotb_smoke
@@ -47,9 +47,10 @@ rb --builder icarus test cocotb_smoke
 
 - An unsupported simulator family or a missing `toplevel:` is a fatal configuration error.
 - `toplevel:` becomes `COCOTB_TOPLEVEL` and also sets the compile top (Verilator `--top-module`, VCS `-top`, Icarus and xezim `-s`), unless the builder's `compile-time` options already set one.
+- RTL Buddy connects cocotb to the simulator through VPI. With xezim it loads cocotb's `libcocotbvpi_vcs` through `--vpi-lib`.
 
 See [Tests YAML](../reference/yaml.md#testsyaml) for the schema and [Simulation Backends](simulators.md) for backend differences.
 
 ## Interpret results
 
-cocotb writes `cocotb_results.xml`, which RTL Buddy parses. The result reports up to the first three failure messages plus a count of the rest. Do not add transcript `PASS` or `FAIL` markers to cocotb tests.
+Check the verdict in the test summary and open `cocotb_results.xml` in the test's artefact directory for details. RTL Buddy reads the verdict from that file. The summary shows up to the first three failure messages and counts the rest. Leave transcript `PASS` and `FAIL` markers to testbenches that use log-based verdicts.

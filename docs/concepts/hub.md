@@ -1,20 +1,20 @@
 ---
-description: Start and operate the rtl_buddy hub, connect browser and editor peers, switch designs, send commands, and diagnose connection or view failures.
+description: Open the schematic, graph, coverage, and area and power views in your browser. Connect Surfer and your editor, switch designs, and diagnose missing views or connections.
 ---
 
 # Hub (`rb hub`)
 
-The hub connects the schematic, waveform viewer, source editor, graph pane, coverage pane, and synth+power pane. It translates between their view, wave and source coordinates and routes live events among connected peers.
+Use `rb hub` to browse the design in your browser and keep the schematic, waveform, and source editor in step. For example, select an instance in the design graph to highlight it in the schematic and open its source in a connected editor. The hub keeps track of how the same instance is named in each view. [See the connected views](../gui-features.md#browse-it-live-in-the-hub)
 
 ## Quick start
 
-Start the hub from the project root:
+Install `rtl-buddy-sch` for the schematic, then start the hub from your project root. Live waveform integration also needs the RTL Buddy build of Surfer. [Installation](../install.md#external-tools-by-feature) · [Waveform Viewer](wave.md)
 
 ```bash
 uv run rb hub start --serve-viewer
 ```
 
-Open the printed `http://127.0.0.1:<http_port>/` URL. The landing page links the apps:
+Open the printed `http://127.0.0.1:<http_port>/` URL. The landing page shows which views are ready. If a card is disabled, follow the command on that card to produce its data, then reload.
 
 | Route | App |
 | --- | --- |
@@ -23,7 +23,7 @@ Open the printed `http://127.0.0.1:<http_port>/` URL. The landing page links the
 | `/cov` | Coverage browser |
 | `/phy` | Synthesis area and power browser |
 
-From a second shell, inspect or stop the process:
+From a second shell in the project, check what is connected, follow the log, or stop the hub.
 
 ```bash
 uv run rb hub status
@@ -31,13 +31,11 @@ uv run rb hub log --follow
 uv run rb hub stop
 ```
 
-`rb hub start` stays in the foreground by default. `--daemon` detaches and logs to `.rtl-buddy/hub.log`; an early failure returns non-zero with the log tail.
-
-The schematic needs `rtl-buddy-sch`, and live wave integration needs the rtl-buddy Surfer fork. See [Installation](../install.md#external-tools-by-feature) and [Waveform Viewer](wave.md).
+`rb hub start` stays in the foreground by default. Use `--daemon` to run it in the background and log to `.rtl-buddy/hub.log`. An early failure returns non-zero and prints the tail of the log.
 
 ## Start with a model or testbench
 
-Generate and serve a schematic from `models.yaml` at startup:
+From the project root, choose which model to see as soon as you open the schematic. Replace the example name and path with the model and file you use.
 
 ```bash
 rb hub start --serve-viewer --model ip_demo_tiny_npu
@@ -45,20 +43,20 @@ rb hub start --serve-viewer --model ip_demo_tiny_npu \
   --models-file design/npu/models.yaml
 ```
 
-`--model` requires `--serve-viewer`. Without `--models-file`, the hub searches the project and requires exactly one matching model; zero or several matches fail and list the candidates. Pass `--models-file` when names overlap.
+Use `--model` with `--serve-viewer`. Without `--models-file`, the hub searches for a unique model across the project. If it finds zero or several matches, it reports the candidates. Pass `--models-file` when names overlap.
 
-The browser can switch designs without a restart:
+Use the browser’s model or test picker to switch designs while the hub runs. To switch or list views from a client, use these endpoints.
 
 - `GET /models` lists models and their view status.
 - `GET /view.json?model=NAME` builds or reuses the model's view and activates it.
 - `GET /tests` lists runnable testbench views.
 - `GET /view.json?test=NAME` builds and activates a view rooted at the test's testbench.
 
-Views are cached; restart the hub after changing RTL. A failed build never serves the previous build's hierarchy.
+The hub caches views. Restart it after changing RTL. If a build fails, the hub reports the failure and leaves the requested view unavailable.
 
 ## Diagnose view errors
 
-A failed `GET /view.json` returns JSON with `error.kind`. Branch on the kind, not the prose:
+When a schematic fails to load, use the `error.kind` in the JSON from `GET /view.json` to choose a recovery.
 
 | Kind | Meaning | Recovery |
 | --- | --- | --- |
@@ -69,9 +67,9 @@ A failed `GET /view.json` returns JSON with `error.kind`. Branch on the kind, no
 
 ## Discovery and configuration
 
-The running hub writes `.rtl-buddy/hub.json` with its PID, TCP address and HTTP port. Peers find it by walking up from their current directory. A peer outside the project tree sets `RTL_BUDDY_HUB=<host>:<port>` to the `tcp` value from `hub.json`; it is an address, not a file path.
+The running hub writes `.rtl-buddy/hub.json` with its process ID, TCP address, and HTTP port. Connected apps find it by walking up from their working directory. For an app outside the project tree, set `RTL_BUDDY_HUB=<host>:<port>` to the `tcp` address in `hub.json`.
 
-Optional `.rtl-buddy/hub.toml`:
+To choose ports, a log file, or signal-name mappings, create `.rtl-buddy/hub.toml` in the project.
 
 ```toml
 [hub]
@@ -88,15 +86,15 @@ wave = "tb.legacy_dut.clk"
 view = "tb.dut.clk"
 ```
 
-Port `0` lets the OS choose. Relative paths resolve from the project root. Signal aliases apply before `tb_prefix` is removed. Only `[hub]` and `[mapping]` are accepted: an unknown top-level section is an error, and unknown keys inside them are ignored. Check edits with `rb hub config validate`.
+Port `0` lets the OS choose a free port. Relative paths resolve from the project root. Signal aliases apply before `tb_prefix` is removed. Use `[hub]` and `[mapping]` as the top-level sections. Unknown sections cause an error, and unknown keys within those sections are ignored. Check edits with `rb hub config validate`.
 
 ## Connect peers
 
-Each adapter connects and reconnects itself; the hub only accepts connections.
+Each browser pane, editor adapter, or command connects to the hub as a client. A client handles its own connection and reconnection.
 
 | Peer | Origin | Transport |
 | --- | --- | --- |
-| Schematic SPA | `view` | WebSocket `/ws` |
+| Schematic | `view` | WebSocket `/ws` |
 | Graph pane | `graph` | WebSocket `/ws` |
 | Coverage pane | `cov` | WebSocket `/ws` |
 | Synth+power pane | `phys` | WebSocket `/ws` |
@@ -104,11 +102,11 @@ Each adapter connects and reconnects itself; the hub only accepts connections.
 | Editor adapter | `src` | Line-delimited JSON over TCP |
 | `rb hub send` | `cli` | One-shot TCP client |
 
-The hub allows one client per origin. A second browser tab takes over and disconnects the first, which stays disconnected until the user takes the connection back. `rb hub status` lists origins by protocol name (`view`, `graph`, `phys`), while the browser labels the same apps `sch`, `gph` and `phy`.
+The hub allows one client for each origin in the table. A second tab for the same app takes over the connection. To use the first tab again, take the connection back there. `rb hub status` lists origins by protocol name (`view`, `graph`, `phys`), and the browser labels the same apps `sch`, `gph`, and `phy`.
 
 ## Drive the hub from the CLI
 
-`rb hub send` is the scripting interface to a running hub:
+Send an action to a running hub from a terminal or script. Use `state` to inspect the current selection before you change it.
 
 ```bash
 rb hub send state
@@ -123,11 +121,11 @@ rb hub send capture --out schematic.png --format png
 
 All verbs and arguments are in the [CLI reference](../reference/cli.md#hub-send).
 
-The hub keeps the latest selection and the latest graph, coverage and physical focus. A focus sent before its app opens is delivered when the app connects. A Surfer rejection, an unknown id, or an absent target peer returns a hub error and a non-zero exit.
+The hub remembers the latest selection and the latest graph, coverage, and physical focus. A focus sent before its app opens is delivered when the app connects. If an action exits non-zero, check the hub error for an unknown ID, a disconnected target, or a Surfer rejection.
 
 ## Design knowledge graph pane
 
-Build the graph, start the hub, and open `/gph`:
+To follow a requirement through its design and tests, build the graph from the project root and open `/gph` at the URL printed by the hub.
 
 ```bash
 rb graph build
@@ -135,29 +133,31 @@ rb graph results
 rb hub start --serve-viewer
 ```
 
-`GET /graph.json` combines the graph, results overlay and coverage in memory without modifying the files on disk. It returns 404 with a command hint when no graph exists. Reload the page after rebuilding the graph or refreshing results. Graph semantics are in [Design Knowledge Graph](graph.md).
+Select a node to highlight the instance in the schematic, open its source if that node has a file location, and focus coverage on that selection. A module node selects the instance closest to the top of the hierarchy. A model with `graph: false` has no position in the design hierarchy, so its send buttons are disabled and explain why.
 
-Clicking a node selects the instance (or the shallowest instance of a module) in the schematic, opens its source when it has a file location, and sets the coverage focus. A model with `graph: false` has no design coordinate, so its send buttons stay dark and say so.
+Turn on `heat` to color modules by a synthesis or power metric from `/phy`. To open a particular run, use `/gph?dir=<phys dir>`. If `heat` is disabled because there is no `phys-manifest.json`, run `rb synth` or `rb power` and reload. Enabling heat turns off coverage coloring, and enabling coverage turns off heat. [Area and power pane](#synthpower-pane)
 
-Ticking `heat` colors module nodes by a synthesis or power metric from the [`/phy` pane](#synthpower-pane); `/gph?dir=<phys dir>` opens the overlay on one run. With no `phys-manifest.json` under the project, the control is muted and names `rb synth` and `rb power`; reload after producing one. Coverage and heat share the node fill, so enabling one releases the other.
+Reload after rebuilding the graph or refreshing results. `GET /graph.json` combines the graph, results overlay, and coverage in memory. It returns 404 with a command hint when no graph exists. [Design Knowledge Graph](graph.md)
 
 ## Coverage pane
 
-Open `/cov` after a coverage-producing run. `GET /cov.json` uses the same builder as `rb cov summary`, so CLI and browser totals agree. `GET /cov/source?path=...` serves only files named by the coverage model, from under the project root.
+After a run that collects coverage, open `/cov`. Choose a metric, sort files by lowest coverage, or select a file and check which tests hit its source points. Clicking a source location opens the connected editor, and clicking a module focuses the graph. If the landing page still shows the previous run or a disabled card, reload after the run finishes.
 
-The pane offers metric filtering, coldest-file ordering, a per-test view, annotated source, and per-point attribution. The `figures` picker switches the totals, file list and tests table between per-elaboration figures (the default) and source points, as `rb cov summary --by-source` does: same files, same order, different figures. The other figure is in the header tooltip. Open `/cov?by=source` to start on source points; the pane keeps `?by=` in the address as you switch. `rb hub send cov-focus TARGET --by source` (or `--by elaboration`) switches an open or late-opening pane the same way; a focus without `--by` leaves the choice alone, and `--by` applies even when the target is not in the run. Clicking source opens the editor peer, and clicking a module focuses the graph pane.
+Use `figures` to switch the totals, file list, and tests table between per-elaboration counts (the default) and source points, like `rb cov summary --by-source`. The files and order stay the same. Hover over the header to see the other count. Open `/cov?by=source` to start on source points. The address keeps `?by=` as you switch.
 
-Reload after a run finishes if the landing page has not updated. Collection and metric definitions are in [Coverage](coverage.md).
+From a script, send `rb hub send cov-focus TARGET --by source` or `--by elaboration` to make the same selection, including for a pane that opens later. `--by` applies even if the target is absent from the run. Omit `--by` to keep the current choice.
+
+`GET /cov.json` uses the same totals as `rb cov summary`. `GET /cov/source?path=...` serves only files under the project root that the coverage model names. [Coverage](coverage.md)
 
 ## Synth+power pane
 
-Open `/phy` after `rb synth` or `rb power`. `GET /phy.json` uses the same builder as `rb phys summary`, so numbers agree with the CLI, but it never truncates: the pane sorts and filters the whole model in the browser. It returns 404 with a command hint when the project has no `phys-manifest.json`. Model and CLI verbs are in [Physical Metrics](phys.md).
+After `rb synth` or `rb power`, open `/phy` to see the cells, area, and power reported for your design. Select a module to focus the graph or an instance to select it in the schematic. A selection from another view highlights the matching instance row.
 
-The metrics are `cells`, `area`, `leakage`, `dynamic` and `total`. `dynamic` is internal plus switching. The totals header shows the flow's own total beside the sum of the rows and flags a disagreement instead of reconciling it.
+Choose `cells`, `area`, `leakage`, `dynamic`, or `total`. `dynamic` is internal plus switching power. The header shows the flow’s total beside the sum of the rows and flags a disagreement.
 
-A model with only one half still works. The pane names the command that fills the other half. If the power half came from a routed database (`netlist-source: pnr`), it cannot merge with a synthesis, so the banner tells you to synthesise first and rerun `rb power` on the new netlist.
+If you only have synthesis or power results, you can still browse those figures. The pane names the command that produces the missing results. To pair measurements from both runs, synthesize and run `rb power` on that netlist. Power from a routed database (`netlist-source: pnr`) stays separate.
 
-Clicking a module focuses the graph pane, and clicking an instance selects it in the schematic. An inbound selection highlights the matching instance row.
+`GET /phy.json` uses the same data as `rb phys summary` and returns all rows for sorting and filtering in the browser. It returns 404 with a command hint when the project has no `phys-manifest.json`. [Physical Metrics](phys.md)
 
 ### Select a run
 
@@ -175,7 +175,9 @@ rb hub start --serve-viewer \
   --axi-perf-from <suite>/artefacts/axi/<test>/axi-perf.json
 ```
 
-The file must exist at startup and keep its canonical location under the test's artefacts, so the schematic can identify the test and launch its marimo notebook. Schematic selections and the notebook stay synchronized. To produce the JSON and transaction Parquet files, see [AXI Interconnect Profiling](axi-profile.md#hub-integration).
+Keep `axi-perf.json` at the per-test path shown above. The hub uses that path to identify the suite and test.
+
+To open the marimo notebook too, install the profiler with the `parquet` and `notebook` extras. From the suite directory, run `rb axi-profile run <test> --emit-txns-parquet` to save `axi-txns.parquet` beside `axi-perf.json`. Open the notebook from the schematic and select a bundle to see it in both views. [Open the transaction notebook](axi-profile.md#open-the-transaction-notebook)
 
 ## Protocol and adapters
 

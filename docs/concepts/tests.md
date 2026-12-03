@@ -4,9 +4,11 @@ description: Define and run tests from tests.yaml, control timeouts and seeds, r
 
 # Tests
 
-A `tests.yaml` holds testbench definitions and the runnable tests that use them. `rb test` compiles and simulates the selected tests and reports one verdict per test. This page covers defining and selecting tests, reading verdicts, seeding, and reusing compiled builds.
+Use `rb test` to run a simulation and see one verdict per test. Group tests into suites with a `tests.yaml` in each suite directory. Define each testbench once, then give each test a name, a model, and the testbench it uses.
 
 ## Define a suite
+
+Create a `tests.yaml` in your suite directory. The example runs the `my_design` model with the `tb_top` testbench and names the test `smoke`.
 
 ```yaml
 rtl-buddy-filetype: test_config
@@ -40,7 +42,7 @@ See [YAML Formats: tests.yaml](../reference/yaml.md#testsyaml) for all fields an
 
 ## Run tests
 
-From the suite directory:
+From the directory containing `tests.yaml`, list the tests with `--list`, then choose one from the list. To try the template's first test, see [Quick Start](../quickstart.md#run-your-first-test).
 
 ```bash
 rb test --list
@@ -49,6 +51,8 @@ rb test smoke reset_error timeout
 rb test --filter '^smoke_|_error$'
 rb test
 ```
+
+Look for `PASS` beside the named test in the results table. For `smoke`, open `artefacts/smoke/test.log` to read the simulation output. If compilation fails, start with `artefacts/smoke/compile.log`. See [Inspect artefacts](#inspect-artefacts).
 
 - With no selection, `rb test` runs the whole suite.
 - Named tests run in command-line order and produce one table.
@@ -79,7 +83,7 @@ Overrides are recorded as `plusarg_overrides` in `result.json`, the summary foot
 
 ## Filter by regression level
 
-A test's `reglvl` is one integer or a per-builder mapping:
+Use `reglvl` in `tests.yaml` to group quick and expensive tests into levels. Give a test one level, or use a mapping if it should run at different levels on different builders.
 
 ```yaml
 reglvl:
@@ -96,7 +100,7 @@ The range is inclusive, and tests outside it report `SKIP`. Without either flag 
 
 ## Set simulation timeouts
 
-`sim_timeout` is a wall-clock limit in seconds and defaults to 60. For licensed simulators that may queue before running, add a builder-wide allowance to every test's timeout:
+Set `sim_timeout` on a test in `tests.yaml` to limit the simulation's elapsed time in seconds. The default is 60 seconds. If a licensed simulator can queue before running, set `extra-sim-timeout` for its builder in `root_config.yaml`.
 
 ```yaml
 cfg-rtl-builder:
@@ -110,10 +114,10 @@ cfg-rtl-builder:
 
 ### Triaging `Sim hit timeout`
 
-`Sim hit timeout` means the wall-clock `sim_timeout` expired. It does not show the test is merely slow. Before raising the limit:
+`Sim hit timeout` means the simulation reached its elapsed time limit. Check whether the test is making progress before raising the limit.
 
 1. Compare sibling tests under the same builder. If they also stall, inspect the shared build, tool or environment.
-2. Check whether `test.log` keeps advancing. Steady progress suggests a slow test; repeated activity suggests a functional wedge.
+2. Check whether `test.log` keeps advancing. Steady progress suggests a slow test; repeated activity suggests the design is stuck.
 3. Find the last completed phase or transaction and inspect its RTL or testbench condition.
 4. Confirm the resolved timeout, including builder and CLI allowances.
 
@@ -121,7 +125,7 @@ A killed simulator may not flush its output, so `test.log` can end mid-line and 
 
 ## Simulate a gate-level netlist
 
-A model's `netlist:` block makes it a gate-level model: instead of RTL, it compiles the netlist of a synthesis or P&R run with the PDK's cell models. Tests use it like any other model, so the same testbench can run on the RTL and on the netlist.
+To check the behavior of a synthesized or routed design, run the same testbench on its gate-level netlist. Run synthesis or place-and-route first. In `models.yaml`, add a separate model whose `netlist:` block points to that run. RTL Buddy compiles the netlist with cell models from the process design kit (PDK).
 
 ```yaml
 models:
@@ -145,7 +149,7 @@ Cell models often use user-defined primitives and timing constructs that Icarus 
 
 ## Produce a verdict
 
-A plain (non-UVM, non-cocotb) test prints exactly one terminal marker at the start of a line on stdout:
+If your SystemVerilog testbench does not use UVM or cocotb, report the result by printing exactly one `PASS` or `FAIL` marker at the start of a line on stdout.
 
 ```systemverilog
 if (test_passed) begin
@@ -172,6 +176,8 @@ uvm:
 Setup hooks, filelist validation, compilation and timeouts can also produce `FAIL` before any transcript is parsed.
 
 ## Interpret results
+
+Read the result next to each test name. If a test reports `FAIL`, the description helps you decide whether to open the compile log or the simulation log.
 
 | Status | Meaning |
 | --- | --- |
@@ -203,7 +209,7 @@ Under dispatch only `-E comp` is accepted; it compiles every build in parallel j
 
 ## Sharing compiled builds across tests
 
-`--share-build` reuses one compiled build across tests that differ only at runtime:
+Use `--share-build` to avoid recompiling when several tests use the same sources and build settings. For example, tests that differ only in runtime plusargs can use the same executable.
 
 ```bash
 rb test --share-build
@@ -244,7 +250,7 @@ An ordinary source edit keeps the objects and stays incremental unless [intermed
 
 ### Failed or killed C++ build
 
-Verilator's makefiles keep a target whose recipe failed, so a compile that dies writing an object (a full disk or quota, a killed compiler) would leave a truncated object that every later make links. rtl_buddy marks a Verilator build directory while its make runs, in shared and per-test build directories alike:
+If the C++ build dies while writing an object file, a later build could try to link that incomplete file. RTL Buddy tracks builds while make is running so it can clear incomplete output after a disk, quota, or compiler failure. This applies to shared and per-test build directories.
 
 - A failed make has its `*.o`, `*.d`, `*.a`, precompiled headers and `*__ALL.cpp` deleted at once, in every subdirectory of the build directory (a `--hierarchical` build makes each sub-model in one), together with the executable the compile line links (`-o`, else `--prefix`, else `V<top>`). The next build of that key rebuilds them.
 - A make killed before rtl_buddy saw it fail leaves the mark, and the next build deletes the same files before its make runs and reports `dropped … (an earlier make there did not finish)`.
@@ -286,7 +292,7 @@ Cleanup holds the build lock and invalidates split-verilation, skip-identical an
 
 ## Persistent build cache
 
-`artefacts/.shared-builds/` lives in the workspace, so a CI job that wipes the workspace recompiles unchanged inputs. Set `shared-build-root` to a directory outside the workspace to keep builds across runs:
+To reuse builds in a CI job that starts with a clean checkout, put the build cache outside the workspace. Set `shared-build-root` in `root_config.yaml` or pass `--shared-build-root`. The default `artefacts/.shared-builds/` is inside the workspace.
 
 ```yaml
 cfg-rtl-reg:
@@ -319,6 +325,8 @@ The key is built from input contents and project-relative paths, so the same inp
 - An input over 64 MB, such as a ROM image, is keyed by size and modification time. Checkouts with different mtimes stop sharing that suite's builds.
 
 ## Run with randomized seeds
+
+Use a new seed to exercise another input sequence. Replay a saved seed to investigate a failure.
 
 ```bash
 rb test smoke --rnd-new
@@ -366,7 +374,7 @@ A fixed seed overrides the invocation's master, new or replay policy, including 
 
 ## Inspect artefacts
 
-A run writes to `artefacts/<test>/`; repeated runs use `run-NNNN/` subdirectories.
+Open `artefacts/<test>/` beside `tests.yaml` to find the logs and inputs for one test. Repeated runs put each iteration's results in its own `run-NNNN/` subdirectory.
 
 - `test.log`, `test.err`: simulator output.
 - `test.randseed`: resolved seed.
