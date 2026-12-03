@@ -6,6 +6,18 @@ description: Run tests on one machine or a Slurm cluster, set job reservations, 
 
 Use parallel dispatch when a regression takes too long to run one test at a time. Start with the cores on your own machine. If your project uses Slurm, you can send the same regression to the cluster.
 
+## Choose a backend
+
+| Backend | Use it when |
+| --- | --- |
+| `local` | You want one job at a time in the calling process. This is the default. |
+| `local-parallel` | You want several jobs on the current machine, limited by `-j` or `cfg-dispatch.jobs`. |
+| `slurm` | You have a cluster and want scheduler reservations and per-array concurrency limits. |
+
+Use `--dispatch` on `rb test` or `rb elab` to opt in. Regressions and randomized tests can take their default from [`cfg-dispatch.backend`](../reference/yaml.md#parallel-dispatch).
+
+- `rb pnr --dispatch slurm` runs each stage of a P&R run as a chained job, sized by the run's `resources:` over `cfg-dispatch.resources`. See [Dispatch the stages to Slurm](pnr.md#dispatch-the-stages-to-slurm).
+
 ## Run on one host
 
 From a project with a regression configured, run:
@@ -17,16 +29,6 @@ rb regression --dispatch local-parallel -j 4
 Read the usual regression results when the run finishes. If a build fails, open the test's `compile.log`. Tests that share a build compile once. A simulation waits for its suite's build job to finish if the suite has one.
 
 `-j` limits concurrent jobs across all suites. Choose a number whose heaviest jobs fit in your machine's memory. The local pool doesn't enforce Slurm reservations. Press Ctrl-C to stop the run and its children.
-
-## Choose a backend
-
-| Backend | Use it when |
-| --- | --- |
-| `local` | You want one job at a time in the calling process. This is the default. |
-| `local-parallel` | You want several jobs on the current machine, limited by `-j` or `cfg-dispatch.jobs`. |
-| `slurm` | You have a cluster and want scheduler reservations and per-array concurrency limits. |
-
-Use `--dispatch` on `rb test` or `rb elab` to opt in. Regressions and randomized tests can take their default from [`cfg-dispatch.backend`](../reference/yaml.md#parallel-dispatch). For a layout run, see [Dispatch the stages to Slurm](pnr.md#dispatch-the-stages-to-slurm).
 
 ## Meet the Slurm requirements
 
