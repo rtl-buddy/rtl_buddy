@@ -1,6 +1,6 @@
 ## Run a regression
 
-An elaboration regression takes a small manifest that lists `models.yaml` files. It runs only named profiles, so adding an ordinary model does not widen a project-wide gate.
+To check several named profiles in one command, create an `elab_regression.yaml` listing the `models.yaml` files. The regression runs only named profiles. You can add ordinary models to those files without adding them to the regression.
 
 ```yaml
 rtl-buddy-filetype: elab_reg_config

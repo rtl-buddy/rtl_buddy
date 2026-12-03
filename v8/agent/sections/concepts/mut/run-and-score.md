@@ -1,5 +1,7 @@
 ## Run and score
 
+From the directory containing `mut.yaml`, use `list` to see candidate changes. To run the checks, use `run` with that file or point `-c` to it from another directory. Open the resulting `mut_report.json` to see which checks caught each change.
+
 ```bash
 rb mut list
 rb mut list -c mut/demo/mut.yaml

@@ -1,11 +1,11 @@
 ## Inspect results
 
-Each suite writes orchestration output to `rtl_buddy.log` and per-test output to `artefacts/<test>/`. A `randtest` iteration writes to `artefacts/<test>/run-NNNN/`, and latest-run symlinks stay at the test artefact root.
+The results table shows whether each test passed or failed. If a test fails, read its `test.log` for simulator output and `test.err` for errors. See [Interpret results](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/tests/#interpret-results) for all result codes.
 
-For JSON output:
+To give a script or coding agent a result it can read as JSON, put `--machine` before the command name.
 
 ```bash
 uv run rb --machine test basic
 ```
 
-See [Agent Use](https://rtl-buddy.github.io/rtl_buddy/latest/agents/#machine-mode) for the JSON contract and [Tests](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/tests/#interpret-results) for verdicts and exit codes.
+See [Agent Use](https://rtl-buddy.github.io/rtl_buddy/latest/agents/#machine-mode) for the JSON format.

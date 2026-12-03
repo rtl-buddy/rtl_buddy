@@ -17,7 +17,7 @@ A chip's IO goes through pads around the die edge. `floorplan.pad-ring` lists th
 - Every pad of the netlist is listed exactly once. A name listed twice fails at load; a pad left out, or a name that is no pad, fails the floorplan.
 - The pads of an edge are spread evenly between the corners. The gap between two pads is the free length's even share, one gap more than pads, rounded down to the PDK's `spacing-step`; the two ends take what is left, which must be a whole number of IO sites.
 - After the pads, the PDK's corner cell fills each corner and its pad fill cells close the gaps.
-- The pads' bond pins become the top-level ports, so the run places no IO pins and buffers no ports. `floorplan.pins`, `pins-file`, `pins-complete`, `pin-constraints`, `buffer-ports` and `harden` are errors with a pad ring, and the run needs `die-area` and `core-area`.
+- The pads' bond pins become the top-level ports, so the run places no IO pins and buffers no ports. `floorplan.pins`, `pins-file`, `pins-complete`, `pin-constraints`, `buffer-ports` and `harden` are errors with a pad ring, and the run needs `die-area` and `core-area`, both rectangles.
 - After routing, each pad is compared with the routed DEF like a located macro.
 
 The PDK entry:

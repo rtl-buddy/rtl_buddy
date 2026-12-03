@@ -1,9 +1,9 @@
 ## Install cocotb
 
-Install cocotb in the same environment as RTL Buddy:
+From the project directory, install cocotb in the same Python environment as RTL Buddy.
 
 ```bash
 uv add cocotb
 ```
 
-RTL Buddy calls `cocotb-config` at compile time and reports an installation error if it is missing.
+If compilation reports a missing `cocotb-config`, check that cocotb is installed in that environment.

@@ -1,6 +1,6 @@
 ## Modify a test with `preproc`
 
-Preprocessing runs after sweep expansion and before compile. Modify `test_cfg` in place:
+A `preproc` script runs before compilation, after any sweep has created its variants. Modify `test_cfg` in place to pass values or generated inputs to the simulator. This example passes a build ID and the path to a stimulus file.
 
 ```yaml
 - name: basic

@@ -1,6 +1,6 @@
 ## Per-elaboration vs source-point figures
 
-Verilator records each coverage point once per elaborated module, so one source point appears once per parameterisation. In a suite whose compile keys build the same RTL under different defines, a key that exercises none of a block leaves that block's copy uncovered whatever the rest of the suite did. Example from a seven-key suite:
+Use the source-point figure to ask whether any test reached a point in the RTL. Use the per-elaboration figure when you need to see coverage for each compiled variant. Verilator records its points per elaborated module, so a parameter change or a different set of defines can give the same source point more than one entry. Here is an example from a suite with seven distinct builds.
 
 | Metric | Source points | Per elaboration |
 |---|---|---|
@@ -8,10 +8,10 @@ Verilator records each coverage point once per elaborated module, so one source 
 | branch | 351/374 (93.9%) | 792/954 (83.0%) |
 | toggle | 140715/145692 (96.6%) | 290437/313312 (92.7%) |
 
-rtl_buddy reports both:
+RTL Buddy reports both figures.
 
-- **Per elaboration** (`totals`) answers "is this point covered in every build". Use it when one compile key is what you care about.
-- **Source point** (`source_totals`) answers "is this point covered by the suite", which is how a closure target is normally stated. A point counts as covered when any elaboration hit it.
+- **Per elaboration** (`totals`) counts a point separately for each build that contains it. A build that missed a block leaves its copy uncovered even if another build hit it.
+- **Source point** (`source_totals`) counts a point as covered when any elaboration hit it. Use this figure for a coverage target stated across the whole suite.
 
 Both figures use one unit at every scope, so a test's figure compares with its file's and the run's. A line point is one block of code, not one source line: an `if` arm and its `else` on one line are two points, and the per-elaboration line count equals the `t=line` records in the merged `coverage.dat`. `rb cov summary` shows both figures, and `--by-source` shows the coldest files' source-point figures in the same order. `--coverage-dir-summary` reports source points.
 

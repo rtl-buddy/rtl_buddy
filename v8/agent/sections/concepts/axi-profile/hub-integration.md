@@ -1,12 +1,12 @@
 ## Hub integration
 
-Add the aggregate result to generated schematics:
+Show how busy an AXI bundle is alongside the schematic. From the project root, pass the path to the test's performance summary.
 
 ```bash
 rb hub start --serve-viewer \
   --axi-perf-from <suite>/artefacts/axi/<test>/axi-perf.json
 ```
 
-Use the per-test path above so the hub can infer the test and suite. The schematic then shows performance badges and can launch the matching marimo notebook. A hub-launched notebook joins the local event broker, so bundle selections in the schematic update the notebook.
+Keep the file at the per-test path shown above so the hub can find the test and suite. Look for performance badges on the schematic.
 
-The overlay is a hub view-builder option, not an `rb hier` option. See [Hub](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/hub/#axi-perf-overlay-and-notebook-spawning).
+Once you have the notebook tools and the per-test Parquet file, open the notebook from the schematic. Select a bundle in the schematic to see it in both views. [Open the transaction notebook](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/axi-profile/#open-the-transaction-notebook)

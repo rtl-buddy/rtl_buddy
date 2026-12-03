@@ -1,5 +1,5 @@
 ## Configure a project
 
-- [Root Config](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/root-config/) — platforms, builders, and tool paths
-- [Tests](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/tests/) — `tests.yaml`
-- [YAML Formats](https://rtl-buddy.github.io/rtl_buddy/v8/reference/yaml/) — complete schemas
+- Set tool paths and other project-wide defaults. [Root Config](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/root-config/)
+- Choose what to run and how to test it. [Tests](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/tests/)
+- Look up configuration fields. [YAML Formats](https://rtl-buddy.github.io/rtl_buddy/v8/reference/yaml/)

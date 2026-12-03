@@ -1,6 +1,6 @@
 ## Check traceability
 
-Run from the project tree:
+Run from the project tree after adding the links. Check the output for a block without a linked model or a coverage item that no test or proof declares.
 
 ```bash
 rb spec list
@@ -10,7 +10,7 @@ rb spec check-coverage
 
 - `list` finds blocks under `spec/`, or under `--spec-dir`.
 - `check-design` reports whether each block has a linked model. `--design-dir` changes the search root.
-- `check-coverage` reports the tests and formal verifications that declare each item. `--verif-dir` changes the simulation-suite search root.
+- `check-coverage` reports the tests and formal verifications that declare each item. For measured hits, use [Coverage](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/coverage/). Use `--verif-dir` to change the simulation-suite search root.
 
 Restrict either check to blocks with `--block`, repeated as needed:
 

@@ -1,6 +1,6 @@
 ## Persistent build cache
 
-`artefacts/.shared-builds/` lives in the workspace, so a CI job that wipes the workspace recompiles unchanged inputs. Set `shared-build-root` to a directory outside the workspace to keep builds across runs:
+To reuse builds in a CI job that starts with a clean checkout, put the build cache outside the workspace. Set `shared-build-root` in `root_config.yaml` or pass `--shared-build-root`. The default `artefacts/.shared-builds/` is inside the workspace.
 
 ```yaml
 cfg-rtl-reg:

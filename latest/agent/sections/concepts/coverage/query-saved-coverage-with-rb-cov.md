@@ -1,6 +1,6 @@
 ## Query saved coverage with `rb cov`
 
-`rb cov` reads existing artefacts and writes nothing. Without `--cov-dir` it uses the newest `cov_dir/manifest.json` under the project root.
+Use `rb cov` after a run to find coverage totals and the files or points that need more tests. It reads the saved artefacts without changing them. Set `--cov-dir` to select a run. Otherwise it uses the newest `cov_dir/manifest.json` under the project root.
 
 ```bash
 rb cov summary

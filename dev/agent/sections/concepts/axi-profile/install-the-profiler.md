@@ -1,12 +1,12 @@
 ## Install the profiler
 
-The base tool covers discovery, monitor generation and trace ingestion:
+Install the profiler to find AXI interfaces, generate a simulation monitor, and read a trace.
 
 ```bash
 uv tool install rtl-buddy-axi-profiler
 ```
 
-Add extras for optional outputs: `parquet` for transaction output, `notebook` for interactive analysis. Install one form, or the combined one for both:
+Choose `parquet` to save individual transactions, `notebook` to open an existing Parquet file, or both to do the whole workflow on this machine.
 
 ```bash
 uv tool install 'rtl-buddy-axi-profiler[parquet]'
@@ -14,4 +14,4 @@ uv tool install 'rtl-buddy-axi-profiler[notebook]'
 uv tool install 'rtl-buddy-axi-profiler[parquet,notebook]'
 ```
 
-Add `--force` to replace an existing tool environment. Pass `--tool /path/to/axi-profiler` to use a specific executable. See [Installation](https://rtl-buddy.github.io/rtl_buddy/dev/install/#external-tools-by-feature) for external-tool setup.
+Add `--force` to replace an existing tool environment. To check which installation RTL Buddy can find, run `rb tool-check --explain rtl-buddy-axi-profiler`. Pass `--tool /path/to/axi-profiler` to use a specific executable. [Installation](https://rtl-buddy.github.io/rtl_buddy/dev/install/#external-tools-by-feature)

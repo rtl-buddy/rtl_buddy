@@ -1,21 +1,21 @@
 ---
-description: Render or query a model or testbench hierarchy, and find symbol definitions and references, with `rb hier`, `rb hier-query`, and the external `rtl-buddy-view` renderer, and render a checked set of views in CI with `rb hier-regression`.
+description: See how instances are nested or connected in your design or testbench. Use `rb hier` to generate diagrams, `rb hier-query` to find an instance or symbol, and `rb hier-regression` to check views in CI.
 ---
 
 # Hierarchy Rendering
 
-Use `rb hier` to see a design's hierarchy as text or diagram source. Use `rb hier-query` when a script or agent needs one structural answer.
+Use `rb hier` to see which instances sit inside a design or testbench. Start with a tree in the terminal, or draw a block diagram to follow connections. Use `rb hier-query` to find a specific instance, follow a port connection, or read the source lines for a block. [See a block diagram](../gui-features.md#draw-the-hierarchy)
 
 ## Install the renderer
 
-`rb hier` runs the `rtl-buddy-view` executable, which the `rtl-buddy-sch` distribution provides:
+Install `rtl-buddy-sch` to get the `rtl-buddy-view` executable. Use `tool-check` to confirm that RTL Buddy can find it.
 
 ```bash
 uv tool install rtl-buddy-sch
 rb tool-check --explain rtl-buddy-view
 ```
 
-Use `--tool /absolute/path/to/rtl-buddy-view` to pin a development build. Optional dependencies:
+Use `--tool /absolute/path/to/rtl-buddy-view` to select a specific executable. Install these tools when you need the corresponding options.
 
 - Graphviz `dot`, to convert DOT to SVG or PNG.
 - `pyslang`, for `--frontend slang`.
@@ -24,17 +24,23 @@ See [Installation](../install.md#external-tools-by-feature) for tool setup. If a
 
 ## Render a hierarchy
 
-Run from a directory where rtl_buddy can find the configuration, or pass `-c`:
+From the project root, point `rb hier` at the `models.yaml` that defines your model. Replace `demo_top` and the path with your model name and configuration.
 
 ```bash
-rb hier demo_top
-rb hier demo_top --format mermaid -o demo_top.mmd
-rb hier demo_top --format dot | dot -Tsvg -o demo_top.svg
-rb hier demo_top --format json -o demo_top.hier.json
 rb hier demo_top -c design/demo_top/models.yaml
 ```
 
-The positional name selects a model from `models.yaml`. rtl_buddy builds a stripped, deduplicated filelist from it and passes the model name to the renderer as the top.
+Look for a tree of instances under the model’s top module in the terminal. The command starts at the model’s `top:` setting, or uses the model name if `top:` is absent. If it cannot render the hierarchy, read `hier.log` in the [model’s artefact directory](#find-outputs-and-diagnose-failures).
+
+From the directory containing `models.yaml`, you can omit `-c`. Choose a format to save or process the result.
+
+```bash
+rb hier demo_top --format mermaid -o demo_top.mmd
+rb hier demo_top --format dot | dot -Tsvg -o demo_top.svg
+rb hier demo_top --format json -o demo_top.hier.json
+```
+
+RTL Buddy builds the renderer’s filelist from the model, stripping tool options and duplicate entries.
 
 | Format | Use |
 | --- | --- |
@@ -47,17 +53,17 @@ Without `-o` the output goes to stdout and can be piped. With `-o` the renderer 
 
 ## Render a testbench hierarchy
 
-`--view tb` shows the hierarchy above and around the DUT:
+Use `--view tb` to see the testbench around the design under test (DUT). From the test suite directory, give it a test name from `tests.yaml`.
 
 ```bash
 rb hier basic_traffic --view tb
 ```
 
-Here the positional name is a test from `tests.yaml`, not a model. The test supplies the DUT model and testbench top. Tests with the same `(model, testbench)` reuse one generated hierarchy artefact.
+The test supplies the DUT model and testbench top. Tests with the same `(model, testbench)` reuse one generated hierarchy artefact.
 
 ## Render a block diagram
 
-For sibling dataflow instead of an instantiation tree, generate block-diagram DOT:
+To see how instances at the same level are wired together, generate a block diagram. From the model directory, pipe the DOT output to Graphviz to write `demo_top_block.svg`.
 
 ```bash
 rb hier demo_top --format dot --block-diagram | dot -Tsvg -o demo_top_block.svg
@@ -67,7 +73,7 @@ This needs `rtl-buddy-sch >= 0.8.0`; older renderers fail with an upgrade messag
 
 ## Trim a figure for a document
 
-Three options strip detail from a DOT or Mermaid figure:
+For a smaller figure, hide parameter rows and unconnected clock or reset flags. For a set of figures, give each clock the same color across drawings.
 
 ```bash
 rb hier demo_top --format dot --block-diagram --params none --prune-flags | dot -Tsvg -o demo_top.svg
@@ -75,7 +81,7 @@ rb hier demo_top --format mermaid --clock-colors clock-colors.json -o demo_top.m
 ```
 
 - `--params none` drops the parameter rows from every instance box, overriding `// rbsch: params=` pragmas. `--params all`, the default, shows every override the pragmas allow.
-- `--prune-flags` drops root-port flags that no edge lands on, typically clock and reset ports. It works only with `--format dot --block-diagram`.
+- `--prune-flags` drops root-port labels with no attached connection in the diagram, often clocks and resets. It works only with `--format dot --block-diagram`.
 - `--clock-colors` pins a colour to named clocks of the clock-domain annotations, so a clock keeps its colour across a set of figures. Other clocks get the remaining swatches. The file is:
 
 ```json
@@ -88,7 +94,7 @@ These options need `rtl-buddy-sch >= 0.12.0`; older renderers fail with an upgra
 
 ## Query hierarchy data
 
-`rb hier-query` answers a focused question without rendering the whole hierarchy:
+From the model directory, use `rb hier-query` to find where a module is instantiated, inspect one subtree, or follow its port connections. `source-snippet` prints the source lines for the named instance.
 
 ```bash
 rb hier-query demo_top find-module axi_arbiter
@@ -104,7 +110,7 @@ rb hier-query demo_top source-snippet demo_top.u_fabric.u_arb0 --context 4
 
 ## Find where a symbol is defined and used
 
-Three `rb hier-query` verbs answer source-level questions the hierarchy cannot: where a signal is driven and read, where a parameter or typedef is used, and who calls a function.
+Use `rb hier-query` to locate where a signal is declared, where a parameter or typedef is used, or who calls a function. Run from the directory containing `models.yaml`.
 
 ```bash
 rb hier-query demo_top find-definition demo_fifo.wr_ptr
@@ -114,7 +120,7 @@ rb hier-query demo_top callers-of demo_pkg.next_ptr
 
 They need `verible-verilog-kythe-extractor` (it ships in the Verible release; check with `rb tool-check --explain verible-kythe-extractor`) and `rtl-buddy-sch >= 0.16.0`. An older renderer fails with an upgrade message.
 
-- A name is a declaration-scope chain joined with `.`: `demo_pkg.WIDTH`, `demo_fifo.wr_ptr`. These are module and package names, not instance paths. A shorter name matches every symbol whose qualified name ends with it, so `wr_ptr` alone returns each `wr_ptr` in the model.
+- Qualify names by their declaration scope, for example `demo_pkg.WIDTH` or `demo_fifo.wr_ptr`. Use module and package names here. A shorter name matches every symbol whose qualified name ends with it, so `wr_ptr` alone returns each `wr_ptr` in the model.
 - The answer is one JSON object. `results` lists each site with `name`, `qualified_name`, `kind`, `scope` and a `location` (`file`, start and end line and column). A reference also carries the `definition` it resolves to, and its `kind` is `ref`, `call` or `import`.
 - Read `complete` before trusting an empty or short answer. It is `false` when the indexer skipped a file or reported a problem; `unindexed_files` and `diagnostics` say which.
 - A name that matches nothing exits 1. A symbol with no references or callers is a valid empty answer and exits 0.
@@ -136,7 +142,7 @@ rtl_buddy resolves annotation paths from the current directory and checks that t
 
 ## Render a set of views in CI
 
-`rb hier-regression` renders every view listed in the project's `hier.yaml` suites and reports one verdict per view, so CI needs one command and one exit code instead of a shell loop over `rb hier`:
+Run `rb hier-regression` from the project root to check that every view in your `hier.yaml` suites still renders. CI gets one verdict per view and a combined exit code.
 
 ```bash
 rb hier-regression
@@ -162,7 +168,7 @@ With `--machine`, each result row carries `name`, `suite`, `model`, `format`, `r
 
 ## Find outputs and diagnose failures
 
-Outputs are anchored to the primary config's directory, not the shell's current directory. A model render writes:
+Find the filelist and renderer log beside the configuration you passed to `rb hier`. A model render writes these files beside `models.yaml`.
 
 ```text
 <models.yaml directory>/artefacts/hier/<model>/

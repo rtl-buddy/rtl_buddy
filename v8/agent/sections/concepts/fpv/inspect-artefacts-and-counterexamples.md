@@ -1,6 +1,6 @@
 ## Inspect artefacts and counterexamples
 
-Output goes to `<fpv.yaml dir>/artefacts/<run>/` (see [Execution Context](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/execution-context/)):
+Start with `fpv.log` for a failing run. If the summary names a counterexample, open its trace to see which inputs and states reached the failure. Find both under `<fpv.yaml dir>/artefacts/<run>/`. See [Execution Context](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/execution-context/) for how paths resolve.
 
 | File | Contents |
 |---|---|

@@ -1,6 +1,6 @@
 ## Configure `fpv.yaml`
 
-Each entry names a model, a proof mode and the property inputs:
+Put one entry in `fpv.yaml` for each check you want to run. The example uses bounded model checking (`bmc`) to check the FIFO properties up to a depth of 32.
 
 ```yaml
 rtl-buddy-filetype: fpv_config
@@ -21,7 +21,7 @@ verifications:
 ```
 
 - Paths are relative to `fpv.yaml`.
-- Modes are `bmc`, `prove`, `cover` and `live`.
+- Choose `bmc` to check assertions up to `depth`, `prove` to try to establish that they hold without that bound, `cover` to look for a trace that reaches a condition, or `live` to check that an event eventually occurs.
 - `top` defaults to the model's root module, `depth` to 20 and `engines` to `smtbmc yices`.
 - `properties` may be omitted when assertions live in RTL under `` `ifdef FORMAL ``. Both frontends define `FORMAL`.
 

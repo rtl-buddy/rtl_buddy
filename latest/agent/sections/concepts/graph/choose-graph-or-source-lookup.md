@@ -1,3 +1,3 @@
 ## Choose graph or source lookup
 
-Use the graph for transitive impact through elaborated hierarchy, paths that cross design, test, specification and binding data, and current results or coverage joined to those relationships. For a port list, a YAML field or another single-file fact, use the graph to find the file and read the lines. Do not enumerate a small config file through many `explain` calls.
+Use the graph to follow a change through several levels of hierarchy, trace a path from a design to a requirement or test, or see the latest test and coverage results for those connections. For a port list or a YAML setting, read the source file. Use the graph to find the file when you need its path.

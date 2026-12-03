@@ -1,8 +1,8 @@
 ## Discovery and configuration
 
-The running hub writes `.rtl-buddy/hub.json` with its PID, TCP address and HTTP port. Peers find it by walking up from their current directory. A peer outside the project tree sets `RTL_BUDDY_HUB=<host>:<port>` to the `tcp` value from `hub.json`; it is an address, not a file path.
+The running hub writes `.rtl-buddy/hub.json` with its process ID, TCP address, and HTTP port. Connected apps find it by walking up from their working directory. For an app outside the project tree, set `RTL_BUDDY_HUB=<host>:<port>` to the `tcp` address in `hub.json`.
 
-Optional `.rtl-buddy/hub.toml`:
+To choose ports, a log file, or signal-name mappings, create `.rtl-buddy/hub.toml` in the project.
 
 ```toml
 [hub]
@@ -19,4 +19,4 @@ wave = "tb.legacy_dut.clk"
 view = "tb.dut.clk"
 ```
 
-Port `0` lets the OS choose. Relative paths resolve from the project root. Signal aliases apply before `tb_prefix` is removed. Only `[hub]` and `[mapping]` are accepted: an unknown top-level section is an error, and unknown keys inside them are ignored. Check edits with `rb hub config validate`.
+Port `0` lets the OS choose a free port. Relative paths resolve from the project root. Signal aliases apply before `tb_prefix` is removed. Use `[hub]` and `[mapping]` as the top-level sections. Unknown sections cause an error, and unknown keys within those sections are ignored. Check edits with `rb hub config validate`.

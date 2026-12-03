@@ -1,6 +1,6 @@
 ## Read a failed merge
 
-The one-line summary uses two tokens for a missing number:
+If a run shows `FAIL` in place of a coverage number, check whether the coverage merge failed. The summary distinguishes a failed measurement from a metric the run never collected.
 
 | Token | Meaning |
 |---|---|

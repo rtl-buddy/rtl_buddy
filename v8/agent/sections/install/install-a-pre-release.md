@@ -1,6 +1,6 @@
 ## Install a pre-release
 
-Pin a pre-release exactly, because version ranges do not select release candidates:
+To try a release candidate, give `uv add` its exact version. For example, this command requests version `2.3.0rc1`.
 
 ```bash
 uv add "rtl_buddy==2.3.0rc1"

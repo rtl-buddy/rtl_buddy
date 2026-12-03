@@ -1,39 +1,40 @@
 ---
-description: Build and query rtl_buddy's design knowledge graph, join test and coverage results, and use its CLI, MCP, and browser interfaces.
+description: Find which designs use a module and which tests cover a requirement. Build the design knowledge graph, refresh results, and explore it from the CLI, browser, or MCP.
 ---
 
 # Design Knowledge Graph
 
-The design knowledge graph connects project configuration, elaborated RTL hierarchy, tests, specifications, and source bindings into one queryable graph. Query it from the CLI, an MCP client, or the hub.
-
-```bash
-rb graph build
-rb graph results
-rb graph query "which tests cover SAND-FUNC-FLAG-C-ADD"
-```
+Use the design knowledge graph to answer questions that cross files, such as which designs use a module you’re about to change or which tests cover a requirement. The graph connects the RTL hierarchy to project configuration, tests, specifications, and relationships in source files. Explore it from the command line, the hub, or an MCP client.
 
 ## Choose graph or source lookup
 
-Use the graph for transitive impact through elaborated hierarchy, paths that cross design, test, specification and binding data, and current results or coverage joined to those relationships. For a port list, a YAML field or another single-file fact, use the graph to find the file and read the lines. Do not enumerate a small config file through many `explain` calls.
+Use the graph to follow a change through several levels of hierarchy, trace a path from a design to a requirement or test, or see the latest test and coverage results for those connections. For a port list or a YAML setting, read the source file. Use the graph to find the file when you need its path.
 
 ## Build and refresh the graph
 
-`rb graph build` covers every model under the design directory and writes `artefacts/graph/graph.json`. `rb graph results` then adds current test and coverage state in a separate overlay file; rerun it after tests or coverage runs.
+From the project root, check that the hierarchy renderer is available and build the graph. Install the renderer if the first command reports it missing. [Install the renderer](hier.md#install-the-renderer)
+
+```bash
+rb tool-check --explain rtl-buddy-view
+rb graph build
+```
+
+`rb graph build` covers every model under the design directory and writes `artefacts/graph/graph.json`. Rebuild after changing RTL or configuration. To add saved test and coverage results to the graph, run `rb graph results` after those runs finish.
 
 - Narrow a build with a repeatable `--model NAME` or with `-c/--regression FILE`. The two are mutually exclusive.
 - `--no-design`, `--no-tb`, `--no-flow-tops`, `--no-bind` and `--no-extract` skip individual parts; `--force` ignores the cache. See the [CLI reference](../reference/cli.md#graph).
 
-A build has three tiers: the design hierarchy from `rtl-buddy-view`, the declarations in rtl_buddy configs, and bindings (cocotb, Python imports, signal access, golden models, DPI). An optional external binding tier is added when `rtl-buddy-graph-extract` is installed; without it that tier is `skipped` and the graph stays usable.
+A build groups relationships into three tiers. The design tier comes from `rtl-buddy-view`, the configuration tier from RTL Buddy’s YAML files, and the binding tier from source relationships such as cocotb, Python imports, signal accesses, golden models, and DPI. Installing `rtl-buddy-graph-extract` adds an external binding tier. Without it, that tier is `skipped` and the rest of the graph is usable.
 
-The design tier needs a compatible `rtl-buddy-view`; check it with `rb tool-check --explain rtl-buddy-view`. A missing or incompatible `rtl-buddy-view` makes the design tier `failed`. Per-model failures make the command exit non-zero only with `--strict`. `graph-meta.json` records each tier's status and failures.
+Open `artefacts/graph/graph-meta.json` to check which tiers built and which failed. A missing or incompatible `rtl-buddy-view` makes the design tier `failed`. Per-model failures make the command exit non-zero only with `--strict`.
 
 ## Cached builds
 
-A build with the same inputs, tool versions and tier selection does nothing. A cached failure stays cached until an input changes; pass `--force` to retry.
+A build reuses the previous result when the inputs, tool versions, and selected tiers match. That includes failed builds. Pass `--force` to retry with the same inputs.
 
 ## Models with no elaborable root
 
-The design tier elaborates each model from its `top:`, which defaults to the model name. If no module has that name (an SV `interface` published as a library entry, a filelist of vendored IP), set `top:` to the real root module or set `graph: false` in [`models.yaml`](../reference/yaml.md#modelsyaml).
+The design tier starts at the model’s `top:` module, which defaults to the model name. If your library or vendored filelist uses a different name, set `top:` to its root module. If the entry has no root module, such as a standalone SystemVerilog `interface`, set `graph: false` in [`models.yaml`](../reference/yaml.md#modelsyaml).
 
 - A `graph: false` model is listed under the design tier's `skipped` entries, not `failures`, and does not change the exit code even with `--strict`. If every model in scope opts out, the whole tier is `skipped`.
 - Its cocotb testbenches and synth, CDC and FPGA runs that would elaborate the same root are skipped with it, and a hierarchy exported earlier is deleted.
@@ -46,7 +47,7 @@ Every selected model needs a distinct `name`, and every exported model needs a d
 
 ## Query the graph
 
-Run the read verbs from the project root:
+After building the graph, run these commands from the project root. The examples use the ALU from the [project template](../tour.md#follow-along).
 
 ```bash
 rb graph query "which tests cover SAND-FUNC-FLAG-C-ADD"
@@ -54,17 +55,19 @@ rb graph path cocotb_random module:demo_tiny_alu
 rb graph explain test:verif/demo_tiny_alu#flags
 ```
 
-- `query` does keyword matching with bounded neighbourhood expansion. Narrow it with `--type`, `--tier`, `--depth` or `--limit`.
-- `path` returns shortest paths. Traversal is undirected by default, because edge direction expresses role, not reachability. Pass `--directed` when direction matters.
-- `explain` returns one node's attributes, edges, test result, coverage entry, and, for instance nodes, a command that cites the source.
+In the template, the first query connects `SAND-FUNC-FLAG-C-ADD` to tests such as `flags` and `cocotb_flags`. Use the IDs returned by the query to inspect one of those test nodes.
+
+- Use `query` to find matching terms and nearby nodes. Narrow the search with `--type`, `--tier`, `--depth`, or `--limit`.
+- Use `path` to see the shortest connections between two nodes. It follows links in either direction by default so you can trace a relationship from either end. Pass `--directed` to follow the stored direction.
+- Use `explain` to read one node’s attributes, connections, test result, and coverage entry. An instance node also gives you a command to cite its source.
 
 A bare name works only when it identifies one node; otherwise the command fails with the candidate ids. `query` exits 1 when nothing matches, and an invalid or ambiguous node reference exits 2. The verbs can run during a regression. Pass `--no-results` for a structural-only answer.
 
-With `--machine` each verb emits the standard [machine envelope](../agents.md#machine-mode). Truncation metadata reports neighbours cut off by bounded expansion; raise the limit or explain a specific peer rather than assuming the result is complete.
+With `--machine`, each verb emits the standard JSON result. Check the truncation fields for nearby nodes left out at the current limits. Raise the limit or use `explain` on the node that interests you. [Machine mode](../agents.md#machine-mode)
 
 ## Results Overlay
 
-`rb graph results` writes `artefacts/graph/results-overlay.json` and never modifies `graph.json`. Add `--strict` to fail on the mismatches listed below.
+Run `rb graph results` to see the latest test verdicts alongside an existing graph. It writes them to `artefacts/graph/results-overlay.json`, separate from `graph.json`. Add `--strict` to fail on the mismatches listed below.
 
 Each entry is keyed by `test:<suite dir>#<test name>` and holds the latest status (from the test's `result.json`), seed, timestamp, compile duration and existing artefact paths. A test directory with artefacts but no result is `UNKNOWN`. Random-test iterations are listed under `runs`, and the newest gives the top-level status.
 
@@ -81,7 +84,7 @@ To convert one regression's results, pass the tag it ran with:
 
 ## Coverage on the Graph
 
-`rb graph results` also joins each declared `covers:` relationship to coverage already on disk. It never reruns the simulator. See [Coverage](coverage.md) for what the metrics mean.
+Use `rb graph results` to see whether a declared `covers:` item was exercised. The command reads coverage saved by earlier simulations. [Coverage](coverage.md)
 
 The default `--coverage auto` uses the newest coverage manifest and model, and falls back to per-test `coverage.dat` files. Other choices:
 
@@ -98,15 +101,15 @@ Each coverage item gets one state:
 | `declared-only` | The item was declared but no matched point fired. |
 | `observed-but-undeclared` | An observed cover point has no `covers:` declaration. |
 
-Names match exactly first, then case-insensitively, then after normalisation, then with a `cov`/`cvr`/`c` affix removed. The overlay records which rule matched; an `affix` match is a prompt to align the names. LCOV has no module or per-test identity, so design coverage joins by source file, and any available per-test databases still feed test badges and coverage-item verdicts. Unresolved paths are reported, not guessed.
+Names match exactly first, then case-insensitively, then after normalisation, then with a `cov`/`cvr`/`c` affix removed. The overlay records which rule matched. If you see an `affix` match, align the names. LCOV has no module or per-test identity, so RTL Buddy matches its coverage by source file and uses any available per-test databases for test badges and coverage-item verdicts. Check the report for paths that could not be matched.
 
 ## Physical Heat on the Graph
 
-The `/gph` pane can fill module nodes with the physical model that `rb synth` and `rb power` write, the same data as the [`/phy` pane](phys.md#browse-the-model-in-the-hub).
+Color the modules in `/gph` by area or power to see which parts of the design contribute most. The graph uses the saved synthesis and power results shown in the [`/phy` pane](phys.md#browse-the-model-in-the-hub).
 
-- Tick `heat` in the header. The model loads on the first tick.
-- `metric` offers `cells`, `area`, `leakage`, `dynamic` and `total`. `run` selects the artefact directory; `/gph?dir=<phys dir>` opens the pane on one run. A run the server refuses (no manifest, or outside the project) leaves the current model and shows the refusal in the status line.
-- Each node shows its value in a badge, every metric in its tooltip and the full row in the inspector. Coverage and heat share the node fill, so enabling one turns off the other.
+- Turn on `heat` in the header to load the model.
+- Choose `cells`, `area`, `leakage`, `dynamic`, or `total` from `metric`. Choose an artefact directory from `run` or open `/gph?dir=<phys dir>` for that run. If the run has no manifest or lies outside the project, the current model stays open and the status line shows why the selection failed.
+- Read the selected metric on each node. Hover for all metrics or open the inspector for the full row. Coverage and heat share the node color, so enabling one turns off the other.
 
 Cells and area are counted once per module definition; power is summed over every instantiation. Do not add cells or area to power, and do not divide power by area. Power is attributed by instance path, so an incomplete design tier degrades it; see [Known Issues](../known-issues.md#graph-pane-heat-attributes-a-leaf-to-the-nearest-instance-the-graph-knows).
 
@@ -118,7 +121,7 @@ rb hub send phys-focus module:dma_engine --metric area
 
 ## Looking at the Graph
 
-Serve the pane through the hub and open `http://127.0.0.1:<http_port>/gph`:
+To browse the graph instead of reading it in the terminal, start the hub from the project root and open `/gph` at the printed URL.
 
 ```bash
 rb graph build
@@ -126,7 +129,7 @@ rb graph results
 rb hub start --serve-viewer
 ```
 
-The pane rereads the graph and overlay on reload. It can tint design nodes with joined coverage, or module nodes with physical heat. Clicking a node focuses the schematic or opens the source in a connected editor. Focus a node from a script with:
+Reload after rebuilding the graph or refreshing results. Use the coverage overlay to color design nodes by coverage or `heat` to color modules by a physical metric. Select a node to focus the connected schematic or open its source in a connected editor. To focus a node from a script, send its ID.
 
 ```bash
 rb hub send graph-focus module:dma_engine
@@ -136,7 +139,7 @@ See [Hub](hub.md#design-knowledge-graph-pane) for pane behavior.
 
 ## The MCP Server
 
-Install the optional dependency, list the tools, and configure the agent host to launch the stdio server:
+To query the graph from an MCP client, add the optional SDK to your project and list the available tools. Configure the client to launch the server over standard input and output.
 
 ```bash
 uv add 'rtl_buddy[mcp]'
@@ -151,7 +154,7 @@ rb mcp --list-tools
 }
 ```
 
-Graph, test-status, coverage, physical-metrics and hierarchy tools mirror their `rb --machine` payloads. Each call rereads the artefact files, so updates show up without restarting the server. When a live hub is discoverable, the server also offers tools for hub state, selection, source opening, diagnostics, and coverage and physical focus; without a hub they are omitted.
+The graph, test-status, coverage, physical-metrics, and hierarchy tools return the same payloads as `rb --machine`. Each call reads the artefact files again, so updates appear without a restart. Connect a running hub to add tools for hub state, selection, source opening, diagnostics, and coverage and physical focus.
 
 ## Graph data model
 

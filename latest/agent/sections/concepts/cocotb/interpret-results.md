@@ -1,3 +1,3 @@
 ## Interpret results
 
-cocotb writes `cocotb_results.xml`, which RTL Buddy parses. The result reports up to the first three failure messages plus a count of the rest. Do not add transcript `PASS` or `FAIL` markers to cocotb tests.
+Check the verdict in the test summary and open `cocotb_results.xml` in the test's artefact directory for details. RTL Buddy reads the verdict from that file. The summary shows up to the first three failure messages and counts the rest. Leave transcript `PASS` and `FAIL` markers to testbenches that use log-based verdicts.

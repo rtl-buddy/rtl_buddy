@@ -1,13 +1,13 @@
 ## Local Checks
 
-Run the docs checks before opening a PR that touches docs:
+Run both checks before opening a PR that touches docs.
 
 ```bash
 uv run python scripts/check_docs_frontmatter.py --check
 npm run build
 ```
 
-For CLI help changes, regenerate the CLI reference first:
+If you change CLI help, regenerate the reference before building.
 
 ```bash
 uv run python scripts/gen_cli_reference.py

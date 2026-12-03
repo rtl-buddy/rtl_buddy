@@ -64,14 +64,14 @@ Each published documentation version also has a static network mirror under `dev
 
 ## Machine mode
 
-Pass `--machine` before the subcommand:
+To read results in a script or agent, pass `--machine` before the subcommand. Run `test` from the suite containing `tests.yaml` and `regression` from the project root for these examples.
 
 ```bash
 rb --machine test basic
 rb --machine regression -c regression.yaml
 ```
 
-Supported commands print one JSON result to stdout and render plain stderr. File logs use JSON Lines. Python hook stdout becomes `hook.stdout` events; redirect child-process stdout to protect the result. See [Hook execution context](concepts/plugins.md#handle-hook-execution-context).
+For commands that support machine mode, read one JSON result from stdout and progress messages from plain stderr. File logs use JSON Lines, with one event on each line. Python hook stdout becomes `hook.stdout` events. Redirect stdout from child processes started by a hook to keep the command result parseable. [Hook execution context](concepts/plugins.md#handle-hook-execution-context)
 
 Stderr summaries omit `PASS`, `SKIP`, and `XFAIL` rows but tally every verdict. Stdout results and the log's `summary` event retain all rows and counts. Human mode shows all rows unless `--print-failures-only` is set.
 
@@ -130,7 +130,7 @@ Switch on `event` and read its fields; do not parse `message`. For a test, `post
 
 ## Find design context
 
-Use the [design knowledge graph](concepts/graph.md) for relationships that need elaboration or cross config boundaries. Rebuild it after source or config changes, and refresh results after a regression:
+Use the graph to follow links across designs, tests, and specifications. For example, start with a requirement ID to find tests that cover it. From the project root, build the graph before querying and refresh the saved test results after each regression. Rebuild when source or configuration changes. [Design Knowledge Graph](concepts/graph.md)
 
 ```bash
 rb --machine graph build
@@ -146,13 +146,13 @@ Use the graph to locate a source, then cite it with the returned `cite` informat
 rb hier-query <model> source-snippet <instance-path>
 ```
 
-- A query exits 1 when nothing matches and 2 when no graph exists.
-- Request `--expand` only when the lean peer summaries are not enough; full node expansion costs more.
+- If a query exits 1, check the search terms or try a known node ID. If it reports no graph and exits 2, run `rb graph build` first.
+- Use `--expand` when you need more fields for the connected nodes. The default summaries are smaller.
 - For a single-file question, or when the relevant config is smaller than a graph response, read the file directly.
 
 ## Use the MCP server
 
-`rb mcp` exposes graph, coverage, physical-metrics, hierarchy, and live-hub operations as MCP tools over stdio. Install the optional SDK, then register the server:
+Use `rb mcp` to query the graph, coverage, physical metrics, hierarchy, and live hub from an MCP client. Add the optional SDK to the project and configure the client to launch the server over standard input and output.
 
 ```bash
 uv add "rtl_buddy[mcp]"
@@ -162,7 +162,7 @@ uv add "rtl_buddy[mcp]"
 {"mcpServers": {"rtl-buddy": {"command": "rb", "args": ["mcp"]}}}
 ```
 
-Each response wraps the matching `--machine` payload as `{tool, ok, meta, payload}`. A command-level failure returns `ok: false` with an `error`; it is not a transport failure. The CLI offers the same operations when MCP is unavailable.
+Each response wraps the matching `--machine` payload as `{tool, ok, meta, payload}`. If the call returns `ok: false`, read `error` for the command failure. Use the corresponding CLI command if the client cannot reach MCP.
 
 The physical-metrics tools read the `phys-model.json` and `phys-manifest.json` that `rb synth` and `rb power` write. They run no EDA tool and need no hub.
 

@@ -4,11 +4,11 @@ description: Parse, type-check, and elaborate models quickly with pyslang, using
 
 # Model Elaboration
 
-`rb elab` is a fast SystemVerilog parse, type-check, and elaboration gate that builds no simulator executable. It reads the same model and filelist as every other model-based flow. There is no `elab.yaml` and no second model path to keep in sync.
+Use `rb elab` to catch SystemVerilog syntax, type, and hierarchy errors before building a simulator. Elaboration resolves module instances and their parameters. The command reads your existing `models.yaml` and filelist.
 
 ## Run a model
 
-Install the optional Python frontend, list the models, then run one:
+From your project directory, install the `elab` extra for the pyslang parser. Use `--list` to find model names and select one. The example checks the model named `core`.
 
 ```bash
 uv add "rtl_buddy[elab]"
@@ -16,7 +16,9 @@ rb --machine elab --list -c design/models.yaml
 rb --machine elab core -c design/models.yaml
 ```
 
-A bare run uses the model's `filelist` and elaborates `model.top`, or the model name if `top` is unset. Add a named profile only when a gate needs different sources, defines, parameters, compatibility options, resources, or top:
+A successful run reports `PASS`. Its files are under `artefacts/elab/` beside `models.yaml`. A run without `--profile` uses the model's `filelist` and elaborates `model.top`, or the model name if `top` is unset.
+
+Add a named profile in `models.yaml` to check a particular variant, such as a different parameter value or extra sources. A profile can also set its own defines, compatibility options, resources, or top.
 
 ```yaml
 rtl-buddy-filetype: model_config
@@ -56,7 +58,7 @@ Malformed sources still fail with the same diagnostics. Set it to what the gener
 
 ## Run a regression
 
-An elaboration regression takes a small manifest that lists `models.yaml` files. It runs only named profiles, so adding an ordinary model does not widen a project-wide gate.
+To check several named profiles in one command, create an `elab_regression.yaml` listing the `models.yaml` files. The regression runs only named profiles. You can add ordinary models to those files without adding them to the regression.
 
 ```yaml
 rtl-buddy-filetype: elab_reg_config
@@ -75,7 +77,7 @@ rb --machine elab-regression -c elab_regression.yaml --reg-level 1
 
 ## Outputs
 
-Each run writes below the directory containing its `models.yaml`:
+Open `elab.log` to see what the parser reported. The run's log, resolved filelist, and JSON result are in this directory tree beside `models.yaml`.
 
 ```text
 artefacts/elab/<model>/<base-or-profile>/

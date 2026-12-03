@@ -1,3 +1,3 @@
 ## Use the coordination hub
 
-When [the hub](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/hub/) is running, `rb wave` connects automatically. It shares cursor, scope, selection and waveform values with other peers and accepts hub requests to navigate and curate the displayed signals. Without a reachable hub, waveform viewing and editor annotation work standalone.
+When the hub is running, `rb wave` connects automatically. The connected views share the waveform cursor position, instance scope, signal selection, and values. The hub can also move the cursor or change which signals Surfer displays. You can view waveforms and annotate your editor on their own when the hub is unavailable. [Hub](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/hub/)

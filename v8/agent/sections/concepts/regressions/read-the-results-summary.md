@@ -1,6 +1,6 @@
 ## Read the results summary
 
-A regression prints test rows, metadata, and a verdict tally to stderr:
+Find the `Results:` line below the table to see how many tests passed, failed, or were skipped. The test rows above it name the suite and test for each result. The console report goes to stderr.
 
 ```text
 Results: 780 PASS, 3 FAIL, 2 SKIP (785 total)

@@ -11,7 +11,7 @@
         - {names: irq, location: [0, 42.5], layer: met3, size: [0.3, 0.6]}
 ```
 
-- A `location` places one exact pin, moved onto the nearest die edge and routing track; `pin-snap: false` keeps its centre.
+- A `location` places one exact pin, moved onto the nearest die edge and routing track; `pin-snap: false` keeps its centre. On a [rectilinear die](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/pnr/#build-a-rectilinear-block) the edges are the outline's.
 - Exact pins go first, and side and group rules skip them. When every signal port has an exact pin, `place_pins` is skipped.
 - A name that matches no port fails the run.
 - `pins-file` takes a planner's YAML or JSON list of exact pins and `floorplan.pins` entries.

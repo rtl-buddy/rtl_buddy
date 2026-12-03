@@ -34,20 +34,14 @@
       "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/pages/CONTRIBUTING.md"
     },
     {
-      "description": "Install the bundled agent skills, query version-matched local docs, and consume RTL Buddy's machine-readable command, graph, and log interfaces.",
+      "description": "Give a coding agent a hardware design brief and use RTL Buddy's bundled skills, local docs, and machine-readable results to follow the work from RTL to sign-off.",
       "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/agents/",
       "sections": [
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/agents/#find-design-context",
-          "slug": "find-design-context",
-          "title": "Find design context",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/agents/find-design-context.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/agents/#use-the-mcp-server",
-          "slug": "use-the-mcp-server",
-          "title": "Use the MCP server",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/agents/use-the-mcp-server.md"
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/agents/#start-from-a-design-brief",
+          "slug": "start-from-a-design-brief",
+          "title": "Start from a design brief",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/agents/start-from-a-design-brief.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/agents/#bundled-agent-skills",
@@ -84,6 +78,18 @@
           "slug": "read-event-logs",
           "title": "Read event logs",
           "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/agents/read-event-logs.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/agents/#find-design-context",
+          "slug": "find-design-context",
+          "title": "Find design context",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/agents/find-design-context.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/agents/#use-the-mcp-server",
+          "slug": "use-the-mcp-server",
+          "title": "Use the MCP server",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/agents/use-the-mcp-server.md"
         }
       ],
       "slug": "agents",
@@ -118,7 +124,7 @@
       "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/pages/concepts/abv-simulation.md"
     },
     {
-      "description": "Discover AXI bundles, generate a simulation monitor, profile a trace, and inspect transactions with the AXI profiling workflow.",
+      "description": "Measure AXI throughput and latency from a simulation trace. Configure a design for profiling and inspect individual transactions in a notebook.",
       "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/concepts/axi-profile/",
       "sections": [
         {
@@ -128,16 +134,16 @@
           "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/concepts/axi-profile/install-the-profiler.md"
         },
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/concepts/axi-profile/#configure-model-outputs",
-          "slug": "configure-model-outputs",
-          "title": "Configure model outputs",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/concepts/axi-profile/configure-model-outputs.md"
-        },
-        {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/concepts/axi-profile/#run-the-profiling-pipeline",
           "slug": "run-the-profiling-pipeline",
           "title": "Run the profiling pipeline",
           "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/concepts/axi-profile/run-the-profiling-pipeline.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/concepts/axi-profile/#configure-model-outputs",
+          "slug": "configure-model-outputs",
+          "title": "Configure model outputs",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/concepts/axi-profile/configure-model-outputs.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/concepts/axi-profile/#discover-axi-bundles",
@@ -739,7 +745,7 @@
       "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/pages/concepts/fpv.md"
     },
     {
-      "description": "Build and query rtl_buddy's design knowledge graph, join test and coverage results, and use its CLI, MCP, and browser interfaces.",
+      "description": "Find which designs use a module and which tests cover a requirement. Build the design knowledge graph, refresh results, and explore it from the CLI, browser, or MCP.",
       "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/concepts/graph/",
       "sections": [
         {
@@ -826,7 +832,7 @@
       "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/pages/concepts/graph.md"
     },
     {
-      "description": "Render or query a model or testbench hierarchy, and find symbol definitions and references, with `rb hier`, `rb hier-query`, and the external `rtl-buddy-view` renderer, and render a checked set of views in CI with `rb hier-regression`.",
+      "description": "See how instances are nested or connected in your design or testbench. Use `rb hier` to generate diagrams, `rb hier-query` to find an instance or symbol, and `rb hier-regression` to check views in CI.",
       "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/concepts/hier/",
       "sections": [
         {
@@ -895,7 +901,7 @@
       "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/pages/concepts/hier.md"
     },
     {
-      "description": "Start and operate the rtl_buddy hub, connect browser and editor peers, switch designs, send commands, and diagnose connection or view failures.",
+      "description": "Open the schematic, graph, coverage, and area and power views in your browser. Connect Surfer and your editor, switch designs, and diagnose missing views or connections.",
       "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/concepts/hub/",
       "sections": [
         {
@@ -1039,7 +1045,7 @@
       "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/pages/concepts/mut.md"
     },
     {
-      "description": "Query saved synthesis and power artefacts by module and instance with rb phys or the hub's synth+power pane, from the physical model each run writes.",
+      "description": "Find which modules use the most cells or area and which instances use the most power. Compare saved synthesis and power runs with `rb phys` or the hub.",
       "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/concepts/phys/",
       "sections": [
         {
@@ -1275,6 +1281,12 @@
           "slug": "shape-the-floorplan",
           "title": "Shape the floorplan",
           "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/concepts/pnr/shape-the-floorplan.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/concepts/pnr/#build-a-rectilinear-block",
+          "slug": "build-a-rectilinear-block",
+          "title": "Build a rectilinear block",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/concepts/pnr/build-a-rectilinear-block.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/concepts/pnr/#place-macros",
@@ -2074,7 +2086,7 @@
       "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/pages/concepts/tool-check.md"
     },
     {
-      "description": "Open simulation and formal waveforms in Surfer, configure editor navigation, and use live signal annotation safely.",
+      "description": "Inspect a saved simulation or formal waveform in Surfer. Jump to RTL declarations and see values from the waveform cursor in your editor.",
       "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/concepts/wave/",
       "sections": [
         {
@@ -2227,7 +2239,7 @@
       "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/pages/development/bundled-skills.md"
     },
     {
-      "description": "Rules for concise, operational rtl_buddy documentation, including page types, content ownership, structure, review, and validation.",
+      "description": "Write RTL Buddy docs that help readers get started, complete a workflow, and look up exact behavior. Choose a page type, structure examples, and check the result.",
       "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/development/docs/",
       "sections": [
         {
@@ -2518,26 +2530,71 @@
       "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/pages/development/setup.md"
     },
     {
-      "description": "RTL Buddy runs Verilog and SystemVerilog simulation, regressions, formal verification, synthesis, place-and-route, sign-off, and power analysis from YAML.",
-      "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/",
+      "description": "Explore simulation waveforms, design diagrams, routed layouts, and the hub\u2019s connected browser and editor views on the RTL Buddy example project.",
+      "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/gui-features/",
       "sections": [
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/#supported-workflows",
-          "slug": "supported-workflows",
-          "title": "Supported workflows",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/index/supported-workflows.md"
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/gui-features/#look-at-the-waveform",
+          "slug": "look-at-the-waveform",
+          "title": "Look at the waveform",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/gui-features/look-at-the-waveform.md"
         },
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/#which-release-supports-my-workflow",
-          "slug": "which-release-supports-my-workflow",
-          "title": "Which release supports my workflow?",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/index/which-release-supports-my-workflow.md"
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/gui-features/#draw-the-hierarchy",
+          "slug": "draw-the-hierarchy",
+          "title": "Draw the hierarchy",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/gui-features/draw-the-hierarchy.md"
         },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/gui-features/#look-at-the-routed-layout",
+          "slug": "look-at-the-routed-layout",
+          "title": "Look at the routed layout",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/gui-features/look-at-the-routed-layout.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/gui-features/#browse-it-live-in-the-hub",
+          "slug": "browse-it-live-in-the-hub",
+          "title": "Browse it live in the hub",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/gui-features/browse-it-live-in-the-hub.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/gui-features/#annotate-your-editor",
+          "slug": "annotate-your-editor",
+          "title": "Annotate your editor",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/gui-features/annotate-your-editor.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/gui-features/#where-to-next",
+          "slug": "where-to-next",
+          "title": "Where to next?",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/gui-features/where-to-next.md"
+        }
+      ],
+      "slug": "gui-features",
+      "title": "GUI Features",
+      "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/pages/gui-features.md"
+    },
+    {
+      "description": "Get started with RTL Buddy, a command-line tool for running tests and building Verilog and SystemVerilog designs.",
+      "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/",
+      "sections": [
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/#start-here",
           "slug": "start-here",
           "title": "Start here",
           "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/index/start-here.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/#choose-a-workflow",
+          "slug": "choose-a-workflow",
+          "title": "Choose a workflow",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/index/choose-a-workflow.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/#work-with-an-agent",
+          "slug": "work-with-an-agent",
+          "title": "Work with an agent",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/index/work-with-an-agent.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/#reference",
@@ -2559,12 +2616,6 @@
           "slug": "install-and-verify",
           "title": "Install and verify",
           "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/install/install-and-verify.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/install/#dependency-types",
-          "slug": "dependency-types",
-          "title": "Dependency types",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/install/dependency-types.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/install/#external-tools-by-feature",
@@ -2595,6 +2646,12 @@
           "slug": "install-the-agent-skills",
           "title": "Install the agent skills",
           "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/install/install-the-agent-skills.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/install/#dependency-types",
+          "slug": "dependency-types",
+          "title": "Dependency types",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/install/dependency-types.md"
         }
       ],
       "slug": "install",
@@ -2888,6 +2945,12 @@
           "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/known-issues/openroads-legalizer-blocks-a-rotated-macros-unrotated-footprint.md"
         },
         {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/known-issues/#global-route-enters-a-rectilinear-blocks-inner-edge-pins-through-the-block",
+          "slug": "global-route-enters-a-rectilinear-blocks-inner-edge-pins-through-the-block",
+          "title": "Global route enters a rectilinear block's inner-edge pins through the block",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/known-issues/global-route-enters-a-rectilinear-blocks-inner-edge-pins-through-the-block.md"
+        },
+        {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/known-issues/#diamond-search-stays-on-for-the-rest-of-an-openroad-session",
           "slug": "diamond-search-stays-on-for-the-rest-of-an-openroad-session",
           "title": "Diamond search stays on for the rest of an OpenROAD session",
@@ -3160,9 +3223,27 @@
       "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/pages/migrations.md"
     },
     {
-      "description": "Run tests, regressions, synthesis, and randomized simulation in an existing RTL Buddy project.",
+      "description": "Create a repository from the RTL Buddy project template, set up its tools, and run your first simulation test.",
       "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/quickstart/",
       "sections": [
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/quickstart/#clone-your-repository",
+          "slug": "clone-your-repository",
+          "title": "Clone your repository",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/quickstart/clone-your-repository.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/quickstart/#set-up-the-project",
+          "slug": "set-up-the-project",
+          "title": "Set up the project",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/quickstart/set-up-the-project.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/quickstart/#run-your-first-test",
+          "slug": "run-your-first-test",
+          "title": "Run your first test",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/quickstart/run-your-first-test.md"
+        },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/quickstart/#run-tests",
           "slug": "run-tests",
@@ -4117,9 +4198,15 @@
       "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/pages/reference/yaml.md"
     },
     {
-      "description": "A command-by-command tour of what RTL Buddy produces on the template project, from a single test through regression, coverage, waveforms, CDC lint, formal proofs, mutation testing, synthesis, place-and-route, power, the hub's browser panes, Neovim annotations, and agent queries.",
+      "description": "Follow an example design through simulation, regression, coverage, formal checks, synthesis, place-and-route, and power analysis, then see how sign-off checks a chip layout.",
       "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/tour/",
       "sections": [
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/tour/#follow-along",
+          "slug": "follow-along",
+          "title": "Follow along",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/tour/follow-along.md"
+        },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/tour/#run-one-test",
           "slug": "run-one-test",
@@ -4139,18 +4226,6 @@
           "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/tour/measure-coverage.md"
         },
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/tour/#look-at-the-waveform",
-          "slug": "look-at-the-waveform",
-          "title": "Look at the waveform",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/tour/look-at-the-waveform.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/tour/#draw-the-hierarchy",
-          "slug": "draw-the-hierarchy",
-          "title": "Draw the hierarchy",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/tour/draw-the-hierarchy.md"
-        },
-        {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/tour/#lint-clock-domain-crossings",
           "slug": "lint-clock-domain-crossings",
           "title": "Lint clock-domain crossings",
@@ -4163,10 +4238,10 @@
           "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/tour/prove-properties.md"
         },
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/tour/#score-the-testbench-with-mutants",
-          "slug": "score-the-testbench-with-mutants",
-          "title": "Score the testbench with mutants",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/tour/score-the-testbench-with-mutants.md"
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/tour/#see-what-your-checks-catch",
+          "slug": "see-what-your-checks-catch",
+          "title": "See what your checks catch",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/tour/see-what-your-checks-catch.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/tour/#synthesize",
@@ -4187,85 +4262,67 @@
           "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/tour/analyze-power.md"
         },
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/tour/#profile-an-interconnect",
-          "slug": "profile-an-interconnect",
-          "title": "Profile an interconnect",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/tour/profile-an-interconnect.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/tour/#browse-it-live-in-the-hub",
-          "slug": "browse-it-live-in-the-hub",
-          "title": "Browse it live in the hub",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/tour/browse-it-live-in-the-hub.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/tour/#annotate-your-editor",
-          "slug": "annotate-your-editor",
-          "title": "Annotate your editor",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/tour/annotate-your-editor.md"
-        },
-        {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/tour/#ask-the-design-questions",
-          "slug": "ask-the-design-questions",
-          "title": "Ask the design questions",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/tour/ask-the-design-questions.md"
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/tour/#sign-off-a-chip-layout",
+          "slug": "sign-off-a-chip-layout",
+          "title": "Sign off a chip layout",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/tour/sign-off-a-chip-layout.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/tour/#where-to-next",
           "slug": "where-to-next",
-          "title": "Where to next",
+          "title": "Where to next?",
           "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/tour/where-to-next.md"
         }
       ],
       "slug": "tour",
-      "title": "Tour",
+      "title": "Features Tour",
       "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/pages/tour.md"
     },
     {
-      "description": "Take a chip from RTL to a GDS that wafer.space's GF180MCU shuttle accepts, using rtl_buddy alone and the project template's wafer.space example chip, through synthesis, pad ring P&R, seal ring and fill, sign-off with wafer.space's precheck, and gate-level simulation.",
+      "description": "Build wafer.space\u2019s example chip with rtl_buddy, check its layout before submission, and use the same pad ring and tests to start your own GF180MCU design.",
       "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/wafer-space/",
       "sections": [
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/wafer-space/#what-waferspace-accepts",
-          "slug": "what-waferspace-accepts",
-          "title": "What wafer.space accepts",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/wafer-space/what-waferspace-accepts.md"
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/wafer-space/#meet-the-example-chip",
+          "slug": "meet-the-example-chip",
+          "title": "Meet the example chip",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/wafer-space/meet-the-example-chip.md"
         },
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/wafer-space/#where-the-waferspace-facts-live",
-          "slug": "where-the-waferspace-facts-live",
-          "title": "Where the wafer.space facts live",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/wafer-space/where-the-waferspace-facts-live.md"
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/wafer-space/#set-up-the-template",
+          "slug": "set-up-the-template",
+          "title": "Set up the template",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/wafer-space/set-up-the-template.md"
         },
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/wafer-space/#set-up",
-          "slug": "set-up",
-          "title": "Set up",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/wafer-space/set-up.md"
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/wafer-space/#test-the-counter-at-its-pads",
+          "slug": "test-the-counter-at-its-pads",
+          "title": "Test the counter at its pads",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/wafer-space/test-the-counter-at-its-pads.md"
         },
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/wafer-space/#run-the-flow",
-          "slug": "run-the-flow",
-          "title": "Run the flow",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/wafer-space/run-the-flow.md"
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/wafer-space/#build-the-layout",
+          "slug": "build-the-layout",
+          "title": "Build the layout",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/wafer-space/build-the-layout.md"
         },
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/wafer-space/#what-done-looks-like",
-          "slug": "what-done-looks-like",
-          "title": "What done looks like",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/wafer-space/what-done-looks-like.md"
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/wafer-space/#check-the-gds-and-submit-it",
+          "slug": "check-the-gds-and-submit-it",
+          "title": "Check the GDS and submit it",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/wafer-space/check-the-gds-and-submit-it.md"
         },
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/wafer-space/#fix-an-antenna-violation",
-          "slug": "fix-an-antenna-violation",
-          "title": "Fix an antenna violation",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/wafer-space/fix-an-antenna-violation.md"
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/wafer-space/#start-your-own-design",
+          "slug": "start-your-own-design",
+          "title": "Start your own design",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/wafer-space/start-your-own-design.md"
         },
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/wafer-space/#make-it-your-own-design",
-          "slug": "make-it-your-own-design",
-          "title": "Make it your own design",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/wafer-space/make-it-your-own-design.md"
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/wafer-space/#where-to-next",
+          "slug": "where-to-next",
+          "title": "Where to next?",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/wafer-space/where-to-next.md"
         }
       ],
       "slug": "wafer-space",

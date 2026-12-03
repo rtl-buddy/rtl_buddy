@@ -4,9 +4,11 @@ description: Run multiple simulation suites from regression.yaml, filter by regr
 
 # Regressions
 
-A regression runs the suites in one manifest and combines their results. Select a regression level and run locally or in parallel.
+A regression runs tests from one or more suites and combines their results in one table. Use `regression.yaml` to list the suites. You can give quick and expensive tests different levels so one file serves both local checks and longer runs.
 
 ## Configure a regression
+
+Create a `regression.yaml` that lists each suite's `tests.yaml`. A suite is a group of tests that share that file.
 
 ```yaml
 rtl-buddy-filetype: reg_config
@@ -16,11 +18,11 @@ test-configs:
   - design/block_b/verif/tests.yaml
 ```
 
-Paths resolve from the directory containing `regression.yaml`. Each suite keeps its own artefacts and detailed log; the manifest directory receives the regression log and merged outputs. See [YAML Formats: regression.yaml](../reference/yaml.md#regressionyaml) for the schema.
+Write each suite path relative to `regression.yaml`. Look beside that file for the regression log and merged outputs. Each suite keeps its detailed log and artefacts beside its own `tests.yaml`. See [YAML Formats](../reference/yaml.md#regressionyaml) for the schema.
 
 ## Resolve the manifest
 
-An explicit config wins:
+Run `rb regression` from the project directory to use the default list of suites. To run a particular list, pass its path relative to your current directory.
 
 ```bash
 rb regression --reg-config path/to/regression.yaml
@@ -35,7 +37,7 @@ Other flow regressions follow the same order: explicit `-c`, then `./<flow>_regr
 
 ## Filter by regression level
 
-Tests whose `reglvl` falls in the inclusive range run; the rest report `SKIP`:
+Set a test's `reglvl` in `tests.yaml` to control which runs include it. Choose an upper level, or set both bounds to run only a band of tests. Tests within the inclusive range run. The rest report `SKIP`.
 
 ```bash
 rb regression --reg-level 2000
@@ -46,15 +48,17 @@ The default upper level is 0, so an unqualified regression runs only tests with 
 
 ## Reuse compilation
 
+Use `--share-build` when multiple tests use the same compile inputs. They can share one build even if they run with different simulator arguments.
+
 ```bash
 rb regression --share-build
 ```
 
-When tests share compile inputs this reuses one build. Reuse is reported once per build directory on the console, and each test's `compile.log` and the log file record their own. `--rebuild` compiles even when the stamp says the build is current. Verilator, VCS, Icarus and xezim support sharing; see [Sharing compiled builds](tests.md#sharing-compiled-builds-across-tests) for invalidation and limits.
+The console reports reuse once per build directory. Check a test's `compile.log` to see whether that test reused a build. Use `--rebuild` to force recompilation. Verilator, VCS, Icarus and xezim support sharing. See [Sharing compiled builds](tests.md#sharing-compiled-builds-across-tests) for what triggers a rebuild.
 
 ## Replay a seeded regression
 
-One master seed reproduces every selected test's runtime seed:
+Save the master seed from the run summary so you can reproduce every selected test's random seed.
 
 ```bash
 rb regression --master-seed 20260914
@@ -92,7 +96,7 @@ Each run gets its own tree, lock, log and results overlay under `artefacts/.runs
 
 ## Read the results summary
 
-A regression prints test rows, metadata, and a verdict tally to stderr:
+Find the `Results:` line below the table to see how many tests passed, failed, or were skipped. The test rows above it name the suite and test for each result. The console report goes to stderr.
 
 ```text
 Results: 780 PASS, 3 FAIL, 2 SKIP (785 total)

@@ -1,5 +1,7 @@
 ## Run with randomized seeds
 
+Use a new seed to exercise another input sequence. Replay a saved seed to investigate a failure.
+
 ```bash
 rb test smoke --rnd-new
 rb test smoke --rnd-last

@@ -124,7 +124,7 @@
       "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/concepts/abv-simulation.md"
     },
     {
-      "description": "Discover AXI bundles, generate a simulation monitor, profile a trace, and inspect transactions with the AXI profiling workflow.",
+      "description": "Measure AXI throughput and latency from a simulation trace. Configure a design for profiling and inspect individual transactions in a notebook.",
       "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/axi-profile/",
       "sections": [
         {
@@ -134,16 +134,16 @@
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/axi-profile/install-the-profiler.md"
         },
         {
-          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/axi-profile/#configure-model-outputs",
-          "slug": "configure-model-outputs",
-          "title": "Configure model outputs",
-          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/axi-profile/configure-model-outputs.md"
-        },
-        {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/axi-profile/#run-the-profiling-pipeline",
           "slug": "run-the-profiling-pipeline",
           "title": "Run the profiling pipeline",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/axi-profile/run-the-profiling-pipeline.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/axi-profile/#configure-model-outputs",
+          "slug": "configure-model-outputs",
+          "title": "Configure model outputs",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/axi-profile/configure-model-outputs.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/axi-profile/#discover-axi-bundles",
@@ -745,7 +745,7 @@
       "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/concepts/fpv.md"
     },
     {
-      "description": "Build and query rtl_buddy's design knowledge graph, join test and coverage results, and use its CLI, MCP, and browser interfaces.",
+      "description": "Find which designs use a module and which tests cover a requirement. Build the design knowledge graph, refresh results, and explore it from the CLI, browser, or MCP.",
       "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/graph/",
       "sections": [
         {
@@ -832,7 +832,7 @@
       "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/concepts/graph.md"
     },
     {
-      "description": "Render or query a model or testbench hierarchy, and find symbol definitions and references, with `rb hier`, `rb hier-query`, and the external `rtl-buddy-view` renderer, and render a checked set of views in CI with `rb hier-regression`.",
+      "description": "See how instances are nested or connected in your design or testbench. Use `rb hier` to generate diagrams, `rb hier-query` to find an instance or symbol, and `rb hier-regression` to check views in CI.",
       "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/hier/",
       "sections": [
         {
@@ -901,7 +901,7 @@
       "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/concepts/hier.md"
     },
     {
-      "description": "Start and operate the rtl_buddy hub, connect browser and editor peers, switch designs, send commands, and diagnose connection or view failures.",
+      "description": "Open the schematic, graph, coverage, and area and power views in your browser. Connect Surfer and your editor, switch designs, and diagnose missing views or connections.",
       "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/hub/",
       "sections": [
         {
@@ -1045,7 +1045,7 @@
       "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/concepts/mut.md"
     },
     {
-      "description": "Query saved synthesis and power artefacts by module and instance with rb phys or the hub's synth+power pane, from the physical model each run writes.",
+      "description": "Find which modules use the most cells or area and which instances use the most power. Compare saved synthesis and power runs with `rb phys` or the hub.",
       "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/phys/",
       "sections": [
         {
@@ -1281,6 +1281,12 @@
           "slug": "shape-the-floorplan",
           "title": "Shape the floorplan",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr/shape-the-floorplan.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#build-a-rectilinear-block",
+          "slug": "build-a-rectilinear-block",
+          "title": "Build a rectilinear block",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/pnr/build-a-rectilinear-block.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#place-macros",
@@ -2080,7 +2086,7 @@
       "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/pages/concepts/tool-check.md"
     },
     {
-      "description": "Open simulation and formal waveforms in Surfer, configure editor navigation, and use live signal annotation safely.",
+      "description": "Inspect a saved simulation or formal waveform in Surfer. Jump to RTL declarations and see values from the waveform cursor in your editor.",
       "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/wave/",
       "sections": [
         {
@@ -2937,6 +2943,12 @@
           "slug": "openroads-legalizer-blocks-a-rotated-macros-unrotated-footprint",
           "title": "OpenROAD's legalizer blocks a rotated macro's unrotated footprint",
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/known-issues/openroads-legalizer-blocks-a-rotated-macros-unrotated-footprint.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/known-issues/#global-route-enters-a-rectilinear-blocks-inner-edge-pins-through-the-block",
+          "slug": "global-route-enters-a-rectilinear-blocks-inner-edge-pins-through-the-block",
+          "title": "Global route enters a rectilinear block's inner-edge pins through the block",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/known-issues/global-route-enters-a-rectilinear-blocks-inner-edge-pins-through-the-block.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/known-issues/#diamond-search-stays-on-for-the-rest-of-an-openroad-session",

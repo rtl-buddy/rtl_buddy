@@ -1,6 +1,6 @@
 ## Local docs access
 
-The wheel includes the docs for its installed version, so they work offline and match the running release:
+`rb docs list` and `rb docs show` work offline and read the documentation shipped with the installed version of RTL Buddy.
 
 ```bash
 rb docs list

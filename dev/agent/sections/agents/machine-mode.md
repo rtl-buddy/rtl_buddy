@@ -1,13 +1,13 @@
 ## Machine mode
 
-Pass `--machine` before the subcommand:
+To read results in a script or agent, pass `--machine` before the subcommand. Run `test` from the suite containing `tests.yaml` and `regression` from the project root for these examples.
 
 ```bash
 rb --machine test basic
 rb --machine regression -c regression.yaml
 ```
 
-Supported commands print one JSON result to stdout and render plain stderr. File logs use JSON Lines. Python hook stdout becomes `hook.stdout` events; redirect child-process stdout to protect the result. See [Hook execution context](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/plugins/#handle-hook-execution-context).
+For commands that support machine mode, read one JSON result from stdout and progress messages from plain stderr. File logs use JSON Lines, with one event on each line. Python hook stdout becomes `hook.stdout` events. Redirect stdout from child processes started by a hook to keep the command result parseable. [Hook execution context](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/plugins/#handle-hook-execution-context)
 
 Stderr summaries omit `PASS`, `SKIP`, and `XFAIL` rows but tally every verdict. Stdout results and the log's `summary` event retain all rows and counts. Human mode shows all rows unless `--print-failures-only` is set.
 

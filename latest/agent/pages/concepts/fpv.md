@@ -4,17 +4,17 @@ description: Configure and run SymbiYosys formal verification, choose a SystemVe
 
 # Formal property verification
 
-`rb fpv` builds a SymbiYosys (sby) job from a model filelist, optional constraints and SystemVerilog properties, runs it, and reports a verdict, logs and a counterexample VCD when one exists.
+Use `rb fpv` to check a rule about your design, such as whether a full FIFO can accept another write. You supply the design, SystemVerilog properties, and any constraints on its inputs or starting state. SymbiYosys checks the modeled behavior and reports a verdict. If it finds a trace that violates the property, you can inspect that counterexample as a waveform.
 
 ## Install the formal toolchain
 
-Install `sby` and at least one solver, then run `rb tool-check --required-for fpv`. The [OSS CAD Suite](https://github.com/YosysHQ/oss-cad-suite-build/releases) bundles Yosys, SymbiYosys and solvers. [rtl-buddy-tools](https://github.com/rtl-buddy/rtl-buddy-tools) builds SymbiYosys, Yices, Boolector and Z3 at pinned versions for macOS and Linux. Otherwise follow the upstream SymbiYosys instructions and put a solver such as Yices, Z3, Boolector or ABC on `PATH`.
+Install SymbiYosys (`sby`) and at least one solver. The [OSS CAD Suite](https://github.com/YosysHQ/oss-cad-suite-build/releases) includes Yosys, SymbiYosys, and solvers. For pinned builds on macOS and Linux, see [rtl-buddy-tools](https://github.com/rtl-buddy/rtl-buddy-tools).
 
-Only the `sby` backend is supported. If it is not on `PATH`, set its absolute path in `cfg-fpv-tools`.
+If you install the tools separately, put `sby` and a solver such as Yices, Z3, Boolector, or ABC on `PATH`. Use `rb tool-check --explain sby` to check SymbiYosys and check the solver your run uses, for example `rb tool-check --explain yices`. To use a copy of SymbiYosys outside `PATH`, set its absolute path in `cfg-fpv-tools`.
 
 ## Configure `fpv.yaml`
 
-Each entry names a model, a proof mode and the property inputs:
+Put one entry in `fpv.yaml` for each check you want to run. The example uses bounded model checking (`bmc`) to check the FIFO properties up to a depth of 32.
 
 ```yaml
 rtl-buddy-filetype: fpv_config
@@ -35,7 +35,7 @@ verifications:
 ```
 
 - Paths are relative to `fpv.yaml`.
-- Modes are `bmc`, `prove`, `cover` and `live`.
+- Choose `bmc` to check assertions up to `depth`, `prove` to try to establish that they hold without that bound, `cover` to look for a trace that reaches a condition, or `live` to check that an event eventually occurs.
 - `top` defaults to the model's root module, `depth` to 20 and `engines` to `smtbmc yices`.
 - `properties` may be omitted when assertions live in RTL under `` `ifdef FORMAL ``. Both frontends define `FORMAL`.
 
@@ -80,6 +80,8 @@ endmodule
 
 ## Run formal verification
 
+From the directory containing `fpv.yaml`, run `rb fpv`. From the project directory, pass `-c` to select the file, then name or list the checks. The last command runs a list of suites from a regression file.
+
 ```bash
 rb fpv
 rb fpv demo_fpv_fifo -c fpv/demo_fifo/fpv.yaml
@@ -87,18 +89,19 @@ rb fpv -c fpv/demo_fifo/fpv.yaml --list
 rb fpv-regression -c fpv_regression.yaml -l 1000
 ```
 
-The summary shows the verdict, mode, depth, engines, engine result mix, runtime and counterexample path. sby gives no per-assertion verdicts; per-engine status is the finest detail.
+Look for `PASS` in the summary. The table also shows the mode, depth, engines, per-engine results, runtime, and counterexample path. SymbiYosys reports verdict details per engine.
 
-A run passes when sby reports `PASS`. `FAIL`, `UNKNOWN`, `ERROR` or a nonzero exit fails it. In a regression, an entry above the selected level is `SKIP`.
+A `FAIL`, `UNKNOWN`, `ERROR`, or nonzero exit from SymbiYosys fails the run. In a regression, an entry above the selected level is `SKIP`.
 
 In `mode: prove`, an `UNKNOWN` whose engine passed the base case and failed the induction step is graded as the proof's verdict, `induction failed: ...`: no counterexample within `depth`, but the property is not k-inductive. Any other `UNKNOWN`, a timeout or an `ERROR` is a tool failure.
 
 ## Check proof quality
 
-A green verdict can come from unreachable antecedents, unused logic or over-strong assumptions. Keep the default analyses on and run a negative check.
+After a run passes, check that the result covers the behavior you intended to verify. For example, a rule that says what must happen after a request can pass if the constraints prevent every request. Keep the default analyses on and check that the properties catch a deliberate mistake.
 
-- **Cone of influence (COI).** With `coi: true` (default), the summary reports the fraction of design cells that can affect at least one assertion, and how many assumptions are disconnected from every assertion. A disconnected assumption constrains nothing that is checked; a connected one is not necessarily needed. Missing Yosys or an analysis error warns and leaves COI unavailable without changing the verdict.
-- **Vacuity.** Default on for `bmc` and `prove`, off for `cover` and `live`; override with `vacuity: false`. rtl_buddy runs a cover for each single-line `|->` or `|=>` antecedent and reports unreached antecedents as vacuous, meaning the assertion never fired. Missing results are unknown. The covers run as a separate sby `cover` task. Its engines come from `vacuity_engines:`, which defaults to the `smtbmc` entries of `engines:`, else `smtbmc yices`. A `prove` entry on `abc pdr` therefore keeps its vacuity check, since `abc pdr` cannot run covers.
+- The cone of influence (COI) tells you which design cells can affect an assertion. With `coi: true` (the default), the summary reports the fraction of those cells and counts assumptions that are disconnected from every assertion. A disconnected assumption has no effect on the checks, and a connected one may still be unnecessary. Missing Yosys or a failed analysis warns and leaves COI unavailable. The proof verdict stays the same.
+- The vacuity check asks whether a rule's starting condition, its antecedent, can occur. RTL Buddy runs a cover for each single-line `|->` or `|=>` antecedent. An antecedent the cover does not reach is reported as vacuous. Missing results are unknown. This check is on by default for `bmc` and `prove`, and off for `cover` and `live`. Set `vacuity: false` to turn it off for a run.
+- The vacuity covers run as a separate sby `cover` task. Set `vacuity_engines:` to choose its engines. The default is the `smtbmc` entries in `engines:` or, if there are none, `smtbmc yices`. This lets a run that uses `abc pdr` to prove properties run the covers with a different engine.
 - **Negative check.** Mutate the RTL, or strengthen a property beyond the design guarantee, and confirm the expected assertion fails. [Mutation testing](mut.md) automates this across a suite.
 
 ## Debug `UNKNOWN` from `prove`
@@ -169,7 +172,7 @@ A reduced proof covers only that configuration. Keep a full-size run at a feasib
 
 ## Inspect artefacts and counterexamples
 
-Output goes to `<fpv.yaml dir>/artefacts/<run>/` (see [Execution Context](execution-context.md)):
+Start with `fpv.log` for a failing run. If the summary names a counterexample, open its trace to see which inputs and states reached the failure. Find both under `<fpv.yaml dir>/artefacts/<run>/`. See [Execution Context](execution-context.md) for how paths resolve.
 
 | File | Contents |
 |---|---|

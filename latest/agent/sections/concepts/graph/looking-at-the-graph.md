@@ -1,6 +1,6 @@
 ## Looking at the Graph
 
-Serve the pane through the hub and open `http://127.0.0.1:<http_port>/gph`:
+To browse the graph instead of reading it in the terminal, start the hub from the project root and open `/gph` at the printed URL.
 
 ```bash
 rb graph build
@@ -8,7 +8,7 @@ rb graph results
 rb hub start --serve-viewer
 ```
 
-The pane rereads the graph and overlay on reload. It can tint design nodes with joined coverage, or module nodes with physical heat. Clicking a node focuses the schematic or opens the source in a connected editor. Focus a node from a script with:
+Reload after rebuilding the graph or refreshing results. Use the coverage overlay to color design nodes by coverage or `heat` to color modules by a physical metric. Select a node to focus the connected schematic or open its source in a connected editor. To focus a node from a script, send its ID.
 
 ```bash
 rb hub send graph-focus module:dma_engine

@@ -1,6 +1,6 @@
 ## Replay a seeded regression
 
-One master seed reproduces every selected test's runtime seed:
+Save the master seed from the run summary so you can reproduce every selected test's random seed.
 
 ```bash
 rb regression --master-seed 20260914

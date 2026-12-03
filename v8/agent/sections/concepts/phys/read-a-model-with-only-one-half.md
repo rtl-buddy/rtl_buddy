@@ -1,8 +1,8 @@
 ## Read a model with only one half
 
-A synthesis fills the model's `modules` half and a power run fills its `instances` half. The halves meet in one artefact directory, for the same top and netlist, in either order. To pair them, set `phys-run: <synth run>` in `power.yaml` so the power run publishes beside that synthesis. See [Pair the model with a synthesis run](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/power/#pair-the-model-with-a-synthesis-run), [Synthesis](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/synthesis/#inspect-artefacts) and [Power Analysis](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/power/#inspect-artefacts).
+Synthesis supplies cells and area by module in `modules`. Power analysis supplies power by instance in `instances`. To see both for the same top and netlist in one directory, set `phys-run: <synth run>` in `power.yaml` so power analysis saves its results beside that synthesis. The results can arrive in either order. [Pair the model with a synthesis run](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/power/#pair-the-model-with-a-synthesis-run) · [Synthesis artefacts](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/synthesis/#inspect-artefacts) · [Power artefacts](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/power/#inspect-artefacts)
 
-With one half absent, every verb still answers from the half present and names the command that produces the other.
+If you have only one set of results, the commands report what is available and name the command that produces the rest.
 
 - The merge requires both halves to record the same netlist sha256. When it refuses, the power run warns and publishes its half alone; rerun the synthesis in that directory to pair them.
 - A power half from a routed database (`netlist-source: pnr`) has no netlist to hash and cannot be paired. Synthesise, then rerun `rb power` on the netlist the synthesis wrote.

@@ -1,23 +1,15 @@
 ## Run one test
 
-A test is one named entry in a suite's `tests.yaml`. RTL Buddy resolves the model filelist, compiles, simulates, and grades the log.
+The `basic` test checks that the ALU gives the expected result for each operation. RTL Buddy reads the test from `tests.yaml`, builds the simulation, and reports the result.
 
 ```bash
-cd verif/demo_tiny_alu
-uv run rb test basic
+uv run rb test basic -c verif/demo_tiny_alu/tests.yaml
 ```
 
-```text
-Compiling basic
-Running simulation basic
-      Test Results Summary
-┏━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━┓
-┃ Test  ┃ Result ┃ Description ┃
-┡━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━┩
-│ basic │ PASS   │ (nwrn=  0)  │
-└───────┴────────┴─────────────┘
-       Builder: verilator
-   Results: 1 PASS (1 total)
-```
+Look for `basic` marked `PASS` in the results table.
 
-Artefacts land beside `tests.yaml` under `artefacts/basic/`: the compile and simulation logs, the FST trace, the generated filelist, and a `result.json` that records the verdict, builder, and run token. See [Tests](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/tests/).
+| Test | Result |
+| --- | --- |
+| `basic` | `PASS` |
+
+If it fails, start with the compile or simulation log in `verif/demo_tiny_alu/artefacts/basic/`. The same directory holds the trace you can open in the [waveform viewer](https://rtl-buddy.github.io/rtl_buddy/latest/gui-features/#look-at-the-waveform). [Tests](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/tests/)

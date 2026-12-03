@@ -1,5 +1,7 @@
 ## Interpret results
 
+Read the result next to each test name. If a test reports `FAIL`, the description helps you decide whether to open the compile log or the simulation log.
+
 | Status | Meaning |
 | --- | --- |
 | `PASS` | Simulation completed with a passing transcript, UVM or cocotb verdict |

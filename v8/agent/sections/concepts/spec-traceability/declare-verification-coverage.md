@@ -1,6 +1,6 @@
 ## Declare verification coverage
 
-List coverage item IDs under `covers` on simulation tests:
+In `tests.yaml`, put the IDs a test is meant to check under `covers`.
 
 ```yaml
 tests:
@@ -11,7 +11,7 @@ tests:
     covers: [MYBLK-COV-01, MYBLK-COV-02]
 ```
 
-Formal verifications use the same field:
+In `fpv.yaml`, use the same field on a proof. Declare the item ID in the spec first, such as `MYBLK-COV-03` for the safety property in this example.
 
 ```yaml
 verifications:

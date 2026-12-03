@@ -14,7 +14,7 @@ runs:
 - It forces `--gds` with `gds-mode: strict`, so it needs KLayout and `klayout-tech`. `abstract: {gds: false}` publishes no GDS, records `null` in the manifest and leaves stream-out to `--gds`.
 - It needs a single-corner platform.
 - It turns on `buffer-ports`, so each port has one buffer and the abstract's pin load does not depend on the internals. Set the platform's `port-buffer`; on sky130hd OpenROAD otherwise picks a delay cell.
-- The abstract LEF blocks every layer the block uses over its whole area. `abstract: {bloat: 0}` writes real shapes and a number grows them; `feedthrough-layers: [met4]` writes real shapes on those layers only, so the parent can route across. Check the parent's DRCs after changing it.
+- The abstract LEF blocks every layer the block uses over its whole area, its outline on a [rectilinear block](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/pnr/#build-a-rectilinear-block). `abstract: {bloat: 0}` writes real shapes and a number grows them; `feedthrough-layers: [met4]` writes real shapes on those layers only, so the parent can route across. Check the parent's DRCs after changing it.
 - A parent's `rb power` sees the block as 0 W; run `rb power` on the block.
 
 The parent's top straps cross the block and drop vias onto its supply pins, so the block must leave the top layer free:

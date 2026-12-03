@@ -3,8 +3,8 @@
 The floorplan sets the die and core and keeps cells out of chosen areas.
 
 - `floorplan.utilization` (no default), `aspect` (default 1.0) and `core-margin` (default 1.0 µm) size the die from the netlist's cell area.
-- `die-area` and `core-area`, set together as `[x0, y0, x1, y1]` µm, fix it exactly and exclude those three.
-- `core-cutouts` carves rectangles out of the core for an L- or T-shaped core. They block cells, rows, taps and macros, not routing; the die stays rectangular. Lower `utilization` to leave room for them.
+- `die-area` and `core-area`, set together as `[x0, y0, x1, y1]` µm, fix it exactly and exclude those three. Either may instead be an outline, for an L- or T-shaped block; see [Build a rectilinear block](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/pnr/#build-a-rectilinear-block).
+- `core-cutouts` carves rectangles out of the core. They block cells, rows, taps and macros, not routing, and the die keeps its shape. Lower `utilization` to leave room for them.
 
 `floorplan.blockages` keep standard cells out of rectangles (die µm) and need OpenROAD 26Q1:
 

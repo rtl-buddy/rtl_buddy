@@ -1,5 +1,5 @@
-## Where to next
+## Where to next?
 
-- [Installation](https://rtl-buddy.github.io/rtl_buddy/v8/install/) installs RTL Buddy and maps each section above to the external tools it needs.
-- [Quick Start](https://rtl-buddy.github.io/rtl_buddy/v8/quickstart/) runs the same commands in your own project.
-- [Root Config](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/root-config/) and [Tests](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/tests/) show the YAML behind the first three sections.
+- [Quick Start](https://rtl-buddy.github.io/rtl_buddy/v8/quickstart/) walks you through running the first test and finding its results.
+- Explore the waveform viewer, schematics, hub, and editor links in [GUI Features](https://rtl-buddy.github.io/rtl_buddy/v8/gui-features/).
+- Give an agent a design brief and use the same commands to build and check the design. [Agent workflows](https://rtl-buddy.github.io/rtl_buddy/v8/agents/#start-from-a-design-brief)

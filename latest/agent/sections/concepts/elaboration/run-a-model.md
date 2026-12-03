@@ -1,6 +1,6 @@
 ## Run a model
 
-Install the optional Python frontend, list the models, then run one:
+From your project directory, install the `elab` extra for the pyslang parser. Use `--list` to find model names and select one. The example checks the model named `core`.
 
 ```bash
 uv add "rtl_buddy[elab]"
@@ -8,7 +8,9 @@ rb --machine elab --list -c design/models.yaml
 rb --machine elab core -c design/models.yaml
 ```
 
-A bare run uses the model's `filelist` and elaborates `model.top`, or the model name if `top` is unset. Add a named profile only when a gate needs different sources, defines, parameters, compatibility options, resources, or top:
+A successful run reports `PASS`. Its files are under `artefacts/elab/` beside `models.yaml`. A run without `--profile` uses the model's `filelist` and elaborates `model.top`, or the model name if `top` is unset.
+
+Add a named profile in `models.yaml` to check a particular variant, such as a different parameter value or extra sources. A profile can also set its own defines, compatibility options, resources, or top.
 
 ```yaml
 rtl-buddy-filetype: model_config

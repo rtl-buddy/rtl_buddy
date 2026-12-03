@@ -1,9 +1,18 @@
 ## Read the model a run produced
 
-Every synthesis and power run writes `phys-model.json` and `phys-manifest.json` into an artefact directory: its own, or the one a power run's `phys-run:` names. Without an override, `rb phys` reads the newest `phys-manifest.json` under the project root. Discovery and `rb phys runs` skip `artefacts/.runs/`, so read a [`rb power --run-tag`](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/power/#read-a-tagged-pr-run) run with `--phys-dir <power-dir>/artefacts/.runs/<tag>/<run>`.
+After running synthesis or power analysis, open its summary from the project root.
 
 ```bash
 rb phys summary
+```
+
+Look for the design totals and the rankings by cell count and power. If no manifest was found, run `rb synth` or `rb power` on your design, or point `rb phys` at an existing run directory.
+
+These runs write `phys-model.json` and `phys-manifest.json` into the run’s artefact directory or the directory selected by the power run’s `phys-run:`. By default, `rb phys` reads the newest manifest under the project root. Automatic discovery and `rb phys runs` skip `artefacts/.runs/`. To inspect a run made with `rb power --run-tag`, pass `--phys-dir <power-dir>/artefacts/.runs/<tag>/<run>`. [Read a tagged P&R run](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/power/#read-a-tagged-pr-run)
+
+Narrow the result to one module, instance, or run, or choose which rankings to print.
+
+```bash
 rb phys summary --limit 0 --instances-limit none
 rb phys module sub
 rb phys instance u_sub
@@ -14,4 +23,4 @@ rb phys summary --phys-dir verif/blk/artefacts/nightly
 - `module` reports one module's cells and area, then its instances and their power. The name may be an RTL module (synthesis half) or a Liberty cell (power half); see [What the module join can answer](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/phys/#what-the-module-join-can-answer).
 - `instance` reports one instance's power. A path that names a subtree lists the leaves under it, hottest first, and rolls them up. `u_sub.u_leaf` and `u_sub/u_leaf` name the same instance.
 
-`--phys-dir` selects an artefact directory and `--manifest` names the manifest directly. `--manifest` wins over `--phys-dir`, which wins over discovery.
+`--phys-dir` selects an artefact directory and `--manifest` names the manifest directly. RTL Buddy uses `--manifest` first, then `--phys-dir`, then automatic discovery.

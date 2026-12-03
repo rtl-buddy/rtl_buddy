@@ -1,6 +1,6 @@
 ## Inspect artefacts
 
-A run writes to `artefacts/<test>/`; repeated runs use `run-NNNN/` subdirectories.
+Open `artefacts/<test>/` beside `tests.yaml` to find the logs and inputs for one test. Repeated runs put each iteration's results in its own `run-NNNN/` subdirectory.
 
 - `test.log`, `test.err`: simulator output.
 - `test.randseed`: resolved seed.

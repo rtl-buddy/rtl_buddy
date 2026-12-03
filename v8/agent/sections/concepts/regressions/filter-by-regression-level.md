@@ -1,6 +1,6 @@
 ## Filter by regression level
 
-Tests whose `reglvl` falls in the inclusive range run; the rest report `SKIP`:
+Set a test's `reglvl` in `tests.yaml` to control which runs include it. Choose an upper level, or set both bounds to run only a band of tests. Tests within the inclusive range run. The rest report `SKIP`.
 
 ```bash
 rb regression --reg-level 2000
