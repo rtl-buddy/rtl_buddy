@@ -4,7 +4,7 @@ description: Get started with RTL Buddy, a command-line tool for running tests a
 
 # RTL Buddy
 
-RTL Buddy runs the tools you use to test and build a Verilog or SystemVerilog design. It reads your project's YAML files, runs the tools they name, and saves the logs and results. You can use the same commands on your machine and in continuous integration (CI).
+RTL Buddy runs the tools you use to test and build a Verilog or SystemVerilog design. Define your tests, tools, and build settings in YAML and keep those files under version control alongside your RTL. You can review and update the settings with the design and repeat the same runs on your machine or in continuous integration (CI).
 
 ## Start here
 
