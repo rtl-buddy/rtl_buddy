@@ -990,15 +990,15 @@ runs:
 | `floorplan.utilization` | Required without `die-area` | Fraction of the core area the cells fill. `initialize_floorplan` has no default |
 | `floorplan.aspect` | 1.0 | Die aspect ratio |
 | `floorplan.core-margin` | 1.0 | Core-to-die margin in µm, as ORFS |
-| `floorplan.die-area`, `floorplan.core-area` | — | `[x0, y0, x1, y1]` in µm, or an outline `[[x, y], ...]` of at least four vertices with horizontal and vertical edges; set together, core inside die. Exclude the three keys above. See [Build a rectilinear block](../concepts/pnr.md#build-a-rectilinear-block) |
-| `floorplan.core-cutouts` | — | Rectangles removed from the core; no macro may overlap one |
+| `floorplan.die-area`, `floorplan.core-area` | — | `[x0, y0, x1, y1]` in µm, or an outline `[[x, y], ...]` of at least four vertices with horizontal and vertical edges. Set both, with the core inside the die. Omit the three keys above. [Build a rectilinear block](../concepts/pnr.md#build-a-rectilinear-block) |
+| `floorplan.core-cutouts` | — | Rectangles to remove from placement. With explicit `core-area`, each cut-out must lie inside it. No macro may overlap one |
 | `floorplan.blockages` | — | Placement blockages; see below |
 | `floorplan.macros`, `floorplan.macros-file` | — | Per-macro directives, inline or from a YAML or JSON file; see below |
 | `floorplan.macro-snap` | `true` | `false` keeps macro locations off the site and row grid |
 | `floorplan.pins`, `floorplan.pins-file` | — | Pin constraints, inline or from a YAML or JSON file; see below |
 | `floorplan.pin-snap` | `true` | `false` keeps exact pin centres instead of moving them to the die edge and a track |
 | `floorplan.pins-complete` | `false` | `true` fails the run when a signal port has no entry, more than one exact pin, or no exact pin and several side or group rules |
-| `floorplan.pad-ring` | — | `south`, `east`, `north`, `west`: each a list of pad instance names along that die edge, in order of increasing x (south, north) or y (east, west), named as the netlist names them without backslashes. Every pad of the netlist must be listed exactly once. Needs `die-area`, `core-area` and the PDK's `pad-ring`; excludes `floorplan.pins`, `pins-file`, `pins-complete`, `pin-constraints`, `buffer-ports` and `harden`. See [Place a pad ring](../concepts/pnr.md#place-a-pad-ring) |
+| `floorplan.pad-ring` | — | `south`, `east`, `north`, `west`: each a list of pad instance names along that die edge, in order of increasing x (south, north) or y (east, west), named as the netlist names them without backslashes. Every pad of the netlist must be listed exactly once. Needs rectangular `die-area` and `core-area` and the PDK's `pad-ring`. Excludes `floorplan.pins`, `pins-file`, `pins-complete`, `pin-constraints`, `buffer-ports` and `harden`. [Place a pad ring](../concepts/pnr.md#place-a-pad-ring) |
 | `reglvl` | 0 | Regression level: an integer, or a map of tool name to level with an optional `default` |
 | `xfail`, `xfail_strict`, `xfail_match` | — | [Expected failures](../concepts/expected-failures.md) |
 | `tool_overrides` | — | Accepted, unused |
@@ -1021,7 +1021,7 @@ Only one entry may set each key for a macro.
 
 Each `floorplan.pins` entry has `names` (a name or glob, or a list) and one of:
 
-- `side`: `left`, `right`, `top` or `bottom`, with optional `start` and `end` in die µm along that edge. Not on an outline `die-area`.
+- `side`: `left`, `right`, `top` or `bottom`, with optional `start` and `end` in die µm along that edge. Requires a rectangular die.
 - `group: true`, with optional `order: true`, alone or with a `side`.
 - `location: [x, y]`: the centre of one pin in die µm, with optional `layer` and `size: [width, height]`.
 
@@ -1082,7 +1082,7 @@ runs:
 | `xfail` / `xfail_strict` | Default false | [Expected-failure handling](../concepts/expected-failures.md#choose-strictness) |
 | `xfail_match` | Optional regex | The failure an `xfail`/`xfail_strict` marker expects; a `FAIL` that does not match stays `FAIL`. Requires a marker |
 
-A P&R source reads the routed ODB and estimates parasitics from global routing. A synthesis source reads the generated netlist. Without `phys-run`, the physical model is written into this run's own `artefacts/<name>/`, so it merges with a synthesis run's half only when both write there.
+A P&R source reads the routed ODB and uses the extracted SPEF when available, otherwise it estimates parasitics from global routing. A synthesis source reads the generated netlist. Without `phys-run`, the physical model is written into this run's own `artefacts/<name>/`, so it merges with a synthesis run's half only when both write there.
 
 Hard-macro Liberty is inherited from the run this one reads: a `pnr` source takes the P&R entry's `lib-paths`, and a `synth` source takes the synthesis entry's `lib-paths` and `lef-paths`. `lib-paths` here adds to that list. A configured file that is not on disk fails the run before OpenROAD starts. See [Power Analysis](../concepts/power.md), [Pair the model with a synthesis run](../concepts/power.md#pair-the-model-with-a-synthesis-run), and [Give hard macros a library](../concepts/power.md#give-hard-macros-a-library).
 
