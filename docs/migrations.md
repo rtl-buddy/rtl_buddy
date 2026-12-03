@@ -116,7 +116,7 @@ Remove the key or correct its spelling. A `pnr.yaml` error stops `rb pnr`. A `cf
 
 ### The routed DEF must keep located macros and exact pins
 
-A run with a located macro or an exact pin compares them with the routed DEF and fails with `fail_stage: routed_check` when one moved; `xfail:` does not excuse it. In v6 nothing compared them, so a run whose `pin-constraints` file or platform hook moved a located macro or an exact pin passed. Remove the conflicting placement or the floorplan entry. See [Place IO pins](concepts/pnr-floorplan.md#place-io-pins).
+A run with a located macro or an exact pin compares them with the routed DEF and fails with `fail_stage: routed_check` when one moved; `xfail:` does not excuse it. In v6 nothing compared them, so a run whose `pin-constraints` file or platform hook moved a located macro or an exact pin passed. Remove the conflicting placement or the floorplan entry. See [Place IO pins](concepts/pnr.md#place-io-pins).
 
 ### A flow that ends early is a failure
 
@@ -124,7 +124,7 @@ A run whose OpenROAD session exits 0 before its flow's end marker fails with `fa
 
 ### Supply pins of added cells are connected
 
-The flow applies the PDK's global connections again (`global_connect`) at the end of every stage, before detailed routing, after fill and before the final outputs. In v6 only the cells present when `pdngen` ran had their supply pins connected; the buffers, tie cells and fill added later kept them unconnected in the routed ODB, DEF and every checkpoint. The generated `pnr.tcl` of every run gains the call, and the routed DEF of a run with a `pdn-config` lists the added cells in its power and ground nets. Detailed routing now starts from a design with connected supply pins, so a run's route and slack can differ slightly. No `pnr.yaml` change is needed. See [Plan the power grid](concepts/pnr-floorplan.md#plan-the-power-grid).
+The flow applies the PDK's global connections again (`global_connect`) at the end of every stage, before detailed routing, after fill and before the final outputs. In v6 only the cells present when `pdngen` ran had their supply pins connected; the buffers, tie cells and fill added later kept them unconnected in the routed ODB, DEF and every checkpoint. The generated `pnr.tcl` of every run gains the call, and the routed DEF of a run with a `pdn-config` lists the added cells in its power and ground nets. Detailed routing now starts from a design with connected supply pins, so a run's route and slack can differ slightly. No `pnr.yaml` change is needed. See [Plan the power grid](concepts/pnr.md#plan-the-power-grid).
 
 ### Exact pins leave side and group rules
 
@@ -136,13 +136,13 @@ A port with an exact location in `floorplan.pins` is left out of every side or g
 
 ### Stage checkpoints
 
-The `global_route` checkpoint holds the design after the `after-global-route` hooks and the global-route repair (`global-route-hold-repair` or `global-route-repair`), before the `before-detailed-route` hooks: the design detailed routing starts from. In v6 it held the design as `global_route` returned, before the hold repair. A `detailed_route` checkpoint (`05_detailed_route.odb`, `.def` and `.sdc`) follows detailed routing, so `checkpoints: true` writes five stages and `rb pnr-export --checkpoint detailed_route` exports the route before fill. Checkpoint SDC files are written with `write_sdc -no_timestamp -digits 9`. No `pnr.yaml` change is needed; a script that reads `04_global_route` as the design before hold repair gets the repaired design. See [Keep stage checkpoints](concepts/pnr-runs.md#keep-stage-checkpoints).
+The `global_route` checkpoint holds the design after the `after-global-route` hooks and the global-route repair (`global-route-hold-repair` or `global-route-repair`), before the `before-detailed-route` hooks: the design detailed routing starts from. In v6 it held the design as `global_route` returned, before the hold repair. A `detailed_route` checkpoint (`05_detailed_route.odb`, `.def` and `.sdc`) follows detailed routing, so `checkpoints: true` writes five stages and `rb pnr-export --checkpoint detailed_route` exports the route before fill. Checkpoint SDC files are written with `write_sdc -no_timestamp -digits 9`. No `pnr.yaml` change is needed; a script that reads `04_global_route` as the design before hold repair gets the repaired design. See [Keep stage checkpoints](concepts/pnr.md#keep-stage-checkpoints).
 
 A one-session run that reaches its end without writing a checkpoint it keeps fails with `fail_stage: checkpoint`. In v6 it passed without that checkpoint, which happened when a checkpoint's write failed or when a hook wrapped the stage's boundary command (`global_placement`, `clock_tree_synthesis`, `global_route`) with `rename`. Fix the write's cause or remove the wrapper, or set `stages: true`.
 
 ### OpenROAD runs in the artefact directory
 
-Every OpenROAD session runs in the run's artefact directory, `artefacts/<run>/`. In v6 it ran in the directory `rb` was started from, so a relative path in a run hook, `platform-tcl`, `layer-rc-tcl`, `tapcell-tcl`, `pin-constraints` file or `pdn-config` (`source`, `open`, `read_*`, `write_*`) resolved there. Such a path now resolves from `artefacts/<run>/`. Build paths from the script's own location instead, `[file join [file dirname [info script]] <name>]`, or from the variables the flow sets (`OUT_DIR`). See [Run Tcl hooks](concepts/pnr-runs.md#run-tcl-hooks).
+Every OpenROAD session runs in the run's artefact directory, `artefacts/<run>/`. In v6 it ran in the directory `rb` was started from, so a relative path in a run hook, `platform-tcl`, `layer-rc-tcl`, `tapcell-tcl`, `pin-constraints` file or `pdn-config` (`source`, `open`, `read_*`, `write_*`) resolved there. Such a path now resolves from `artefacts/<run>/`. Build paths from the script's own location instead, `[file join [file dirname [info script]] <name>]`, or from the variables the flow sets (`OUT_DIR`). See [Run Tcl hooks](concepts/pnr.md#run-tcl-hooks).
 
 ### A multi-corner platform times each corner in its own SDC mode
 
@@ -154,7 +154,7 @@ On a platform with `corners:`, `rb pnr` times each corner in an OpenSTA SDC mode
 - A `--resume` of a multi-corner run started by v6 is refused; rerun it from the start.
 - OpenROAD 26Q2 keeps one shared mode and warns `pnr.corner_modes_unsupported`. An OpenROAD that does not answer rb's mode check fails setup.
 
-See [Sign off at several corners](concepts/pnr-timing.md#sign-off-at-several-corners).
+See [Sign off at several corners](concepts/pnr.md#sign-off-at-several-corners).
 
 ### Synthesis repair buffers the unplaced netlist
 
@@ -183,9 +183,9 @@ Each default `rb pnr` applies is now the OpenROAD command's own default or the s
 | `global-route-repair` and `global-route-hold-repair` unset on the platform and the run | No repair after global route | `repair_design`, then setup and hold repair, on global-route parasitics, as ORFS. A written block runs what it sets, as in v7 | `global-route-repair: null` |
 | `global-route-antenna-repair`, `detailed-route-antenna-repair` | No antenna repair | `true`: `repair_antennas` after global route, and after detailed route with a detailed route again, as ORFS | `global-route-antenna-repair: false`, `detailed-route-antenna-repair: false` |
 
-A PDK without both `pin-layers` fails every `rb pnr` run on it at setup (`pnr.pin_layers_missing`); one used only by `rb synth` or `rb power` needs nothing. A `pnr.yaml` run without `floorplan.utilization` or `die-area` fails to load. Setup repair needs wire RC, so on a PDK without `layer-rc-tcl` whose technology LEF has no layer RC, such as Nangate45, OpenROAD stops at the floorplan's setup repair with `RSZ-0089`. Set the PDK's `layer-rc-tcl` (see [Set wire RC](concepts/pnr-timing.md#set-wire-rc)), or turn every setup repair off: `floorplan-setup-repair: false`, `post-cts-setup-repair: false`, and a `global-route-repair` without `setup-margin`, such as `{hold-margin: 0}`. A platform without `cts-buffer` or `routing-layers`, which failed in v7, now runs: CTS picks its buffers from the libraries, and the global router keeps the technology's routing layers. See [Configure the physical platform](concepts/pnr-floorplan.md#configure-the-physical-platform).
+A PDK without both `pin-layers` fails every `rb pnr` run on it at setup (`pnr.pin_layers_missing`); one used only by `rb synth` or `rb power` needs nothing. A `pnr.yaml` run without `floorplan.utilization` or `die-area` fails to load. Setup repair needs wire RC, so on a PDK without `layer-rc-tcl` whose technology LEF has no layer RC, such as Nangate45, OpenROAD stops at the floorplan's setup repair with `RSZ-0089`. Set the PDK's `layer-rc-tcl` (see [Set wire RC](concepts/pnr.md#set-wire-rc)), or turn every setup repair off: `floorplan-setup-repair: false`, `post-cts-setup-repair: false`, and a `global-route-repair` without `setup-margin`, such as `{hold-margin: 0}`. A platform without `cts-buffer` or `routing-layers`, which failed in v7, now runs: CTS picks its buffers from the libraries, and the global router keeps the technology's routing layers. See [Configure the physical platform](concepts/pnr.md#configure-the-physical-platform).
 
-The hardened-block config digest records the flow's generation, so every abstract hardened with v7 is stale. Harden the blocks again, or pass `--accept-stale` to use them as they are. See [Harden a block](concepts/pnr-hierarchy.md#harden-a-block).
+The hardened-block config digest records the flow's generation, so every abstract hardened with v7 is stale. Harden the blocks again, or pass `--accept-stale` to use them as they are. See [Harden a block](concepts/pnr.md#harden-a-block).
 
 ### RTL-MP is the only built-in macro placer
 
@@ -204,14 +204,14 @@ Macros land where RTL-MP puts them, by connectivity and possibly mirrored, so a 
 - Without a channel, RTL-MP can put macros against each other and the core edge, leaving no routing channel; global routing then fails with `GRT-0116`. Set `placement.macro-channel` on the PDK, such as ORFS's `[80, 80]` on sky130hd. It needs OpenROAD 26Q4 or newer.
 
 - A `floorplan.macros` or `macros-file` entry with an `orientation` and no `location` fails to load, because RTL-MP chooses each orientation. Give it a location, or place the macros in a `macro-placement` hook, which may still use such entries.
-- Macros placed by RTL-MP or a `macro-placement` hook are checked against `hard` blockages and core cut-outs, as the packer kept out of `hard` ones. An overlap fails the run (see [Shape the floorplan](concepts/pnr-floorplan.md#shape-the-floorplan)).
+- Macros placed by RTL-MP or a `macro-placement` hook are checked against `hard` blockages and core cut-outs, as the packer kept out of `hard` ones. An overlap fails the run (see [Shape the floorplan](concepts/pnr.md#shape-the-floorplan)).
 - A `macro-placement` hook replaces RTL-MP as it replaced the packer, and no longer conflicts with any floorplan key.
 
-See [Place macros](concepts/pnr-floorplan.md#place-macros).
+See [Place macros](concepts/pnr.md#place-macros).
 
 ### `openroad_threads.effective` is null when `threads:` is unset
 
-With `threads:` unset, rb passes no thread count and OpenROAD picks its own, which it does not log: every hardware thread of the host on 26Q4. The `openroad_threads.effective` field of `rb pnr`, `rb power` and `rb synth` results is then null; v7 reported 1. Set `threads:` to a count or `auto` to know the count. See [OpenROAD threads](concepts/pnr-runs.md#openroad-threads).
+With `threads:` unset, rb passes no thread count and OpenROAD picks its own, which it does not log: every hardware thread of the host on 26Q4. The `openroad_threads.effective` field of `rb pnr`, `rb power` and `rb synth` results is then null; v7 reported 1. Set `threads:` to a count or `auto` to know the count. See [OpenROAD threads](concepts/pnr.md#openroad-threads).
 
 ## Submodule to uv
 
