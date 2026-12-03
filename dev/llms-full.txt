@@ -42,59 +42,28 @@ If a check cannot run locally, say which one and why in the PR.
 <!-- source: agents -->
 
 ---
-description: Install the bundled agent skills, query version-matched local docs, and consume RTL Buddy's machine-readable command, graph, and log interfaces.
+description: Give a coding agent a hardware design brief and use RTL Buddy's bundled skills, local docs, and machine-readable results to follow the work from RTL to sign-off.
 ---
 
 # Agent use of rtl-buddy
 
-Use version-matched local docs and structured output to run RTL Buddy and interpret its results.
+Use RTL Buddy to give your coding agent a repeatable path from a design brief to a chip layout. Once the project has a manufacturing target, a process design kit (PDK), and the required tools, an agent can write the RTL and tests, run simulations, synthesize the design, place and route it, and run sign-off checks on the resulting GDS layout.
 
-## Find design context
+The agent can discover commands with `rb --help` and `rb <command> --help`, then read the [docs for the installed version](#local-docs-access). The [bundled skills](#bundled-agent-skills) guide it through each workflow, and [machine mode](#machine-mode) gives it structured results such as test verdicts and report paths. The project's YAML files describe the designs, tests, and flow settings. Keep them in version control alongside the RTL so you can review changes and rerun the same checks.
 
-Use the [design knowledge graph](concepts/graph.md) for relationships that need elaboration or cross config boundaries. Rebuild it after source or config changes, and refresh results after a regression:
+## Start from a design brief
 
-```bash
-rb --machine graph build
-rb --machine graph results
-rb --machine graph query "which tests cover SAND-FUNC-FLAG-C-ADD"
-rb --machine graph explain test:verif/demo_tiny_alu#flags
-rb --machine graph path cocotb_random module:demo_tiny_alu
-```
+If you’re new to RTL Buddy, ask your agent to walk you through creating a project from the template and running its first test. Give it [Quick Start](quickstart.md), or open your new repository in the agent if you’ve already created it.
 
-Use the graph to locate a source, then cite it with the returned `cite` information or:
+Tell the agent which target to use, what the design should do, and what you want to see when it finishes. Try this brief after setting up the wafer.space demo in the project template.
 
-```bash
-rb hier-query <model> source-snippet <instance-path>
-```
+> Use the wafer.space `0p5x0p5` slot and `5v` libraries. Make the counter advance by two and keep its existing pad wiring. Update the pad-level test to expect 198 on the 100th enabled clock edge. Run the RTL test, build the GDS, repeat the test on the routed netlist, and run all sign-off checks. Report the GDS path and each check's verdict.
 
-- A query exits 1 when nothing matches and 2 when no graph exists.
-- Request `--expand` only when the lean peer summaries are not enough; full node expansion costs more.
-- For a single-file question, or when the relevant config is smaller than a graph response, read the file directly.
-
-## Use the MCP server
-
-`rb mcp` exposes graph, coverage, physical-metrics, hierarchy, and live-hub operations as MCP tools over stdio. Install the optional SDK, then register the server:
-
-```bash
-uv add "rtl_buddy[mcp]"
-```
-
-```json
-{"mcpServers": {"rtl-buddy": {"command": "rb", "args": ["mcp"]}}}
-```
-
-Each response wraps the matching `--machine` payload as `{tool, ok, meta, payload}`. A command-level failure returns `ok: false` with an `error`; it is not a transport failure. The CLI offers the same operations when MCP is unavailable.
-
-The physical-metrics tools read the `phys-model.json` and `phys-manifest.json` that `rb synth` and `rb power` write. They run no EDA tool and need no hub.
-
-- `phys_runs` lists every run under the project, except `--run-tag` runs, with its power mode, activity, and configuration fingerprint. It supplies the `phys_dir` the other three tools take.
-- `phys_summary` limits both rankings to `limit`. `modules_limit` and `instances_limit` override it per ranking, and `"none"` omits a ranking.
-- `phys_module` and `phys_instance` return one module or instance. The model's `module` column holds RTL module names on the synthesis side and Liberty cell names on the power side; see [Physical Metrics](concepts/phys.md#what-the-module-join-can-answer) before attributing power to an RTL block.
-- `phys_focus` is available when a live hub is discovered.
+The local sign-off report records the outcome of the configured checks. wafer.space runs its own acceptance check after submission. [Tape Out on wafer.space](wafer-space.md)
 
 ## Bundled agent skills
 
-The wheel ships a version-matched skill family for Claude Code and Codex. The primary `rtl-buddy` skill routes advanced work to focused test, dispatch, graph, formal, and implementation skills.
+Use `rb skill install` to give Claude Code or Codex workflow guidance that matches your installed version of RTL Buddy. The main `rtl-buddy` skill helps the agent choose which commands to run. The companion skills cover testing, dispatch, design queries, formal verification, physical implementation, place-and-route, and sign-off.
 
 ```bash
 rb skill install
@@ -117,7 +86,7 @@ rb skill uninstall
 
 ## Local docs access
 
-The wheel includes the docs for its installed version, so they work offline and match the running release:
+`rb docs list` and `rb docs show` work offline and read the documentation shipped with the installed version of RTL Buddy.
 
 ```bash
 rb docs list
@@ -201,6 +170,49 @@ Each line of a machine-mode `rtl_buddy.log` is one JSON event:
 ```
 
 Switch on `event` and read its fields; do not parse `message`. For a test, `postproc.completed.result` and `.desc` are the verdict. A multi-suite run also writes a log in each suite directory.
+
+## Find design context
+
+Use the [design knowledge graph](concepts/graph.md) for relationships that need elaboration or cross config boundaries. Rebuild it after source or config changes, and refresh results after a regression:
+
+```bash
+rb --machine graph build
+rb --machine graph results
+rb --machine graph query "which tests cover SAND-FUNC-FLAG-C-ADD"
+rb --machine graph explain test:verif/demo_tiny_alu#flags
+rb --machine graph path cocotb_random module:demo_tiny_alu
+```
+
+Use the graph to locate a source, then cite it with the returned `cite` information or:
+
+```bash
+rb hier-query <model> source-snippet <instance-path>
+```
+
+- A query exits 1 when nothing matches and 2 when no graph exists.
+- Request `--expand` only when the lean peer summaries are not enough; full node expansion costs more.
+- For a single-file question, or when the relevant config is smaller than a graph response, read the file directly.
+
+## Use the MCP server
+
+`rb mcp` exposes graph, coverage, physical-metrics, hierarchy, and live-hub operations as MCP tools over stdio. Install the optional SDK, then register the server:
+
+```bash
+uv add "rtl_buddy[mcp]"
+```
+
+```json
+{"mcpServers": {"rtl-buddy": {"command": "rb", "args": ["mcp"]}}}
+```
+
+Each response wraps the matching `--machine` payload as `{tool, ok, meta, payload}`. A command-level failure returns `ok: false` with an `error`; it is not a transport failure. The CLI offers the same operations when MCP is unavailable.
+
+The physical-metrics tools read the `phys-model.json` and `phys-manifest.json` that `rb synth` and `rb power` write. They run no EDA tool and need no hub.
+
+- `phys_runs` lists every run under the project, except `--run-tag` runs, with its power mode, activity, and configuration fingerprint. It supplies the `phys_dir` the other three tools take.
+- `phys_summary` limits both rankings to `limit`. `modules_limit` and `instances_limit` override it per ranking, and `"none"` omits a ranking.
+- `phys_module` and `phys_instance` return one module or instance. The model's `module` column holds RTL module names on the synthesis side and Liberty cell names on the power side; see [Physical Metrics](concepts/phys.md#what-the-module-join-can-answer) before attributing power to an RTL block.
+- `phys_focus` is available when a live hub is discovered.
 
 
 ---
@@ -6719,7 +6731,7 @@ For a full audit, report findings under **Trim** and **Missing**, with one reaso
 <!-- source: development/docs -->
 
 ---
-description: Rules for concise, operational rtl_buddy documentation, including page types, content ownership, structure, review, and validation.
+description: Write RTL Buddy docs that help readers get started, complete a workflow, and look up exact behavior. Choose a page type, structure examples, and check the result.
 ---
 
 # Documentation Guidelines
@@ -6728,42 +6740,37 @@ These rules apply to `docs/`, the website and the local reference exposed by `rb
 
 ## Write Operational Documentation
 
-Help readers complete a task or make a decision with the current release.
+Lead with what the reader can do and why they would do it. Give enough context for someone new to RTL Buddy to take the first step.
 
-- Lead with what the feature does, when to use it, or the command to run.
-- Put prerequisites before the procedure and expected results after it.
-- Keep commands and their required context together.
-- Preserve constraints, defaults, failure behavior, and recovery steps.
-- Use present tense and describe current behavior only.
-- Remove origin stories, implementation chronology, release-by-release narration, and roadmap discussion. Put required upgrade history in `migrations.md`.
-- Delete commentary that does not change what a reader should do.
+- Give one tested path first. Put the starting directory, required tools and inputs, and any earlier results beside the commands that need them. Link to alternatives after the first path.
+- Explain unfamiliar terms where readers first need them. For example, “A regression runs tests from several suites and puts their results in one table.” Keep commands, YAML keys, filenames, and result labels exact. [Features Tour](../tour.md#run-a-regression)
+- Show how to tell the step worked. Name the output file, status, or change the reader should see. Give the first check or recovery action for failures the reader is likely to see. For the template’s first test, look for `PASS` beside `basic`. If the test cannot start, open `verif/demo_tiny_alu/rtl_buddy.log`. [Quick Start](../quickstart.md#run-your-first-test)
+- Keep constraints, defaults, and failure behavior where they affect the reader’s next step. Describe current behavior in the present tense. Put required upgrade history in `migrations.md`.
+- Write for whoever takes the next step. In instructions an agent will follow, address the agent directly. For example, “Read `rtl_buddy.log` and report the first error.”
 
-Prefer a short, complete page. Keep information required to use the feature safely.
+Keep the page short enough to scan and complete enough to use the feature safely.
 
 ## State Each Fact Once
 
 Give each rule, schema, or workflow one canonical home and link to it elsewhere.
 
-- Do not repeat CLI option reference already generated in `reference/cli.md`.
-- Do not copy YAML field definitions across concept pages; link to `reference/yaml.md`.
-- Fold new behavior into the section that owns it. Do not append a release note or correction to otherwise stale prose.
-- Merge overlapping sections. Delete superseded text instead of preserving both versions.
-- Keep page boundaries task-based. A page should answer one recognizable user need.
+- Link to `reference/cli.md` for command options and `reference/yaml.md` for YAML field definitions.
+- Fold new behavior into the section that owns it. Replace superseded text and merge overlapping sections.
 
 ## Structure for Retrieval
 
 Agents may fetch one section with `rb docs show slug#anchor`, so every H2 must make sense on its own.
 
-- Use descriptive headings based on tasks or decisions.
+- Name the reader’s task or decision in the heading. A heading such as “Find your simulation log” tells readers what they can do in that section.
 - Keep one topic per H2.
 - Start each section with its answer, then add commands, constraints, or examples.
-- Prefer short prose. Use lists for choices, procedures, and checklists; use tables only for comparison.
+- Prefer short prose. Use lists for choices, procedures, and checklists. Use tables for comparison.
 - Avoid H3 headings when separate H2 sections or tighter prose are clearer.
 - Keep examples minimal and runnable. Show only the fields or output relevant to the point.
 
 ## Frontmatter
 
-Every page except generated `reference/cli.md` starts with an accurate one- or two-sentence `description`:
+Start each page with an accurate one- or two-sentence `description`. The CLI reference generator supplies its own.
 
 ```markdown
 ---
@@ -6773,32 +6780,34 @@ description: One or two sentences describing what this page covers.
 # Page Title
 ```
 
-The description is the page summary in `rb docs list` and `rb docs show --machine`; agents use it to decide what to fetch. State what the page covers, not that it "explains" something. CI checks it with `scripts/check_docs_frontmatter.py --check`.
+`rb docs list` and `rb docs show --machine` use the description as the page summary. State what the reader will find on the page so people and agents can decide whether to open it. CI checks it with `scripts/check_docs_frontmatter.py --check`.
 
-Start content with one H1 and a sentence stating what the page helps the reader do. Use only necessary sections; do not add generic Overview, Background, or Conclusion sections.
+Start with one H1 and a sentence stating what the page helps the reader do. Include only sections the reader needs.
 
 ## Page Types
 
-Concept and guide pages under `concepts/`, plus `quickstart.md`, `install.md`, `agents.md`, and `migrations.md`, teach a reader how and why to use a feature. They must:
+Give each page one job.
 
-- Open with what the feature is and when or why to use it.
-- Build from motivation to mechanics.
-- Use scannable section headings.
-- Include runnable examples for non-trivial patterns.
-- Stay focused on one concept and avoid unexplained field enumeration.
+- The homepage tells readers what RTL Buddy helps them do and points them to a starting page for their goal.
+- Installation takes readers from prerequisites to a verified install. Keep tools for later workflows in the tool matrix.
+- Quick Start takes a new reader through one complete first result. Put paths for existing projects and later workflows after that result.
+- Features Tour and GUI Features show what real runs produce. Use a small excerpt or screenshot and point out what it shows. Put the setup needed to follow along near each example.
+- A task guide takes readers through one recognizable task. Name the file or setting to change and show how to check the result. A concept page explains when a feature helps and gives an example before covering its settings. Include runnable examples for non-trivial patterns.
 
-Reference pages are intentionally exhaustive. Evaluate `reference/cli.md` and `reference/yaml.md` for accuracy and completeness rather than narrative flow. Field tables, flag descriptions, and schema examples are appropriate there.
+The CLI and YAML references are exhaustive and organized for lookup. Use field tables, flag descriptions, and schema examples to document exact names, defaults, and constraints.
 
 ## Generated Pages
 
-`docs/reference/cli.md` is generated from CLI help by `scripts/gen_cli_reference.py`. Edit help strings in `src/rtl_buddy/rtl_buddy.py`, then regenerate; do not edit the page by hand. The generator owns its frontmatter, and CI auto-commits drift.
+`scripts/gen_cli_reference.py` generates `docs/reference/cli.md` from CLI help and supplies its frontmatter. Make edits in the help strings in `src/rtl_buddy/rtl_buddy.py`, then regenerate the page. CI auto-commits drift.
 
 ## Review Documentation
 
-For a repository-wide review:
+Read a guide from its stated starting point. Can you tell what you’ll get, what you need, where to start, and how to tell whether it worked? Check the changed example as written. If you rename a heading, check its website links and any `rb docs show slug#anchor` references.
+
+For a repository-wide review, check the full set of shipped pages.
 
 1. List the shipped pages with `uv run rb docs list`.
-2. Classify each page as a concept/guide or reference page.
+2. Identify each page’s job.
 3. Check each page against the authoring rules above.
 4. Compare `reference/cli.md` with `uv run rb --help` and relevant command help.
 5. Compare `reference/yaml.md` with `src/rtl_buddy/config/` for missing fields.
@@ -6809,14 +6818,14 @@ For a full review, report `Page | Type | Criterion | Status | Note`. For a targe
 
 ## Local Checks
 
-Run the docs checks before opening a PR that touches docs:
+Run both checks before opening a PR that touches docs.
 
 ```bash
 uv run python scripts/check_docs_frontmatter.py --check
 npm run build
 ```
 
-For CLI help changes, regenerate the CLI reference first:
+If you change CLI help, regenerate the reference before building.
 
 ```bash
 uv run python scripts/gen_cli_reference.py
@@ -7261,57 +7270,151 @@ Follow the template's `AGENTS.md`. Keep `dev/local-rtl-buddy` local and do not m
 
 ---
 
+<!-- source: gui-features -->
+
+---
+description: Explore simulation waveforms, design diagrams, routed layouts, and the hub’s connected browser and editor views on the RTL Buddy example project.
+---
+
+# GUI Features
+
+Open a saved test waveform, see how the blocks in a design connect, or explore coverage and power in your browser. The pictures use the same example project as the [Features Tour](tour.md). You can browse them here or [set up the project](tour.md#follow-along) to try the steps yourself.
+
+## Look at the waveform
+
+In Surfer, follow the ALU’s `op`, `a`, and `b` inputs, then look at the result `y` and the mismatch counter. A saved waveform layout in the template groups these signals so you can find them again on the next run.
+
+Install [the RTL Buddy build of Surfer](concepts/wave.md#install-surfer) and [run the `basic` test](tour.md#run-one-test) to create a trace. Run the command below from the template root to open it.
+
+```bash
+(cd verif/demo_tiny_alu && uv run rb wave basic)
+```
+
+![The basic test in Surfer, with groups for ALU inputs, result and flags, and scoreboard counters](../static/img/tour/wave-tiny-alu-basic.png)
+
+## Draw the hierarchy
+
+A block diagram shows where the test data goes in the larger ALU example. Follow the path from the processor interface through the handshake and FIFO to the ALU, then back through the return handshake.
+
+The template includes the hierarchy renderer. Install [Graphviz](concepts/hier.md#install-the-renderer) to turn its output into a PNG. Run the commands below from the template root to write `design/demo_tiny_alu_subsys/subsys.png`.
+
+```bash
+(
+  cd design/demo_tiny_alu_subsys &&
+    uv run rb hier demo_tiny_alu_subsys_top --format dot --block-diagram > subsys.dot &&
+    dot -Tpng subsys.dot -o subsys.png
+)
+```
+
+![Block diagram of the ALU subsystem showing the processor interface, clock crossings, and compute block](../static/img/tour/subsys-block-diagram.png)
+
+## Look at the routed layout
+
+Install KLayout and [place and route the example](tour.md#place-and-route). Run the command below from the template root to export the layout and a picture of it.
+
+```bash
+uv run rb pnr-export demo_tiny_alu_subsys_pnr_nangate45 -c pnr/demo_tiny_alu_subsys/pnr.yaml -l 1000 --png
+```
+
+Open the PNG in `pnr/demo_tiny_alu_subsys/artefacts/demo_tiny_alu_subsys_pnr_nangate45/`. [GDS and PNG output](concepts/pnr.md#stream-out-gds-and-png)
+
+![KLayout view of the routed ALU subsystem on Nangate45](../static/img/tour/subsys-nangate45-routed.png)
+
+## Browse it live in the hub
+
+Open the hub to explore the design in a browser. Select a block in the schematic and the connected views can follow that selection. From the template root, build the design graph and start the hub.
+
+```bash
+uv run rb graph build
+uv run rb hub start --serve-viewer --model demo_tiny_alu_subsys_top \
+    --models-file design/demo_tiny_alu_subsys/models.yaml
+```
+
+Open the local URL printed by `rb hub start`. The schematic and graph can use the design files you already have. To fill the coverage and area-and-power views, [measure coverage](tour.md#measure-coverage) and [run synthesis](tour.md#synthesize) and [power analysis](tour.md#analyze-power). [Hub](concepts/hub.md#quick-start)
+
+![Hub start page with cards for the schematic, graph, coverage, and area and power](../static/img/tour/hub-index.png)
+
+### Follow a block in the schematic
+
+Expand `u_compute` in the instance tree to find the ALU. Turn on the coverage overlay to see which blocks have measured results. The ALU is green in the example because the coverage run exercised all its measured lines.
+
+![Schematic of the ALU subsystem with a green coverage overlay on the ALU](../static/img/tour/hub-sch.png)
+
+### Find the tests connected to a design
+
+The graph connects requirements, design files, and tests. Select a module to see those connections. With the schematic and editor connected to the hub, the selection highlights the block and opens its source.
+
+![Graph showing the requirements, design files, and tests for the example project](../static/img/tour/hub-gph.png)
+
+### Find a line your tests missed
+
+In the coverage view, choose a file and look at its source lines. You can see which lines ran for each test and select one to focus it in the other connected views.
+
+![Coverage view showing the ALU tests, source files, and coverage points](../static/img/tour/hub-cov.png)
+
+### See which blocks use the most area and power
+
+Choose a run, then look at the modules ranked by cell count or the instances ranked by power. Use the run selector to see how estimates change with different activity inputs.
+
+![Area and power view showing cell counts, area, and power for the ALU subsystem](../static/img/tour/hub-phy.png)
+
+If you’re debugging an AXI bus, you can also profile its traffic and open an interactive notebook to inspect individual transactions. [Open the transaction notebook](concepts/axi-profile.md#open-the-transaction-notebook)
+
+## Annotate your editor
+
+Install the [Neovim integration](concepts/wave.md#install-the-nvim-integration) to see signal values alongside your source. In Surfer, choose **Go to declaration** on a signal. Neovim opens its declaration and shows its value at the waveform cursor.
+
+![Neovim showing the waveform value 8’h46 beside the declaration of y](../static/img/tour/nvim-wave-annotation.png)
+
+With the hub connected, you can also select a schematic block to open its source. After synthesis, the editor can show a module’s cell count and area alongside its declaration. [Navigate and annotate signals](concepts/wave.md#navigate-and-annotate-signals)
+
+![Neovim showing the synthesized cell count and area of the compute module](../static/img/tour/nvim-phys-annotation.png)
+
+## Where to next?
+
+- [Features Tour](tour.md) shows how to generate the results you see here.
+- [Hub](concepts/hub.md) shows how to connect the views in your own project.
+
+
+---
+
 <!-- source: index -->
 
 ---
-description: RTL Buddy runs Verilog and SystemVerilog simulation, regressions, formal verification, synthesis, place-and-route, sign-off, and power analysis from YAML.
+description: Get started with RTL Buddy, a command-line tool for running tests and building Verilog and SystemVerilog designs.
 ---
 
 # RTL Buddy
 
-RTL Buddy gives an RTL project one command surface for simulation, regressions, synthesis, formal verification, physical design, coverage, and debug tooling. The project describes models, tests, and flows in YAML; RTL Buddy resolves filelists, runs the external tools, records artefacts, and reports results the same way for local, CI, and agent runs.
-
-## Supported workflows
-
-- Simulation and randomized testing with Verilator, Icarus Verilog, xezim, or VCS
-- Multi-suite regressions with local, local-parallel, or Slurm dispatch
-- Yosys synthesis and OpenROAD timing, place-and-route, and power analysis
-- Sign-off with KLayout DRC, Magic DRC and Netgen LVS, up to a GDS a shuttle accepts
-- SymbiYosys formal verification and mutation testing
-- Verilator coverage collection, merge, query, and export
-- Surfer waveform viewing and RTL hierarchy queries
-- Verible linting, spec traceability, FPGA implementation, and AXI profiling
-- Machine-readable output, a design knowledge graph, and an MCP server for agents
-
-Each workflow needs its own external tools. See [Installation](install.md#external-tools-by-feature).
-
-## Which release supports my workflow?
-
-| Workflow | First tagged stable release |
-| --- | --- |
-| [Simulation and regressions](concepts/tests.md) | v2.1.4 |
-| [Synthesis](concepts/synthesis.md) | v3.3.0 |
-| [Place-and-route](concepts/pnr.md) | v4.0.0 |
-| [Formal property verification](concepts/fpv.md) and [power analysis](concepts/power.md) | v4.0.1 |
-| [Mutation testing](concepts/mut.md) | v5.2.0 |
-| [FPGA implementation](concepts/fpga.md) | v6.13.0 |
-| [Standalone physical sign-off](concepts/signoff.md) | v8.12.0 |
-
-For configuration changes between major versions, see [Migrations](migrations.md).
+RTL Buddy runs the tools you use to test and build a Verilog or SystemVerilog design. Define your tests, tools, and build settings in YAML and keep those files under version control alongside your RTL. You can review and update the settings with the design and repeat the same runs on your machine or in continuous integration (CI).
 
 ## Start here
 
-- [Tour](tour.md) — see the real output of every workflow on the template project before setting one up
-- [Installation](install.md) — install RTL Buddy and the tools your workflow needs
-- [Quick Start](quickstart.md) — run a test, regression, or synthesis entry in an existing project
-- [Tape Out on wafer.space](wafer-space.md) — take a chip from RTL to a GDS that wafer.space's GF180MCU shuttle accepts
-- [Root Config](concepts/root-config.md) — configure platforms and tools
-- [Tests](concepts/tests.md) — define and run a verification suite
+- Run your first test on an example design in the [Quick Start](quickstart.md).
+- See what the commands produce in the [Features Tour](tour.md).
+- Explore waveforms, schematics, and results in [GUI Features](gui-features.md).
+- Add RTL Buddy to your own project with [Installation](install.md).
+
+## Choose a workflow
+
+- Run one simulation or gather results from several test suites. [Tests](concepts/tests.md) and [Regressions](concepts/regressions.md)
+- Find out which parts of your design the tests exercise. [Coverage](concepts/coverage.md)
+- Check rules about how your design behaves. [Formal Property Verification](concepts/fpv.md)
+- Turn an RTL design into gates, lay them out, and check the resulting layout. [Synthesis](concepts/synthesis.md), [Place-and-Route](concepts/pnr.md), and [Sign-off](concepts/signoff.md)
+- Follow an example chip from RTL through the checks it needs before you submit it to wafer.space. [Tape Out on wafer.space](wafer-space.md)
+
+Each workflow uses its own tools. You can install them as you need them. [External tools by feature](install.md#external-tools-by-feature)
+
+## Work with an agent
+
+RTL Buddy is designed for coding agents as well as engineers. Start by describing the chip you want to build. An agent can write the RTL and use RTL Buddy to test it, run synthesis and place-and-route, and check the resulting GDS layout. It can look up commands in the CLI help, read results as JSON, and follow the bundled skills through the workflow. You can review the YAML changes alongside the design. [Agent workflows](agents.md#start-from-a-design-brief)
 
 ## Reference
 
-- [CLI Reference](reference/cli.md) — commands and options
-- [YAML Formats](reference/yaml.md) — configuration schemas
+- Look up a command or option. [CLI Reference](reference/cli.md)
+- Set project-wide defaults and tool paths. [Root Config](concepts/root-config.md)
+- Look up configuration fields. [YAML Formats](reference/yaml.md)
+- Check what you need to change when upgrading. [Migrations](migrations.md)
 
 
 ---
@@ -7324,76 +7427,68 @@ description: Install RTL Buddy with uv, verify it, and add the external tools re
 
 # Installation
 
-Install RTL Buddy in a Python 3.11 or newer project with [uv](https://docs.astral.sh/uv/).
+Add RTL Buddy to your own project. If you want to try a test first, the example project in [Quick Start](quickstart.md) already includes RTL Buddy.
 
 ## Install and verify
+
+RTL Buddy needs Python 3.11 or newer. Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run these commands in the directory containing your project's `pyproject.toml`. If your project does not have one yet, create it there with `uv init --bare --python 3.11`.
 
 ```bash
 uv add rtl_buddy
 uv run rb --version
 ```
 
-The Python runtime dependencies install automatically. External EDA tools are needed only by the commands that use them.
-
-## Dependency types
-
-- **Required Python dependencies** come with the wheel.
-- **Integrated tools** are fixed by a feature.
-- **Pluggable tools** implement a supported interface.
-- **Curated pluggable tools** are pluggable and also get tool-specific handling.
-
-External tools stay optional until you run the workflow that uses them.
+The second command prints the installed version. When you add RTL Buddy, `uv` also installs the Python packages it needs.
 
 ## External tools by feature
 
+Install the tools for the workflow you want to run first. To simulate a design, start with the simulator your project uses. The example in Quick Start uses Verilator.
+
+To check whether RTL Buddy can find a tool and see its installation instructions, run `uv run rb tool-check --explain verilator`. Replace `verilator` with the name of the tool you want to check. See [Tool dependency check](concepts/tool-check.md).
+
 | Workflow | Required tools | Notes |
 | --- | --- | --- |
-| `test`, `randtest`, `regression` | A configured simulator: Verilator, Icarus Verilog, xezim, or VCS | Install `lcov` for Verilator or xezim LCOV/HTML export. |
-| `elab`, `elab-regression` | `rtl_buddy[elab]` | `uv add "rtl_buddy[elab]"`. Supports pyslang 10.x and 11.x; needs no simulator. |
-| Slurm dispatch | `sbatch`, `squeue`, `scancel`; `sacct` and `scontrol` recommended | Linux submit host and shared filesystem. See [Slurm dispatch tools](#slurm-dispatch-tools). |
-| `verible` | Verible | macOS: `brew tap chipsalliance/verible && brew install verible`. |
-| `synth`, `synth-regression` | [rtl-buddy Yosys fork](https://github.com/rtl-buddy/yosys); OpenROAD for `tool: openroad` | See [Synthesis](concepts/synthesis.md#install-the-tools). |
+| `test`, `randtest`, `regression` | The simulator your project is configured to use (Verilator, Icarus Verilog, xezim, or VCS) | Add `lcov` for HTML coverage reports with Verilator or xezim. |
+| `elab`, `elab-regression` | `rtl_buddy[elab]` | Run `uv add "rtl_buddy[elab]"`. Supports pyslang 10.x and 11.x. |
+| Slurm dispatch | `sbatch`, `squeue`, and `scancel` | Use a Linux submit host and a shared filesystem. See [Slurm dispatch tools](#slurm-dispatch-tools) for `sacct` and `scontrol`. |
+| `verible` | Verible | On macOS, run `brew tap chipsalliance/verible && brew install verible`. |
+| `synth`, `synth-regression` | [rtl-buddy Yosys fork](https://github.com/rtl-buddy/yosys) | Add OpenROAD for `tool: openroad`. See [Synthesis](concepts/synthesis.md#install-the-tools). |
 | `pnr`, `power` | OpenROAD 25Q1 or newer | KLayout is optional for P&R GDS and PNG output. |
-| `signoff` | KLayout for `klayout-*` checks, Magic for `magic-drc`, Magic and Netgen for `lvs` | A run needs only the tools of the checks it runs. See [Sign-off](concepts/signoff.md#install-the-sign-off-tools). |
+| `signoff` | KLayout for `klayout-*` checks, Magic for `magic-drc`, Magic and Netgen for `lvs` | Install the tools for the checks you select. See [Sign-off](concepts/signoff.md#install-the-sign-off-tools). |
 | `phys` | None | Reads the `phys-model.json` and `phys-manifest.json` written by `rb synth` and `rb power`. See [Physical Metrics](concepts/phys.md). |
-| `fpv`, `fpv-regression` | SymbiYosys 0.40 or newer and at least one SMT solver | Yosys is used for COI analysis; yosys-slang is optional. |
-| `wave` | Surfer from the [rtl-buddy fork and branch](https://github.com/rtl-buddy/surfer/tree/rtl-buddy) | Mainline Surfer opens traces but has no live editor annotation. `rb nvim-install` also needs Git and network access. |
-| `hier`, `hier-query`, `hier-regression` | `uv tool install rtl-buddy-sch` | Graphviz is optional for DOT rendering; pyslang for the slang frontend; `verible-verilog-kythe-extractor` for the `hier-query` cross-reference verbs. |
-| `graph build` | `rtl-buddy-sch`; optional `rtl_buddy[graph-extract]` | Query commands need only an existing graph. |
+| `fpv`, `fpv-regression` | SymbiYosys 0.40 or newer and at least one SMT solver | Yosys supports cone-of-influence analysis. Some project configurations also need yosys-slang. |
+| `wave` | Surfer | Use the [rtl-buddy fork of Surfer](https://github.com/rtl-buddy/surfer/tree/rtl-buddy) to see live signal values in your editor. `rb nvim-install` needs Git and network access. |
+| `hier`, `hier-query`, `hier-regression` | `uv tool install rtl-buddy-sch` | Add Graphviz to render DOT files, pyslang for the slang frontend, or `verible-verilog-kythe-extractor` for cross-reference queries. |
+| `graph build` | `rtl-buddy-sch` | Add `rtl_buddy[graph-extract]` for optional extraction features. Query commands can read an existing graph. |
 | `mcp` | `rtl_buddy[mcp]` | `uv add "rtl_buddy[mcp]"`. |
 | `fpga` | Vivado, or Yosys + nextpnr-xilinx + prjxray for `tool: openxc7` | Missing optional FPGA tools produce `SKIP`. `out-of-context` runs need Vivado. |
 | `release` | `verible-verilog-obfuscate` (Verible) and Synopsys VCS | VCS performs the IEEE-1735 encryption. Constraint rewriting needs a Python with `tkinter`. See [Customer releases](concepts/release.md). |
 | `axi-profile` | `uv tool install rtl-buddy-axi-profiler` | Extras add Parquet and notebook support. |
-| `mut` | `rtl_buddy[mut]` | `uv add "rtl_buddy[mut]"`. The selected oracle also needs its own tools. |
-| Coverview packaging | Coverview and its `info-process` dependency | Basic coverage collection does not need Coverview. |
-
-Run `rb tool-check` to diagnose missing or incompatible tools. Each command's concept page has setup and recovery details.
-
-For large Verilator builds, optional [intermediate pruning](concepts/tests.md#pruning-verilator-intermediates) reduces shared-build disk usage without additional dependencies. Keep pruning disabled when generated C++ is needed for debugging or incremental recompilation.
+| `mut` | `rtl_buddy[mut]` | Run `uv add "rtl_buddy[mut]"`. Add the tools for the simulation or formal checks you use to detect mutations. |
+| Coverview packaging | Coverview and its `info-process` dependency | Install these when you want to export coverage to Coverview. |
 
 ## Slurm dispatch tools
 
-`--dispatch slurm` needs `sbatch`, `squeue`, and `scancel` on the submit host. Two more are recommended:
+To run tests in parallel on one machine, use `--dispatch local-parallel`. To send jobs to a Slurm cluster, use `--dispatch slurm` with `sbatch`, `squeue`, and `scancel` on the machine where you submit jobs. Add these tools if your cluster provides them.
 
-- `sacct` supplies the telemetry used for resource right-sizing.
-- `scontrol` supplies `MaxArraySize` and `SchedulerParameters=max_array_tasks`. Without it, a group too large for one job array is not split. Set `cfg-dispatch.max-array-size`, and `cfg-dispatch.max-array-tasks` if the cluster caps tasks per array lower.
+- `sacct` supplies past job usage so RTL Buddy can suggest resource settings.
+- `scontrol` tells RTL Buddy the cluster's job array limits. If RTL Buddy cannot read those limits, set `cfg-dispatch.max-array-size` and, if your cluster sets a lower limit on tasks per array, `cfg-dispatch.max-array-tasks`.
 
-`scontrol` must also be on the `PATH` of the compute node that runs the build job. It lets each compile key's simulation jobs start as soon as that key is built; without it they wait for the whole build job.
-
-Use `--dispatch local-parallel` for parallelism on one host with no Slurm dependency. See [Parallel dispatch](concepts/dispatch.md#meet-the-slurm-requirements).
+Make `scontrol` available to the build on the compute node as well. It lets each set of simulation jobs start when its build is ready. See [Parallel dispatch](concepts/dispatch.md#meet-the-slurm-requirements).
 
 ## Update RTL Buddy
 
+To install the newest version allowed by your project's current version requirement, run this from the project directory.
+
 ```bash
-uv add rtl_buddy@latest
-uv sync
+uv sync --upgrade-package rtl_buddy
 ```
 
-Commit the changed `pyproject.toml` and lockfile.
+If your project pins RTL Buddy to an exact version, update that pin with `uv add` and the version you want. Commit the updated `uv.lock` and any changes to `pyproject.toml`. See [Migrations](migrations.md) for changes between major versions.
 
 ## Install a pre-release
 
-Pin a pre-release exactly, because version ranges do not select release candidates:
+To try a release candidate, give `uv add` its exact version. For example, this command requests version `2.3.0rc1`.
 
 ```bash
 uv add "rtl_buddy==2.3.0rc1"
@@ -7401,19 +7496,28 @@ uv add "rtl_buddy==2.3.0rc1"
 
 ## Install the agent skills
 
-Install the bundled Claude Code and Codex skill family at user scope:
+The bundled skills guide Claude Code and Codex through RTL Buddy workflows and help them find the docs for the version they’re using. Run this command to make the skills available across your projects.
 
 ```bash
 uv run rb skill install
 ```
 
-For a project pinned to a different RTL Buddy major version, install a project-local override:
+If a project uses a different major version of RTL Buddy, run this from that project to install skills that match it.
 
 ```bash
 uv run rb skill install --project
 ```
 
-Re-run installation after each upgrade to refresh every family member. See [Agent Use](agents.md#bundled-agent-skills) for members, paths, status checks, and `.gitignore` handling.
+Run the skill installation command again after upgrading RTL Buddy. See [Agent Use](agents.md#bundled-agent-skills) for install locations and status checks.
+
+## Dependency types
+
+Contributors use these terms when deciding how to add support for an external tool or package.
+
+- Required Python dependencies install with RTL Buddy.
+- An integrated tool is chosen by the workflow.
+- Pluggable tools can be selected by a project and use a supported interface.
+- Curated pluggable tools also have tool-specific handling in RTL Buddy.
 
 
 ---
@@ -8144,81 +8248,114 @@ For an exact pin, use `uv add "rtl_buddy==<version>"`.
 <!-- source: quickstart -->
 
 ---
-description: Run tests, regressions, synthesis, and randomized simulation in an existing RTL Buddy project.
+description: Create a repository from the RTL Buddy project template, set up its tools, and run your first simulation test.
 ---
 
 # Quick Start
 
-Run these commands from a project where RTL Buddy is installed. If `uv run rb --version` fails, see [Installation](install.md).
+Open the [RTL Buddy project template](https://github.com/rtl-buddy/rtl-buddy-project-template) on GitHub. Click **Use this template**, then **Create a new repository**. Choose an owner and a name for your project and create it. The walkthrough below uses the example design and tests that come with your new repository. If you already have an RTL Buddy project, you can skip to [Run tests](#run-tests).
+
+You can also point a coding agent at this page or the [RTL Buddy repository](https://github.com/rtl-buddy/rtl_buddy) and ask it to walk you through creating a project from the template and running the first test. If you’ve already created your repository, open it in your coding agent and ask it to start with setup.
+
+## Clone your repository
+
+In your new repository, open **Code** and copy the HTTPS clone URL. With Git installed, run the commands below using that URL and your repository name in place of `YOUR-OWNER` and `YOUR-REPO`.
+
+```bash
+git clone https://github.com/YOUR-OWNER/YOUR-REPO.git
+cd YOUR-REPO
+```
+
+## Set up the project
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), Verilator, Clang, and Make. The template uses Verilator 5.054. Run `uv sync` from your repository root to create the Python 3.11 environment and install the template’s pinned version of RTL Buddy. [Template setup and tool notes](https://github.com/rtl-buddy/rtl-buddy-project-template#setup)
+
+```bash
+uv sync --locked --python 3.11
+```
+
+## Run your first test
+
+The template includes a small arithmetic and logic unit. Its `basic` test checks operations such as addition and shifts. Run the command below from your repository root.
+
+```bash
+(cd verif/demo_tiny_alu && uv run rb test basic)
+```
+
+Look for `PASS` beside `basic` in the results table. Open `verif/demo_tiny_alu/artefacts/basic/test.log` to see the simulation output.
+
+If the test cannot start, open `verif/demo_tiny_alu/rtl_buddy.log` for the setup or build error. If RTL Buddy cannot find the simulator, try `uv run rb tool-check --explain verilator`. If the build log says `lz4.h` or `zlib.h` is missing, install the corresponding development package so Verilator can build the code that writes waveforms.
 
 ## Run tests
 
-From a suite directory containing `tests.yaml`:
+In your own project, you need RTL Buddy and the simulator your project uses. See [Installation](install.md).
+
+Change to a directory containing `tests.yaml`. This file lists the tests in one suite. Use `--list` to see their names.
 
 ```bash
-uv run rb test --list     # list tests
-uv run rb test basic      # run one test
-uv run rb test            # run every test
+uv run rb test --list
 ```
 
-From another directory, name the suite:
+Pick a name from that list. For example, if the suite has a test named `basic`, run `uv run rb test basic`. To run every test in the suite, use `uv run rb test`.
+
+From another directory, use `--test-config` to point to the suite file. Replace `path/to/tests.yaml` with the path from your current directory.
 
 ```bash
 uv run rb test basic --test-config path/to/tests.yaml
 ```
 
-Outputs land beside `tests.yaml`, not in the directory you ran from. See [Execution Context](concepts/execution-context.md).
+The suite log is `rtl_buddy.log` next to `tests.yaml`. Each test has its own results directory, such as `artefacts/basic/`, in the same place. See [Execution Context](concepts/execution-context.md) for how RTL Buddy finds inputs and places outputs.
 
 ## Run a regression
+
+A regression runs tests from several suites and combines their results into one table. Run it from the project directory.
 
 ```bash
 uv run rb regression
 ```
 
-The manifest is `./regression.yaml` when present, otherwise the path set in `root_config.yaml`. To choose one:
-
-```bash
-uv run rb regression --reg-config path/to/regression.yaml
-```
-
-See [Regressions](concepts/regressions.md) for level filtering and parallel dispatch.
+RTL Buddy reads `regression.yaml` in the current directory if it exists. Otherwise it uses the regression file set in `root_config.yaml`. To choose the file yourself, use `uv run rb regression --reg-config path/to/regression.yaml`. See [Regressions](concepts/regressions.md) for choosing tests and running them in parallel.
 
 ## Run randomized tests
 
+From the suite directory, run the same test with a different random seed or run a batch with separate seeds. The replay command below reruns the third iteration of the batch with its saved seed.
+
 ```bash
-uv run rb test basic --rnd-new         # one run with a new seed
-uv run rb randtest basic 5             # five distinct iterations
-uv run rb randtest basic 5 --rnd-rpt 3 # replay iteration 3
+uv run rb test basic --rnd-new
+uv run rb randtest basic 5
+uv run rb randtest basic 5 --rnd-rpt 3
 ```
 
-Seeds are recorded with the test artefacts.
+Look for each iteration's log and seed in its own directory, such as `artefacts/basic/run-0003/`.
 
 ## Run synthesis
+
+Synthesis turns your design into a network of gates. With a synthesis tool and a `synth.yaml` configured for your project, list the available runs and choose one. Replace the path with your project's configuration and `smoke_synth` with a run name from the list.
 
 ```bash
 uv run rb synth --list --synth-config path/to/synth.yaml
 uv run rb synth smoke_synth --synth-config path/to/synth.yaml
 ```
 
-Backend and library configuration is in [Synthesis](concepts/synthesis.md).
+See [Synthesis](concepts/synthesis.md) for tool setup and how to read the reported results.
 
 ## Inspect results
 
-Each suite writes orchestration output to `rtl_buddy.log` and per-test output to `artefacts/<test>/`. A `randtest` iteration writes to `artefacts/<test>/run-NNNN/`, and latest-run symlinks stay at the test artefact root.
+The results table shows whether each test passed or failed. If a test fails, read its `test.log` for simulator output and `test.err` for errors. See [Interpret results](concepts/tests.md#interpret-results) for all result codes.
 
-For JSON output:
+To give a script or coding agent a result it can read as JSON, put `--machine` before the command name.
 
 ```bash
 uv run rb --machine test basic
 ```
 
-See [Agent Use](agents.md#machine-mode) for the JSON contract and [Tests](concepts/tests.md#interpret-results) for verdicts and exit codes.
+See [Agent Use](agents.md#machine-mode) for the JSON format.
 
 ## Configure a project
 
-- [Root Config](concepts/root-config.md) — platforms, builders, and tool paths
-- [Tests](concepts/tests.md) — `tests.yaml`
-- [YAML Formats](reference/yaml.md) — complete schemas
+- Set tool paths and other project-wide defaults. [Root Config](concepts/root-config.md)
+- Choose what to run and how to test it. [Tests](concepts/tests.md)
+- Look up configuration fields. [YAML Formats](reference/yaml.md)
 
 
 ---
@@ -12841,427 +12978,165 @@ A key that is not listed here, at the top level, on a block, on a link or on a c
 <!-- source: tour -->
 
 ---
-description: A command-by-command tour of what RTL Buddy produces on the template project, from a single test through regression, coverage, waveforms, CDC lint, formal proofs, mutation testing, synthesis, place-and-route, power, the hub's browser panes, Neovim annotations, and agent queries.
+description: Follow an example design through simulation, regression, coverage, formal checks, synthesis, place-and-route, and power analysis, then see how sign-off checks a chip layout.
 ---
 
-# Tour
+# Features Tour
 
-See what each RTL Buddy workflow produces before you set one up. Every command below ran unchanged against [`rtl-buddy-project-template`](https://github.com/rtl-buddy/rtl-buddy-project-template), and every table and image is that run's actual output. The project is a multi-clock APB-mapped ALU accelerator built from small leaf IPs, so one design carries the whole tour.
+Start with a test of a small arithmetic and logic unit (ALU), then see how RTL Buddy takes the same design through verification and layout. You can read the examples and their results here, or run the steps that interest you. To explore waveforms, schematics, and reports on screen, see [GUI Features](gui-features.md).
 
-To follow along:
+## Follow along
+
+Install [uv](https://docs.astral.sh/uv/) and clone the [example project](https://github.com/rtl-buddy/rtl-buddy-project-template). You’ll need Verilator, Clang, and Make to run the first test. Each later example names the extra tools or results it uses.
 
 ```bash
 git clone https://github.com/rtl-buddy/rtl-buddy-project-template
 cd rtl-buddy-project-template
-uv sync --locked
-uv run rb tool-check          # which flows your machine can run right now
+uv sync --locked --python 3.11
 ```
 
-`rb tool-check` lists each external tool and marks every `rb` subcommand ready or blocked. Only Verilator is needed for the first three sections; [Installation](install.md#external-tools-by-feature) maps the rest.
+Run each example from the template root. Use `uv run rb tool-check` to see which external tools RTL Buddy can find. For example, `uv run rb tool-check --explain verilator` shows which version it found and gives installation hints. [Tools by workflow](install.md#external-tools-by-feature)
 
 ## Run one test
 
-A test is one named entry in a suite's `tests.yaml`. RTL Buddy resolves the model filelist, compiles, simulates, and grades the log.
+The `basic` test checks that the ALU gives the expected result for each operation. RTL Buddy reads the test from `tests.yaml`, builds the simulation, and reports the result.
 
 ```bash
-cd verif/demo_tiny_alu
-uv run rb test basic
+uv run rb test basic -c verif/demo_tiny_alu/tests.yaml
 ```
 
-```text
-Compiling basic
-Running simulation basic
-      Test Results Summary
-┏━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━┓
-┃ Test  ┃ Result ┃ Description ┃
-┡━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━┩
-│ basic │ PASS   │ (nwrn=  0)  │
-└───────┴────────┴─────────────┘
-       Builder: verilator
-   Results: 1 PASS (1 total)
-```
+Look for `basic` marked `PASS` in the results table.
 
-Artefacts land beside `tests.yaml` under `artefacts/basic/`: the compile and simulation logs, the FST trace, the generated filelist, and a `result.json` that records the verdict, builder, and run token. See [Tests](concepts/tests.md).
+| Test | Result |
+| --- | --- |
+| `basic` | `PASS` |
+
+If it fails, start with the compile or simulation log in `verif/demo_tiny_alu/artefacts/basic/`. The same directory holds the trace you can open in the [waveform viewer](gui-features.md#look-at-the-waveform). [Tests](concepts/tests.md)
 
 ## Run a regression
 
-A regression is a list of suites with a level per test. The default level runs the sanity tier; `-l 1000` adds the heavier demos.
+A regression runs tests from several suites and puts their results in one table. This example runs the template’s basic checks. The `basic_sc` test also needs [a SystemC installation and Verilator with SystemC support](https://github.com/rtl-buddy/rtl-buddy-project-template/tree/main/verif/demo_tiny_alu_sc#prerequisites).
 
 ```bash
 uv run rb regression -c regression.yaml
 ```
 
-```text
-                                    Regression Results Summary
-┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ Suite                                 ┃ Test         ┃ Result ┃ Description                ┃
-┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
-│ verif/apb/tests.yaml                  │ smoke        │ PASS   │ (nwrn=  0)                 │
-│ verif/ip_cdc_sync/tests.yaml          │ smoke        │ PASS   │ (nwrn=  0)                 │
-│ verif/ip_cdc_handshake/tests.yaml     │ smoke        │ PASS   │ (nwrn=  0)                 │
-│ verif/ip_async_fifo/tests.yaml        │ smoke        │ PASS   │ (nwrn=  0)                 │
-│ verif/demo_tiny_alu/tests.yaml        │ basic        │ PASS   │ (nwrn=  0)                 │
-│ verif/demo_tiny_alu/tests.yaml        │ ops_sweep    │ PASS   │ (nwrn=  0)                 │
-│ verif/demo_tiny_alu/tests.yaml        │ flags        │ PASS   │ (nwrn=  0)                 │
-│ verif/demo_tiny_alu/tests.yaml        │ random       │ PASS   │ (nwrn=  0)                 │
-│ verif/demo_tiny_alu_cocotb/tests.yaml │ cocotb_random│ SKIP   │ lvl 1000 > cmd end_level 0 │
-│ verif/demo_tiny_alu_sc/tests.yaml     │ basic_sc     │ PASS   │ ED (0 errors)              │
-│ verif/demo_tiny_alu_subsys/tests.yaml │ csr_smoke    │ SKIP   │ lvl 1000 > cmd end_level 0 │
-│ verif/demo_axi_2x2/tests.yaml         │ basic_traffic│ SKIP   │ lvl 1000 > cmd end_level 0 │
-└───────────────────────────────────────┴──────────────┴────────┴────────────────────────────┘
-                                       Builder: verilator
-                                       Builder Mode: reg
-```
+Here are a few rows from the regression. `SKIP` means the test is outside the selected level. Add `-l 1000` to include the larger examples after setting up their tools. [Regressions](concepts/regressions.md)
 
-Rows above are a subset; the full run lists every suite. The same manifest runs a SystemVerilog suite, a SystemC cosimulation, and (at level 1000) cocotb suites, with one result table. Add `--dispatch local-parallel` or a Slurm backend to fan the suites out. See [Regressions](concepts/regressions.md) and [Parallel dispatch](concepts/dispatch.md).
+| Suite | Test | Result |
+| --- | --- | --- |
+| `verif/ip_async_fifo/tests.yaml` | `smoke` | `PASS` |
+| `verif/demo_tiny_alu/tests.yaml` | `basic` | `PASS` |
+| `verif/demo_tiny_alu_sc/tests.yaml` | `basic_sc` | `PASS` |
+| `verif/demo_tiny_alu_cocotb/tests.yaml` | `cocotb_random` | `SKIP` |
 
 ## Measure coverage
 
-The `cov` builder mode compiles with Verilator coverage; `rb cov` then reads the saved artefacts without rerunning anything.
+Coverage shows which parts of the design your tests exercised. The template’s `cov` mode uses Verilator 5.054 or newer to collect branch coverage.
 
 ```bash
-cd verif/demo_tiny_alu
-uv run rb -M cov test basic ops_sweep flags random
-uv run rb cov summary
+(
+  cd verif/demo_tiny_alu &&
+    uv run rb -M cov test basic ops_sweep flags random &&
+    uv run rb cov summary
+)
 ```
 
-```text
-                                    Coverage — Totals
-┏━━━━━━━━━━━━━━┳━━━━━━━━━━━━━┳━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┓
-┃ Scope        ┃ Line        ┃ Branch      ┃ Toggle        ┃ Expression  ┃ Cover        ┃
-┡━━━━━━━━━━━━━━╇━━━━━━━━━━━━━╇━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━╇━━━━━━━━━━━━━━┩
-│ run          │ 41/55 (75%) │ 16/38 (42%) │ 276/316 (87%) │ 10/11 (91%) │ 22/22 (100%) │
-│ basic        │ 41/55 (75%) │ 16/38 (42%) │ 159/316 (50%) │ 6/11 (55%)  │ 16/22 (73%)  │
-│ flags        │ 37/55 (67%) │ 16/38 (42%) │ 261/316 (83%) │ 8/11 (73%)  │ 16/22 (73%)  │
-│ ops_sweep    │ 41/55 (75%) │ 16/38 (42%) │ 234/316 (74%) │ 7/11 (64%)  │ 15/22 (68%)  │
-│ random       │ 41/55 (75%) │ 16/38 (42%) │ 276/316 (87%) │ 10/11 (91%) │ 22/22 (100%) │
-└──────────────┴─────────────┴─────────────┴───────────────┴─────────────┴──────────────┘
-                                  Coverage — Coldest Files
-┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┓
-┃ Scope                                 ┃ Line         ┃ Branch     ┃ Toggle         ┃ Expression ┃
-┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━┩
-│ common/lvm_core.sv                    │ 18/32 (56%)  │ 6/20 (30%) │ -              │ -          │
-│ design/demo_tiny_alu/demo_tiny_alu.sv │ 10/10 (100%) │ 2/2 (100%) │ 122/122 (100%) │ 6/6 (100%) │
-│ verif/demo_tiny_alu/tb_top.sv         │ 12/12 (100%) │ 8/16 (50%) │ 66/106 (62%)   │ 4/5 (80%)  │
-└───────────────────────────────────────┴──────────────┴────────────┴────────────────┴────────────┘
-```
+Start with the line-coverage column. In this run the tests exercised all 10 lines in the ALU file. The 75% total includes testbench code, which is also measured. [Coverage](concepts/coverage.md)
 
-The coldest file is the shared testbench macro library, not the design: the DUT itself is at 100% on every metric. `rb cov module demo_tiny_alu` narrows the same data to one module. A regression run with `--coverage-merge --coverage-html` produces the merged LCOV report. See [Coverage](concepts/coverage.md).
-
-## Look at the waveform
-
-`rb wave` opens the test's trace in [Surfer](https://surfer-project.org/) with the suite's saved signal layout, and streams signal values back into your editor over the hub. The same layout file drives headless capture, which is how this image was made:
-
-```bash
-cd verif/demo_tiny_alu
-uv run rb wave basic
-```
-
-![Surfer view of the basic test: op, a, b, the ALU result y, the four flags, and the scoreboard counters](../static/img/tour/wave-tiny-alu-basic.png)
-
-Stimulus, DUT outputs, and the scoreboard's mismatch counter sit in three named groups because `tb_top.surfer` says so; a new engineer opening the test sees the same thing you do. See [Waveform Viewing](concepts/wave.md).
-
-## Draw the hierarchy
-
-`rb hier` renders a model's instance tree from the RTL. The block-diagram form groups siblings and labels the nets between them:
-
-```bash
-cd design/demo_tiny_alu_subsys
-uv run rb hier demo_tiny_alu_subsys_top
-uv run rb hier demo_tiny_alu_subsys_top --format dot --block-diagram | dot -Tpng -o subsys.png
-```
-
-```text
-demo_tiny_alu_subsys_top
-├── u_csr : demo_tiny_alu_subsys_csr
-├── u_hs_cmd : ip_cdc_handshake
-├── u_afifo : ip_async_fifo
-├── u_sync_src : ip_cdc_sync
-├── u_compute : demo_tiny_alu_subsys_compute
-│   └── u_alu : demo_tiny_alu
-├── u_hs_result : ip_cdc_handshake
-├── u_hist_mem : demo_tiny_alu_subsys_mem
-└── u_sync_empty : ip_cdc_sync
-```
-
-![Block diagram of demo_tiny_alu_subsys_top: the PeakRDL CSR block on the APB clock feeding a handshake and an async FIFO into the ALU datapath on the compute clock, with results returning through a second handshake](../static/img/tour/subsys-block-diagram.png)
-
-Parameter values on each block come from the elaborated design, not from a drawing. `rb hier-query` answers the same questions as JSON (see [Ask the design questions](#ask-the-design-questions) below), and `rb hub` serves an interactive schematic of the same hierarchy in the browser. See [Hierarchy Rendering](concepts/hier.md).
+| Scope | Lines exercised |
+| --- | --- |
+| All measured files | 41/55 (75%) |
+| `demo_tiny_alu.sv` | 10/10 (100%) |
 
 ## Lint clock-domain crossings
 
-`rb cdc` runs [rtl-buddy-cdc](https://github.com/rtl-buddy/rtl-buddy-cdc) with the design's SDC and an optional waiver file, and reports every crossing it traced.
+The larger example puts the processor interface and the ALU on separate clocks. Use clock-domain crossing (CDC) lint to see where signals cross between those clocks and which crossings break the rules. The template installs the CDC checker when you sync the environment.
 
 ```bash
 uv run rb cdc-regression -c lint/cdc/cdc_regression.yaml
 ```
 
-```text
-                                     CDC Regression Summary
-┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━┓
-┃ CDC Analysis              ┃ Result ┃ Description                     ┃ Violations ┃ Suppressed ┃ Crossings ┃
-┡━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━┩
-│ ip_cdc_handshake_lint     │ PASS   │ no rule violations              │ 0          │ 0          │ 3         │
-│ demo_tiny_alu_subsys_lint │ PASS   │ no rule violations (2           │ 0          │ 2          │ 10        │
-│                           │        │ suppressed)                     │            │            │           │
-│ demo_cdc_src_sync_lint    │ PASS   │ no rule violations              │ 0          │ 0          │ 4         │
-│ demo_cdc_open_lint        │ PASS   │ no rule violations              │ 0          │ 0          │ 5         │
-│ demo_cdc_mem_macro_lint   │ PASS   │ no rule violations              │ 0          │ 0          │ 3         │
-└───────────────────────────┴────────┴─────────────────────────────────┴────────────┴────────────┴───────────┘
-                                          Reg Level: 0
-                                   Results: 5 PASS (5 total)
-```
-
-The subsystem's ten crossings are the two handshakes, the async FIFO, and the two level synchronizers in the diagram above. Each crossing is also written to `cdc.json` with its source and destination flop, width, and synchronizer depth, so the two suppressed findings are auditable rather than silent. See the [rtl-buddy-cdc](https://github.com/rtl-buddy/rtl-buddy-cdc) rule set and the FPGA page's [CDC constraint check](concepts/fpga.md) for the flow around it.
+The `demo_tiny_alu_subsys_lint` row reports ten crossings, zero violations, and two findings suppressed by the project’s waivers. Open that run’s `cdc.json` to see where each crossing starts and ends. A [block diagram](gui-features.md#draw-the-hierarchy) shows the paths between the two clock domains.
 
 ## Prove properties
 
-`rb fpv` drives SymbiYosys and reports more than pass or fail. Vacuity, cone-of-influence, and dead-assume checks tell you whether a passing proof actually constrained anything.
+Use formal verification to check rules such as whether a counter clears on reset. Install [the formal tools](concepts/fpv.md#install-the-formal-toolchain) and the template’s [Yosys slang plugin](https://github.com/rtl-buddy/rtl-buddy-project-template/tree/main/tools/yosys-slang) for these assertions.
 
 ```bash
-cd fpv/demo_abv/demo_abv_features
-uv run rb fpv
+(cd fpv/demo_abv/demo_abv_features && uv run rb fpv)
 ```
 
-```text
-                                            FPV Results Summary
-┏━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━┳━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━┳━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┓
-┃ FPV Run         ┃ Result ┃ Description     ┃ Mode ┃ Depth ┃ Engines      ┃ Vacuity     ┃ COI         ┃ Assumes        ┃
-┡━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━╇━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━┩
-│ …features_safety│ PASS   │ property proved │ bmc  │ 32    │ smtbmc yices │ -           │ 89% (8/9)   │ 0 used, 1 dead │
-│ …features_vacuit│ PASS   │ property proved │ bmc  │ 32    │ smtbmc yices │ 1/2 vacuous │ 94% (16/17) │ 0 used, 1 dead │
-└─────────────────┴────────┴─────────────────┴──────┴───────┴──────────────┴─────────────┴─────────────┴────────────────┘
-                                         Results: 2 PASS (2 total)
-```
+Both example runs report `PASS` in bounded model checking, which checks behavior up to the configured depth. One property is marked *vacuous* because the run never reached the condition that would trigger it. Review the assumptions and check whether you can reach that condition before relying on the result. When a run produces a counterexample, `rb wave-fpv` opens the trace. [Formal property verification](concepts/fpv.md#check-proof-quality)
 
-Both runs pass, and both have something to fix: one assumption is dead in each, and one of the two vacuity properties never had its antecedent reached. Those are the findings a bare `sby` run hides. A failed proof gets `rb wave-fpv` to open the counterexample trace in Surfer. See [Formal property verification](concepts/fpv.md).
+## See what your checks catch
 
-## Score the testbench with mutants
-
-`rb mut` injects one bug at a time into a design file and asks whether the proof (or a simulation oracle) catches it. The score is the fraction caught.
+Mutation testing makes small changes to the design and checks whether your verification catches them. The template installs the mutation engine when you sync the environment. Reuse the formal tools from the previous example to see whether the counter’s properties catch each change.
 
 ```bash
-cd fpv/demo_abv/demo_abv_basic
-uv run rb mut run
+(cd fpv/demo_abv/demo_abv_basic && uv run rb mut run)
 ```
 
-```text
-                                        Mutation Testing Results
-┏━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ Mutant            ┃ Operator    ┃ Outcome  ┃ Verdict  ┃ Predicted Signals ┃ Mutation                          ┃
-┡━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
-│ m0000_arith_flip  │ arith_flip  │ SURVIVED │ fpv=PASS │ -                 │ line 17: `+` -> `-`               │
-│ m0001_cond_negate │ cond_negate │ KILLED   │ fpv=FAIL │ -                 │ line 32: negate if cond `en && …` │
-│ m0002_cond_const  │ cond_const  │ KILLED   │ fpv=FAIL │ -                 │ line 30: force if cond `!rst_n` … │
-│ m0003_assign_drop │ assign_drop │ KILLED   │ fpv=FAIL │ cnt               │ line 31: drop `cnt <= ...;`       │
-│ m0007_assign_drop │ assign_drop │ SURVIVED │ fpv=PASS │ cnt               │ line 33: drop `cnt <= ...;`       │
-│ m0011_cond_const  │ cond_const  │ SURVIVED │ fpv=PASS │ -                 │ line 32: force if cond … -> `0`   │
-└───────────────────┴─────────────┴──────────┴──────────┴───────────────────┴───────────────────────────────────┘
-                              Mutation score: 58.3% (killed 7 / scored 12)
-                             Survived: 5   Errored: 0   Baseline: fpv=PASS
-                    Predicted-observable misses (weak properties): m0007_assign_drop
-```
-
-Rows above are a subset of the twelve mutants. The last line is the actionable one: mutant `m0007` changes a signal the properties can observe and still survived, so the property set is weak there, not merely blind. The full matrix is also written as `mut_report.json`. See [Mutation testing](concepts/mut.md).
+The run caught 7 of 12 changes. Look at the surviving changes in `mut_report.json` to see what your checks missed. For example, `m0007_assign_drop` changed a signal the properties can observe and still went undetected. [Mutation testing](concepts/mut.md)
 
 ## Synthesize
 
-`rb synth` runs Yosys from a `synth.yaml` entry, generic or Liberty-mapped, and reports gate count, area, and worst slack when a library and SDC are present.
+Synthesis turns the RTL into a netlist made of logic cells. With [Yosys installed](concepts/synthesis.md#install-the-tools), download the Nangate45 library for the example, then build the netlist that the layout step will use.
 
 ```bash
-uv run rb synth-regression -c synth_regression.yaml
+./synth/demo_tiny_alu_subsys/download_pdk.sh
 uv run rb synth demo_tiny_alu_subsys_synth_nangate45 -c synth/demo_tiny_alu_subsys/synth.yaml
 ```
 
-```text
-                           Synthesis Regression Summary
-┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━┓
-┃ Synthesis                                ┃ Result ┃ Description                ┃ Gates ┃
-┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━┩
-│ demo_tiny_alu_synth_generic              │ PASS   │ Synthesis passed           │ 287   │
-│ demo_tiny_alu_subsys_synth_generic       │ PASS   │ Synthesis passed           │ 3847  │
-│ demo_cdc_src_sync_synth_generic          │ PASS   │ Synthesis passed           │ 13    │
-│ demo_synth_incdir_synth_generic          │ PASS   │ Synthesis passed           │ 42    │
-│ demo_synth_macro_generic                 │ PASS   │ Synthesis passed           │ 16    │
-└──────────────────────────────────────────┴────────┴────────────────────────────┴───────┘
-
-                                  Synthesis Results Summary
-┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━┳━━━━━━━━━━━┓
-┃ Synthesis                            ┃ Result ┃ Description      ┃ Gates ┃ Area        ┃ WNS       ┃
-┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━╇━━━━━━━━━━━┩
-│ demo_tiny_alu_subsys_synth_nangate45 │ PASS   │ Synthesis passed │ 3879  │ 8345.48 µm² │ +5.363 ns │
-└──────────────────────────────────────┴────────┴──────────────────┴───────┴─────────────┴───────────┘
-```
-
-The Nangate45 run is the input to the next two sections. Per-module cell counts and areas from every synthesis run are kept in a physical model that `rb phys` queries later without rerunning the tool. See [Synthesis](concepts/synthesis.md) and [Physical Metrics](concepts/phys.md).
+The example run passed and reported 3,879 cells and 8,345.48 µm² of cell area. You can find the netlist and reports in `synth/demo_tiny_alu_subsys/artefacts/demo_tiny_alu_subsys_synth_nangate45/`. [Synthesis](concepts/synthesis.md)
 
 ## Place and route
 
-`rb pnr` takes the mapped netlist and SDC through OpenROAD floorplan, placement, clock tree, and routing, then reports timing, DRC, and electrical violations in one row. `rb pnr-export` streams the result to GDS and renders it with KLayout.
+Use the netlist you just built to make a layout. [OpenROAD](install.md#external-tools-by-feature) arranges the cells, builds the clock network, and routes the wires.
 
 ```bash
 uv run rb pnr demo_tiny_alu_subsys_pnr_nangate45 -c pnr/demo_tiny_alu_subsys/pnr.yaml -l 1000
-uv run rb pnr-export demo_tiny_alu_subsys_pnr_nangate45 -c pnr/demo_tiny_alu_subsys/pnr.yaml -l 1000 --png
 ```
 
-```text
-                                                      P&R Results Summary
-┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━━━━━━━━━┓
-┃ P&R Run                          ┃ Result ┃ Description                    ┃ Cells ┃ Area        ┃ WNS Setup ┃ WNS Hold  ┃ DRCs ┃ Slew/Cap/Fanout ┃
-┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━━━━━━━━━┩
-│ demo_tiny_alu_subsys_pnr_nangat… │ PASS   │ P&R passed; pnr.no_wire_rc:    │ 3879  │ 8656.00 µm² │ +4.620 ns │ +0.030 ns │ 0    │ 1/50/0          │
-│                                  │        │ pre-route steps saw no wire RC │       │             │           │           │      │                 │
-│                                  │        │ (no layer-rc-tcl, EST-0018,    │       │             │           │           │      │                 │
-│                                  │        │ CTS-0104); see rb docs show    │       │             │           │           │      │                 │
-│                                  │        │ concepts/pnr#set-wire-rc;      │       │             │           │           │      │                 │
-│                                  │        │ electrical 1 max-slew, 50      │       │             │           │           │      │                 │
-│                                  │        │ max-capacitance violator(s)    │       │             │           │           │      │                 │
-└──────────────────────────────────┴────────┴────────────────────────────────┴───────┴─────────────┴───────────┴───────────┴──────┴─────────────────┘
-                                                   Results: 1 PASS (1 total)
-```
-
-![KLayout render of the routed demo_tiny_alu_subsys GDS on Nangate45](../static/img/tour/subsys-nangate45-routed.png)
-
-The description column names the warnings the flow saw (here, pre-route steps estimated without wire RC) and points at the concept page that explains each one. The routed DEF, ODB, netlist, SDC, and reports stay in the run's artefact directory for the next step. See [Place-and-Route](concepts/pnr.md).
+The example passed with zero routing design-rule violations and positive setup and hold slack, so the reported timing met its constraints. The same row still reported one slew violation and 50 capacitance violations. Read the description as well as the verdict to see which checks still need attention. You can also [look at the routed layout](gui-features.md#look-at-the-routed-layout).
 
 ## Analyze power
 
-`rb power` runs OpenROAD power analysis on either the synthesized or the routed netlist, with activity from a default, a synthetic toggle rate, or a SAIF captured from a real simulation. `rb saif` makes the SAIF from a test's FST.
+To estimate power for the routed layout, record which signals switch during a simulation and feed that activity to OpenROAD. Run this after synthesis and layout. You’ll also need Verilator for the simulation.
 
 ```bash
-(cd verif/demo_tiny_alu_subsys && uv run rb test csr_smoke)
+uv run rb test csr_smoke -c verif/demo_tiny_alu_subsys/tests.yaml
 uv run rb saif verif/demo_tiny_alu_subsys/artefacts/csr_smoke/dump.fst \
                verif/demo_tiny_alu_subsys/artefacts/csr_smoke/dump.saif
 uv run rb power -c power/demo_tiny_alu_subsys/power.yaml -l 1000
 ```
 
-```text
-                                             Power Results Summary
-┏━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━┓
-┃ Power Run     ┃ Result ┃ Mode    ┃ Source ┃ Activity  ┃ Parasitics ┃ Total    ┃ Internal ┃ Switching  ┃ Leakage    ┃
-┡━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━┩
-│ …power_static │ PASS   │ static  │ synth  │ default   │ -          │ 1.800 mW │ 1.340 mW │ 316.000 µW │ 149.000 µW │
-│ …power_dynamic│ PASS   │ dynamic │ synth  │ synthetic │ -          │ 1.480 mW │ 1.030 mW │ 279.000 µW │ 162.000 µW │
-│ …power_saif   │ PASS   │ dynamic │ synth  │ saif      │ -          │ 2.590 mW │ 1.880 mW │ 562.000 µW │ 151.000 µW │
-│ …power_postpnr│ PASS   │ dynamic │ pnr    │ saif      │ estimated  │ 2.810 mW │ 1.750 mW │ 906.000 µW │ 159.000 µW │
-└───────────────┴────────┴─────────┴────────┴───────────┴────────────┴──────────┴──────────┴────────────┴────────────┘
-                                          Results: 4 PASS (4 total)
-```
+Look for the row ending in `power_postpnr` to see the estimate using the routed layout and activity from the simulation. This run estimated 2.81 mW total. Other rows use the synthesized netlist and different activity inputs. [Power Analysis](concepts/power.md)
 
-Four activity sources, one table. The jump in switching power from the synthetic run to the SAIF run is the real traffic from `csr_smoke`; the further jump after P&R is the clock tree and estimated wire parasitics. See [Power Analysis](concepts/power.md).
+## Sign off a chip layout
 
-## Profile an interconnect
-
-`rb axi-profile` discovers AXI bundles from the RTL, binds a monitor into the simulation, and turns the trace into per-channel utilization, back-pressure, latency percentiles, and a per-transaction table.
+Sign-off checks the layout against manufacturing rules and compares the circuit in the layout with the routed netlist. This example uses the template’s GF180MCU chip for wafer.space. First [build its GDS layout](wafer-space.md#build-the-layout) and [set up the precheck](wafer-space.md#check-the-gds-and-submit-it). Then run the checks from the template root.
 
 ```bash
-cd verif/demo_axi_2x2
-uv run rb test basic_traffic
-uv run rb axi-profile run basic_traffic
+uv run rb signoff demo_wafer_space_chip_0p5x0p5_5v -c signoff/demo_wafer_space_chip/signoff.yaml -l 1000
 ```
 
-```text
-wrote artefacts/axi/basic_traffic/axi-perf.json (4 bundles, 3210 cycles, clock=tb_axi_2x2.clk).
-```
+The example run reported `PASS` with seven checks passed. Open `signoff/demo_wafer_space_chip/artefacts/demo_wafer_space_chip_0p5x0p5_5v/result.json` to see each verdict and the paths to its reports.
 
-For the `in0` bundle of the 2×2 crossbar, the write-data channel reports 55% back-pressure against 4.8% utilization, which is the deliberate stall the testbench injects. `rb axi-profile notebook` opens the same data in a packaged marimo notebook, and the hub overlays it on the schematic. See [AXI Interconnect Profiling](concepts/axi-profile.md).
+| What to look for | Example result |
+| --- | --- |
+| KLayout design-rule, antenna, and density checks | Zero violations |
+| Magic design-rule check | Zero violations in this advisory check |
+| Layout versus schematic (`lvs`) | No differences between the layout and routed netlist |
+| wafer.space `precheck` and `precheck-cob` | Both pass, including the chip-on-board checks |
 
-## Browse it live in the hub
+wafer.space runs its acceptance check when you submit the GDS. [Tape Out on wafer.space](wafer-space.md) · [Sign-off reports](concepts/signoff.md#read-the-results)
 
-`rb hub` is a small daemon that serves four browser panes over the artefacts the sections above produced, and keeps them, Surfer, and your editor pointed at the same thing. One client per pane; a click in any of them selects in the others.
+## Where to next?
 
-```bash
-uv run rb graph build
-uv run rb hub start --serve-viewer --model demo_tiny_alu_subsys_top \
-    --models-file design/demo_tiny_alu_subsys/models.yaml
-```
-
-![The hub landing page: four cards for the schematic, graph, coverage, and area/power panes, plus the project root, active model, and graph build age](../static/img/tour/hub-index.png)
-
-**Schematic** (`/sch`). The hierarchy from `rb hier`, drawn by [rtl-buddy-sch](https://github.com/rtl-buddy/rtl-buddy-sch) with a DUT or testbench root, an instance filter, and overlays. The coverage overlay below colours each block by line coverage from the latest run; only the ALU under `u_compute` has a coverage run behind it, so only it is green:
-
-![Hub schematic of demo_tiny_alu_subsys_top with the coverage overlay on and the instance tree in the left panel](../static/img/tour/hub-sch.png)
-
-**Knowledge graph** (`/gph`). The 800-node graph from `rb graph build`, laid out by tier: spec, design, test config, synthesis config, formal config, CDC config, and cocotb. Clicking a node selects it in the schematic and opens its source in the editor:
-
-![Hub graph pane showing every tier of the design knowledge graph with per-tier node counts and the inspector panel](../static/img/tour/hub-gph.png)
-
-**Coverage** (`/cov`). The same manifest `rb cov summary` reads, with per-test columns, per-file bars, and every cover point with its hit count. A click on a source line sets the coverage focus everywhere else:
-
-![Hub coverage pane: five metric tiles, the four ALU tests, the four source files, and the twenty-two cover points with hit counts](../static/img/tour/hub-cov.png)
-
-**Area and power** (`/phy`). The physical model that `rb synth` and `rb power` wrote, ranked by cells and by instance power, with the run selector at the top switching between the four power runs:
-
-![Hub phys pane for the paired Nangate45 synthesis and static power run: cells, area, leakage and dynamic tiles, modules ranked by cell count, instances ranked by total power](../static/img/tour/hub-phy.png)
-
-Every pane is one self-contained HTML file served from the wheel, so the hub needs no network access and no build step. `rb hub send` scripts the same selections from a terminal, and `rb mcp` exposes the hub's state to an agent. See [Hub](concepts/hub.md).
-
-## Annotate your editor
-
-The Neovim plugin is the editor side of the hub. `rb nvim-install` clones [rtl-buddy-nvim](https://github.com/rtl-buddy/rtl-buddy-nvim) and wires it in with one command; the plugin composes with `verible-verilog-ls` rather than replacing it.
-
-```bash
-uv run rb nvim-install
-```
-
-Two annotations appear without any hub running. `rb wave` launches Neovim with the selected signal's value as virtual text at its declaration, and `<leader>wa` adds the signal under the cursor to the Surfer waveform:
-
-![Neovim showing the tb_top testbench with the selected signal's value 8'h46 rendered inline after the declaration of y](../static/img/tour/nvim-wave-annotation.png)
-
-Every `module` declaration carries its synthesized cell count and area, read from the same physical model the `/phy` pane shows, through one `rb --machine phys summary` call per project:
-
-![Neovim showing demo_tiny_alu_subsys_compute with 84 cells and 468.4 µm² rendered inline after the module declaration](../static/img/tour/nvim-phys-annotation.png)
-
-With the hub connected, a click on a schematic instance opens its file at the right line, `:RtlBuddyShow` pans the schematic and Surfer to the cursor, and `:RtlBuddyToWave` adds the symbol under the cursor to the waveform. Both captures above are the real Neovim screen grid, rendered through the UI protocol. See [Install the nvim integration](concepts/wave.md#install-the-nvim-integration).
-
-## Ask the design questions
-
-Everything above also answers in JSON. `--machine` turns any command's console into a structured payload, `rb hier-query` and `rb graph` answer questions about the design directly, and `rb docs` serves this documentation offline for the installed version.
-
-```bash
-cd verif/demo_tiny_alu
-uv run rb --machine test basic
-```
-
-```json
-{"command": "test", "exit_code": 0, "payload": {"results": [{"name": "basic", "result": "PASS", "desc": "(nwrn=  0)"}]}}
-```
-
-```bash
-cd design/demo_tiny_alu_subsys
-uv run rb --machine hier-query demo_tiny_alu_subsys_top instances-of ip_cdc_handshake
-```
-
-```json
-[{"instance_path": "demo_tiny_alu_subsys_top.u_hs_cmd", "module_name": "ip_cdc_handshake",
-  "param_overrides": [{"param_name": "WIDTH", "value_text": "19",
-    "location": {"file": ".../demo_tiny_alu_subsys_top.sv", "start_line": 92}}],
-  "location": {"file": ".../design/common/ip_cdc_handshake.sv", "start_line": 28, "end_line": 96}},
- {"instance_path": "demo_tiny_alu_subsys_top.u_hs_result", "module_name": "ip_cdc_handshake",
-  "param_overrides": [{"param_name": "WIDTH", "value_text": "12", "...": "..."}]}]
-```
-
-The design knowledge graph joins specs, RTL, tests, and coverage, so a question that crosses those boundaries is one query:
-
-```bash
-uv run rb graph build
-uv run rb graph query "which tests cover SAND-FUNC-FLAG-C-ADD"
-```
-
-```text
-covitem:demo_tiny_alu#SAND-FUNC-FLAG-C-ADD
-  <- declares spec:demo_tiny_alu
-  <- covers test:verif/demo_tiny_alu#flags
-  <- covers test:verif/demo_tiny_alu_cocotb#cocotb_flags
-```
-
-The graph was built from this project in a few seconds: 800 nodes and 1619 links across RTL, config, spec, and cocotb binding tiers. `rb mcp` exposes the same graph, coverage, physical-metrics, and hierarchy queries as MCP tools, and `rb skill install` gives Claude Code or Codex a version-matched skill that knows every command on this page. See [Agent use of rtl-buddy](agents.md) and [Design Knowledge Graph](concepts/graph.md).
-
-## Where to next
-
-- [Installation](install.md) installs RTL Buddy and maps each section above to the external tools it needs.
-- [Quick Start](quickstart.md) runs the same commands in your own project.
-- [Root Config](concepts/root-config.md) and [Tests](concepts/tests.md) show the YAML behind the first three sections.
+- [Quick Start](quickstart.md) walks you through running the first test and finding its results.
+- Explore the waveform viewer, schematics, hub, and editor links in [GUI Features](gui-features.md).
+- Give an agent a design brief and use the same commands to build and check the design. [Agent workflows](agents.md#start-from-a-design-brief)
 
 
 ---
@@ -13269,99 +13144,97 @@ The graph was built from this project in a few seconds: 800 nodes and 1619 links
 <!-- source: wafer-space -->
 
 ---
-description: Take a chip from RTL to a GDS that wafer.space's GF180MCU shuttle accepts, using rtl_buddy alone and the project template's wafer.space example chip, through synthesis, pad ring P&R, seal ring and fill, sign-off with wafer.space's precheck, and gate-level simulation.
+description: Build wafer.space’s example chip with rtl_buddy, check its layout before submission, and use the same pad ring and tests to start your own GF180MCU design.
 ---
 
 # Tape Out on wafer.space
 
-This page walks through a chip for [wafer.space](https://wafer.space)'s GF180MCU shuttle, from RTL to a GDS ready to submit, with rtl_buddy alone. It follows the example chip in [`rtl-buddy-project-template`](https://github.com/rtl-buddy/rtl-buddy-project-template), `demo_wafer_space_chip`, which you can copy and change into your own design.
+With rtl_buddy you can test your chip at its pins, turn the RTL into a physical layout, and check that layout before sending it to wafer.space. This tutorial builds a small counter on the GF180MCU process. You’ll start with a simulation and finish with a GDS file, the drawing of the chip’s layers that you submit for manufacturing.
 
-## What wafer.space accepts
+## Meet the example chip
 
-wafer.space takes a GDS that passes its [precheck](https://github.com/wafer-space/gf180mcu-precheck) unchanged. The precheck checks the top cell, the die size of the chosen slot, metal density, antenna rules, and KLayout and Magic DRC. With `--cob` (Chip-On-Board packaging) it also checks the ID cells and the pad openings.
+The rtl_buddy project template includes wafer.space’s example RTL and its pad-level counter test. The `rb` settings give you the same cell libraries, die dimensions, pad order, and fixed locations for the SRAMs and identification cells as wafer.space’s example. They also select the design-rule checks for this process and run wafer.space’s own precheck on your GDS. [rtl_buddy project template](https://github.com/rtl-buddy/rtl-buddy-project-template) · [wafer.space reference design](https://github.com/wafer-space/gf180mcu-project-template)
 
-The chip must fit one of wafer.space's slots: `1x1` (3932 × 5122 µm, seal ring included), `0p5x1`, `1x0p5` or `0p5x0p5`. Each slot fixes the die area, the core area and the number of pads on each edge.
+We’ll use the smallest slot (`0p5x0p5`) and the foundry’s 5 V libraries (`5v`). In `design/demo_wafer_space_chip/`, `chip_top.sv` connects the pads around the die to `chip_core.sv`. The core contains a 38-bit counter and two SRAMs. On a rising clock edge, reset clears the counter. With reset released, the counter advances when all four digital inputs are high. The test observes the result through the bidirectional pads, which the example configures as outputs.
 
-The example chip builds with either of two library sets of the gf180mcuD PDK:
+## Set up the template
 
-| Set | Standard cells | Pads | SRAM | Pad supplies |
-| --- | --- | --- | --- | --- |
-| `5v` | `gf180mcu_fd_sc_mcu7t5v0` | `gf180mcu_fd_io` | `gf180mcu_fd_ip_sram` | Shared with the core |
-| `3v3` | `gf180mcu_as_sc_mcu7t3v3` | `gf180mcu_ocd_io` | `gf180mcu_ocd_ip_sram` | DVDD and DVSS, apart from the core's VDD and VSS |
+Download and unpack the [example project](https://github.com/rtl-buddy/rtl-buddy-project-template/archive/b368c01fa1e91f455d00ee037f5268e1015d8e60.zip), or use a checkout of the template that contains `demo_wafer_space_chip`. Install `uv` and put Icarus Verilog, Yosys, OpenROAD, KLayout, Magic, and Netgen on your path. The GF180MCU design-rule checks need KLayout built with Ruby 3. [Tool installation](install.md#external-tools-by-feature)
 
-`5v` is the foundry's own libraries. `3v3` is the community libraries, with an IO supply kept apart from the core supply.
-
-## Where the wafer.space facts live
-
-rtl_buddy holds no wafer.space settings. It provides the mechanisms a shuttle needs: a pad ring, seal ring and fill scripts in [P&R](concepts/pnr.md), [sign-off](concepts/signoff.md) checks with external acceptance commands, and [gate-level tests](concepts/tests.md#simulate-a-gate-level-netlist). The project holds the facts:
-
-| Fact | Where in the template |
-| --- | --- |
-| PDK libraries, pad sites, seal ring and fill scripts, layer map, DRC and LVS decks, cell simulation models | The `gf180mcu_5v` and `gf180mcu_3v3` entries in `root_config.yaml` |
-| Power grid, wire RC, tracks and taps | `pnr/gf180mcu/` |
-| Slot die and core areas, pad order per edge, ID cell and SRAM locations | `pnr/demo_wafer_space_chip/pnr.yaml`, one run per slot and set |
-| The precheck call | `signoff/gf180mcu/precheck.sh`, named as an external check in `signoff/demo_wafer_space_chip/signoff.yaml` |
-
-The same mechanisms serve any PDK and shuttle; another target needs its own entries in those files.
-
-## Set up
-
-You need Yosys, OpenROAD, KLayout, Magic, Netgen and Icarus Verilog on `PATH`. The gf180mcu DRC decks need a KLayout built with Ruby 3. Check them with `rb tool-check`; [Installation](install.md#external-tools-by-feature) maps each tool to the commands that need it.
+Run these commands from the template root in one shell. The download script installs the pinned process design kit (PDK), which supplies the physical cells, simulation models, and rule files. It reuses an existing copy if `PDK_ROOT` points to a matching installation.
 
 ```bash
-git clone https://github.com/rtl-buddy/rtl-buddy-project-template
-cd rtl-buddy-project-template
 uv sync --locked
-./synth/demo_wafer_space_chip/download_pdk.sh    # gf180mcuD into pdk/gf180mcu
+chip=demo_wafer_space_chip
+run=${chip}_0p5x0p5_5v
+./synth/demo_wafer_space_chip/download_pdk.sh
 uv run rb tool-check --required-for signoff
 ```
 
-`download_pdk.sh` links `pdk/gf180mcu` to `$PDK_ROOT` when that already holds the pinned PDK version, and otherwise fetches it with `ciel`.
-
-The precheck needs a checkout of [wafer-space/gf180mcu-precheck](https://github.com/wafer-space/gf180mcu-precheck) and a Python environment with its dependencies (LibreLane, `klayout`, `qrcode`, `pillow`). Set `WS_PRECHECK` to the checkout, and `WS_PRECHECK_VENV` to the environment when it is not `$WS_PRECHECK/.venv`.
-
-## Run the flow
-
-Each run is named `demo_wafer_space_chip_<slot>_<set>`, and synthesis, P&R and sign-off use the same name. For the `0p5x0p5` slot and the `5v` set:
+## Test the counter at its pads
 
 ```bash
-run=demo_wafer_space_chip_0p5x0p5_5v
-uv run rb synth $run -c synth/demo_wafer_space_chip/synth.yaml
-uv run rb pnr $run -c pnr/demo_wafer_space_chip/pnr.yaml -l 1000 --gds
-export WS_PRECHECK=/path/to/gf180mcu-precheck
-(cd signoff/demo_wafer_space_chip && uv run rb signoff $run -l 1000 --dispatch slurm)
-(cd verif/demo_wafer_space_chip && uv run rb test counter_0p5x0p5_5v_rtl counter_0p5x0p5_5v_gl)
+uv run rb test counter_0p5x0p5_5v_rtl -c "verif/$chip/tests.yaml"
 ```
 
-| Step | What it does | Read more |
-| --- | --- | --- |
-| `rb synth` | Maps the chip, pads and SRAM included, to the set's standard cells. The run flattens the design, so the core's constant outputs reach the pads as constants that P&R ties off; see [Known Issues](known-issues.md#openroad-drops-constant-assigns-inside-submodules). | [Synthesis](concepts/synthesis.md) |
-| `rb pnr --gds` | Places the pad ring, the ID cells and SRAMs at fixed locations, builds the power grid, places, routes and repairs the core, then streams out the GDS and adds the seal ring and metal fill. | [Place a pad ring](concepts/pnr.md#place-a-pad-ring), [Stream out GDS and PNG](concepts/pnr.md#stream-out-gds-and-png) |
-| `rb signoff` | Runs the PDK's KLayout DRC, antenna and density decks, Magic DRC, LVS of the whole chip, and wafer.space's precheck with and without `--cob`. `--dispatch slurm` runs each check as its own job. | [Sign-off](concepts/signoff.md) |
-| `rb test` | Runs wafer.space's counter test, ported to cocotb, on the RTL and on the routed netlist with the PDK's cell models. | [Simulate a gate-level netlist](concepts/tests.md#simulate-a-gate-level-netlist) |
+Icarus simulates the RTL with the pad and SRAM models from the PDK. The test in `verif/demo_wafer_space_chip/test_chip_top.py` drives reset, starts counting, and samples the output pads on the 100th enabled clock edge. A passing test reads **99** at that sampling point. You’ll run the same test against the physical implementation below.
 
-For the example chip, P&R takes a few minutes. The precheck takes about 30 minutes on `0p5x0p5` and about two hours on `1x1`.
+## Build the layout
 
-## What done looks like
+```bash
+uv run rb synth "$run" -c "synth/$chip/synth.yaml"
+uv run rb pnr "$run" -c "pnr/$chip/pnr.yaml" -l 1000 --gds
+```
 
-- `rb pnr` passes with `gds_status: complete`, `gds_seal_ring: added` and `gds_metal_fill: added`, and its `drt_antennas.rpt` has no `VIOLATED` line. The runs set `gds-mode: strict`, so a cell without layout or a failed seal ring or fill fails the run.
-- `rb signoff` passes: no KLayout DRC, antenna or density violations, LVS clean, and both precheck runs exit 0. Magic DRC is advisory, as in wafer.space's own flow.
-- The counter test passes on the RTL and on the routed netlist.
+Synthesis maps the counter logic to standard cells. The pads and SRAMs already have physical layouts. In `pnr.yaml`, the slot determines how much room the core has and which pads go on each edge. Place-and-route builds that pad ring, places the SRAMs and ID cells, connects power, and routes the signals. The final step adds the protective seal ring and the metal fill needed to meet density rules. [Pad placement and GDS output](concepts/pnr.md#place-a-pad-ring)
 
-The GDS to submit is `pnr/demo_wafer_space_chip/artefacts/<run>/chip_top.gds`.
+Look for `chip_top.gds` in `pnr/demo_wafer_space_chip/artefacts/demo_wafer_space_chip_0p5x0p5_5v/`. The same directory holds `chip_top.routed.pwr.v`, the Verilog netlist with power connections. Test that netlist through the same pads and expect the same count.
 
-## Fix an antenna violation
+```bash
+uv run rb test counter_0p5x0p5_5v_gl -c "verif/$chip/tests.yaml"
+```
 
-`rb pnr` repairs antennas after routing but passes with a violation left over; the precheck then fails on it. Look for `VIOLATED` in the run's `drt_antennas.rpt`. Reducing the routing capacity of the layers usually spreads the wires enough, for example with the run key `routing-layer-adjustment: 0.1`; see [Tune global routing](concepts/pnr.md#tune-global-routing) and [Known Issues](known-issues.md#an-antenna-violation-left-after-repair-does-not-fail-rb-pnr).
+## Check the GDS and submit it
 
-## Make it your own design
+Install wafer.space’s precheck alongside the project. The commands below use `jq` to read the LibreLane version selected by the precheck. If you already have this checkout and environment, set `WS_PRECHECK` to the checkout’s absolute path and `WS_PRECHECK_VENV` to the environment if it lives outside `$WS_PRECHECK/.venv`. [Precheck prerequisites](https://github.com/wafer-space/gf180mcu-precheck#prerequisites)
 
-Start from the example and keep its structure:
+```bash
+git clone https://github.com/wafer-space/gf180mcu-precheck ../gf180mcu-precheck
+export WS_PRECHECK="$(cd ../gf180mcu-precheck && pwd)"
+librelane_rev=$(jq -r '.nodes.librelane.locked.rev' "$WS_PRECHECK/flake.lock")
+uv venv --python 3.12 "$WS_PRECHECK/.venv"
+uv pip install --python "$WS_PRECHECK/.venv/bin/python" klayout qrcode pillow \
+  "librelane @ https://github.com/librelane/librelane/archive/$librelane_rev.tar.gz"
+```
 
-1. Replace the core in `design/demo_wafer_space_chip/` and keep `chip_top`, which wires the core to the pads. Change the pad counts per edge only within what the slot allows.
-2. Keep the ID cells, marker and logo, and their locations in `pnr.yaml`: the precheck with `--cob` looks for them.
-3. Update each run's `floorplan.pad-ring` when the pads change: every pad listed exactly once, in order along its edge.
-4. Drop the runs for slots and sets you do not build, in `synth.yaml`, `pnr.yaml`, `signoff.yaml` and the test suite.
-5. Rewrite the counter test for your core, and keep a gate-level model so the same test runs on the routed netlist.
+Run the template’s checks on the GDS you just built.
 
-The template's [`pnr/demo_wafer_space_chip/README.md`](https://github.com/rtl-buddy/rtl-buddy-project-template/blob/main/pnr/demo_wafer_space_chip/README.md) lists every file of the example and its attribution.
+```bash
+uv run rb signoff "$run" -c "signoff/$chip/signoff.yaml" -l 1000
+```
+
+This runs on your machine. For this slot, the precheck can take about 30 minutes. On a Slurm cluster, add `--dispatch slurm` to run each check as a separate job. Open `result.json` under `signoff/demo_wafer_space_chip/artefacts/demo_wafer_space_chip_0p5x0p5_5v/` to see the verdict and the individual results. [Sign-off reports](concepts/signoff.md#read-the-results)
+
+| Result | What to look for |
+| --- | --- |
+| Process rules | KLayout reports zero design-rule, antenna, and density violations. Magic also reports design-rule violations, which are advisory in this flow. If an antenna violation survives routing, inspect `drt_antennas.rpt` beside the GDS. [Tune global routing](concepts/pnr.md#tune-global-routing) |
+| Layout versus schematic (LVS) | Magic extracts a circuit from the GDS and Netgen compares it with the routed netlist. A clean match checks connectivity across the whole chip. This is an additional check supplied by the template. |
+| `precheck` and `precheck-cob` | Both run wafer.space’s unmodified checker and should pass. It checks the top cell, die dimensions, and manufacturing rules. Chip-on-board mode also checks the ID and marker locations and the pad openings. |
+
+To submit your chip, put the checked `chip_top.gds` at a URL that wafer.space can download. Enter that URL in your project on the submission platform. **wafer.space runs the acceptance check there and reports the result in your project.** This works independently of GitHub Actions in your repository. [wafer.space submission platform](https://platform.wafer.space/)
+
+## Start your own design
+
+1. **Make one visible change.** In your copy of `chip_core.sv`, change the increment from one to two. In `test_chip_top.py`, change the expected sample from 99 to 198. Run the RTL test again. This gives you a first edit you can see at the pads before spending time on layout.
+2. **Replace the counter with your logic.** Keep the port interface to `chip_top.sv` so you can reuse its pad wiring. Drive and sample those pads in a test for your own behavior. If you remove or rename an SRAM, update its placement in `pnr.yaml` and its power-grid connections.
+3. **Choose your slot and libraries.** In `pnr/demo_wafer_space_chip/pnr.yaml`, choose the run for your slot (`0p5x0p5`, `0p5x1`, `1x0p5`, or `1x1`) and library set. The `5v` set shares I/O and core supplies. The community `3v3` set has separate I/O supplies. Use the run with the same name for synthesis and sign-off.
+4. **Adapt the pad ring.** The run already sets `floorplan.die-area` and `floorplan.core-area` for your slot. If you change the pads, list each pad once in `floorplan.pad-ring`, in order along its edge, and preserve the required pad openings. Keep the QR code, shuttle ID, project ID, and marker at their template locations for chip-on-board packaging.
+5. **Check the slot in sign-off.** In `signoff/demo_wafer_space_chip/signoff.yaml`, the run’s `external.precheck` and `external.precheck-cob` entries call wafer.space’s checker through `signoff/gf180mcu/precheck.sh`. If you copy a run for a different slot, update the slot in both commands to match your layout run.
+6. **Build and test your chip.** The supplied tests cover the smallest slot in both library sets. For another slot, add matching RTL and routed-netlist models in `models.yaml` and select them in `tests.yaml`. Test the RTL, then repeat synthesis, place-and-route, the routed-netlist test, and full sign-off on the layout you intend to submit.
+
+## Where to next?
+
+- [Quick Start](quickstart.md) shows how to run a test on a small design and find its results.
+- [Features Tour](tour.md) follows an example through regression, coverage, formal checks, layout, and power analysis.
+- Explore waveforms, schematics, and a routed layout in [GUI Features](gui-features.md).
+- Ask an agent to adapt the example from a short design brief, then review the settings and layout checks. [Agent workflows](agents.md#start-from-a-design-brief)

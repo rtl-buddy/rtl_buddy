@@ -1,17 +1,19 @@
 ## Run tests
 
-From a suite directory containing `tests.yaml`:
+In your own project, you need RTL Buddy and the simulator your project uses. See [Installation](https://rtl-buddy.github.io/rtl_buddy/dev/install/).
+
+Change to a directory containing `tests.yaml`. This file lists the tests in one suite. Use `--list` to see their names.
 
 ```bash
-uv run rb test --list     # list tests
-uv run rb test basic      # run one test
-uv run rb test            # run every test
+uv run rb test --list
 ```
 
-From another directory, name the suite:
+Pick a name from that list. For example, if the suite has a test named `basic`, run `uv run rb test basic`. To run every test in the suite, use `uv run rb test`.
+
+From another directory, use `--test-config` to point to the suite file. Replace `path/to/tests.yaml` with the path from your current directory.
 
 ```bash
 uv run rb test basic --test-config path/to/tests.yaml
 ```
 
-Outputs land beside `tests.yaml`, not in the directory you ran from. See [Execution Context](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/execution-context/).
+The suite log is `rtl_buddy.log` next to `tests.yaml`. Each test has its own results directory, such as `artefacts/basic/`, in the same place. See [Execution Context](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/execution-context/) for how RTL Buddy finds inputs and places outputs.
