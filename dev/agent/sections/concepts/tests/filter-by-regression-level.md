@@ -1,6 +1,6 @@
 ## Filter by regression level
 
-A test's `reglvl` is one integer or a per-builder mapping:
+Use `reglvl` in `tests.yaml` to group quick and expensive tests into levels. Give a test one level, or use a mapping if it should run at different levels on different builders.
 
 ```yaml
 reglvl:

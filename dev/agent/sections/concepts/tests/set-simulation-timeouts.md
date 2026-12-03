@@ -1,6 +1,6 @@
 ## Set simulation timeouts
 
-`sim_timeout` is a wall-clock limit in seconds and defaults to 60. For licensed simulators that may queue before running, add a builder-wide allowance to every test's timeout:
+Set `sim_timeout` on a test in `tests.yaml` to limit the simulation's elapsed time in seconds. The default is 60 seconds. If a licensed simulator can queue before running, set `extra-sim-timeout` for its builder in `root_config.yaml`.
 
 ```yaml
 cfg-rtl-builder:
@@ -14,10 +14,10 @@ cfg-rtl-builder:
 
 ### Triaging `Sim hit timeout`
 
-`Sim hit timeout` means the wall-clock `sim_timeout` expired. It does not show the test is merely slow. Before raising the limit:
+`Sim hit timeout` means the simulation reached its elapsed time limit. Check whether the test is making progress before raising the limit.
 
 1. Compare sibling tests under the same builder. If they also stall, inspect the shared build, tool or environment.
-2. Check whether `test.log` keeps advancing. Steady progress suggests a slow test; repeated activity suggests a functional wedge.
+2. Check whether `test.log` keeps advancing. Steady progress suggests a slow test; repeated activity suggests the design is stuck.
 3. Find the last completed phase or transaction and inspect its RTL or testbench condition.
 4. Confirm the resolved timeout, including builder and CLI allowances.
 

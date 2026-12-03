@@ -1,6 +1,6 @@
 ## Run tests
 
-From the suite directory:
+From the directory containing `tests.yaml`, list the tests with `--list`, then choose one from the list. To try the template's first test, see [Quick Start](https://rtl-buddy.github.io/rtl_buddy/dev/quickstart/#run-your-first-test).
 
 ```bash
 rb test --list
@@ -9,6 +9,8 @@ rb test smoke reset_error timeout
 rb test --filter '^smoke_|_error$'
 rb test
 ```
+
+Look for `PASS` beside the named test in the results table. For `smoke`, open `artefacts/smoke/test.log` to read the simulation output. If compilation fails, start with `artefacts/smoke/compile.log`. See [Inspect artefacts](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/tests/#inspect-artefacts).
 
 - With no selection, `rb test` runs the whole suite.
 - Named tests run in command-line order and produce one table.

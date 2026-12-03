@@ -1,6 +1,6 @@
 ## Write generated files safely
 
-Pick the output directory by how the data varies:
+Choose the output directory based on which tests or runs need to see the generated file.
 
 - Test-invariant output goes in `artifact_dir`. Concurrent dispatched runs share it, so write to a temporary file and publish it with `os.replace()`.
 - Run- or seed-specific output goes in `run_artifact_dir`. It is unique only when `run_id` is set. Local `randtest` calls `preproc` once for all seeds, so use dispatch or `sweep` when generated data must differ per seed.
@@ -18,4 +18,4 @@ else:
     os.replace(tmp, out)
 ```
 
-Resolve suite inputs from `suite_dir`, never `os.getcwd()`. Plusargs pass through verbatim, so give suite-local input paths explicitly. A relative output path lands in `run_artifact_dir` because simulation runs there.
+Build input paths from `suite_dir` so that the script can find its inputs from any invocation directory. Plusargs are passed through verbatim, so include the full path to suite-local files. Simulation runs in `run_artifact_dir`, where any relative paths it writes will land.

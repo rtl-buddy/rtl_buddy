@@ -1,6 +1,6 @@
 ## Choose kill oracles
 
-At least one oracle is required. When both are configured, either can kill a mutant.
+An oracle is a test or a proof that can detect a change. Configure at least one under `verify`. If either of your configured checks detects a change, the report calls that mutant `KILLED`.
 
 | Oracle | Required fields | A mutant is killed when |
 |---|---|---|

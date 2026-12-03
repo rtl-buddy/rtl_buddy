@@ -1,9 +1,11 @@
 ## Interpret results
 
-Each mutant has one outcome:
+Check that the unmodified design passed every configured check. Look for `fpv=PASS`, `sim=PASS`, or both in the baseline result. A campaign warns and continues when a baseline does not pass. Fix that baseline before interpreting the score.
+
+Start with `SURVIVED` rows. These are changes your checks missed. Each mutant has one outcome.
 
 - `KILLED`: an oracle caught the change.
-- `SURVIVED`: every oracle passed. Inspect these verification gaps first.
+- `SURVIVED`: every oracle passed.
 - `ERRORED`: the mutant did not elaborate or compile, or the proof ended without a verdict (an sby error, a timeout, or an `UNKNOWN` other than a failed induction step). It is excluded from scoring.
 
 ```text

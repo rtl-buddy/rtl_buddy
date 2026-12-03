@@ -1,6 +1,6 @@
 ## Expand tests with `sweep`
 
-A sweep runs before the test flow and replaces one test with a list of variants. Assign the variants to `out_test_cfgs`:
+To run the same test with several inputs, add a `sweep` entry in `tests.yaml`. In the script, copy the original test, set the fields for each variant, and assign the list to `out_test_cfgs`. The example replaces `sweep_case` with four tests, `sweep_case_0` through `sweep_case_3`.
 
 ```yaml
 - name: sweep_case

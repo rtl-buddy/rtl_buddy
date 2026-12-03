@@ -1,6 +1,6 @@
 ## Define coverage items
 
-Create `spec/<block>/specs.yaml`:
+Create `spec/<block>/specs.yaml` and name each behavior or requirement you want to track. List its explanatory documents under `docs` and the behaviors under `coverage-items`.
 
 ```yaml
 rtl-buddy-filetype: spec_config

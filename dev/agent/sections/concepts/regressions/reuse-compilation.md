@@ -1,7 +1,9 @@
 ## Reuse compilation
 
+Use `--share-build` when multiple tests use the same compile inputs. They can share one build even if they run with different simulator arguments.
+
 ```bash
 rb regression --share-build
 ```
 
-When tests share compile inputs this reuses one build. Reuse is reported once per build directory on the console, and each test's `compile.log` and the log file record their own. `--rebuild` compiles even when the stamp says the build is current. Verilator, VCS, Icarus and xezim support sharing; see [Sharing compiled builds](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/tests/#sharing-compiled-builds-across-tests) for invalidation and limits.
+The console reports reuse once per build directory. Check a test's `compile.log` to see whether that test reused a build. Use `--rebuild` to force recompilation. Verilator, VCS, Icarus and xezim support sharing. See [Sharing compiled builds](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/tests/#sharing-compiled-builds-across-tests) for what triggers a rebuild.

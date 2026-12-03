@@ -1,6 +1,6 @@
 ## What the marker covers
 
-A marker excuses only a verdict the flow's own tool reported at its end: a simulation that ran and printed `FAIL`, a property sby disproved, a violation count, a gate the tool evaluated. A failure that happened instead of a verdict is graded `FAIL` whatever the marker says, because the run never reached the behavior the marker is about.
+Use a marker for a failure that comes from the check you ran, such as a property SymbiYosys disproved or a simulation that printed `FAIL`. If a run breaks before reaching the check, it still reports `FAIL`. For an intentionally failing compile test, set `xfail_stage: compile` as described above.
 
 | Flow | Graded `FAIL` under a marker |
 | --- | --- |

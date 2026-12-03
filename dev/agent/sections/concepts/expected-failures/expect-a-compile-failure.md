@@ -1,6 +1,6 @@
 ## Expect a compile failure
 
-A module that rejects a bad parameter with an elaboration-time guard (`if (BAD) $fatal(1, "...")` in a generate block) needs a negative control that builds it with the bad value and must fail to compile with that guard's message. `xfail_stage: compile` declares that the expected failure is the compile, not a simulation verdict:
+To test a module that rejects a bad parameter at elaboration, build it with the bad value and check for the guard's message. For example, a generate block with `if (BAD) $fatal(1, "...")` can be the guard. In `tests.yaml`, pair `xfail_stage: compile` with `xfail_match` so the marker checks the compiler's error.
 
 ```yaml
 - name: leaf_variant_neg

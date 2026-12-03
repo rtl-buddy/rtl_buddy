@@ -1,6 +1,6 @@
 ## Name the expected failure
 
-A negative control fails in two ways when the check it exists for regresses: the check stays silent, and something downstream, a watchdog or a data mismatch, fails instead. A bare marker grades both `XFAIL`. `xfail_match` names the failure the marker expects:
+An intentionally failing test, or negative control, checks that a specific error is caught. Give the marker an `xfail_match` so a `FAIL` from a different cause, such as a testbench watchdog or data mismatch, stays `FAIL`. A marker without a match accepts any failure verdict the flow reaches.
 
 ```yaml
 - name: guard_neg

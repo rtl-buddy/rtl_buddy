@@ -1,6 +1,6 @@
 ## Navigate and annotate signals
 
-In Surfer, select a signal to set the active instance scope, then choose **Go to declaration**. The editor opens the declaration and annotates the signals in that scope with their values at the waveform cursor. Moving the cursor refreshes the annotations.
+In Surfer, select a signal and choose **Go to declaration**. Neovim opens the declaration and shows values for signals in that instance at the waveform cursor. Move the waveform cursor to see the values at a different time.
 
 To annotate only the selected signal:
 

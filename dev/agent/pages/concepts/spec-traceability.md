@@ -4,11 +4,11 @@ description: Link specification items to design models, simulation tests, and fo
 
 # Spec traceability
 
-Traceability links the functional coverage items in `specs.yaml` to models in `models.yaml` and to verification entries in `tests.yaml` or `fpv.yaml`. These fields do not affect execution. `rb spec` reports what is linked and what is not.
+Use `rb spec` to see which parts of your specification have a design model and a test or proof that checks them. Give each behavior an ID in `specs.yaml`, link the model in `models.yaml`, and name the IDs the tests or proofs are intended to cover. RTL Buddy uses the links to report traceability.
 
 ## Define coverage items
 
-Create `spec/<block>/specs.yaml`:
+Create `spec/<block>/specs.yaml` and name each behavior or requirement you want to track. List its explanatory documents under `docs` and the behaviors under `coverage-items`.
 
 ```yaml
 rtl-buddy-filetype: spec_config
@@ -76,7 +76,7 @@ With a multi-block spec, the model name selects the block of the same name. A si
 
 ## Declare verification coverage
 
-List coverage item IDs under `covers` on simulation tests:
+In `tests.yaml`, put the IDs a test is meant to check under `covers`.
 
 ```yaml
 tests:
@@ -87,7 +87,7 @@ tests:
     covers: [MYBLK-COV-01, MYBLK-COV-02]
 ```
 
-Formal verifications use the same field:
+In `fpv.yaml`, use the same field on a proof. Declare the item ID in the spec first, such as `MYBLK-COV-03` for the safety property in this example.
 
 ```yaml
 verifications:
@@ -103,7 +103,7 @@ Several verifications may cover one item, and one verification may cover several
 
 ## Check traceability
 
-Run from the project tree:
+Run from the project tree after adding the links. Check the output for a block without a linked model or a coverage item that no test or proof declares.
 
 ```bash
 rb spec list
@@ -113,7 +113,7 @@ rb spec check-coverage
 
 - `list` finds blocks under `spec/`, or under `--spec-dir`.
 - `check-design` reports whether each block has a linked model. `--design-dir` changes the search root.
-- `check-coverage` reports the tests and formal verifications that declare each item. `--verif-dir` changes the simulation-suite search root.
+- `check-coverage` reports the tests and formal verifications that declare each item. For measured hits, use [Coverage](coverage.md). Use `--verif-dir` to change the simulation-suite search root.
 
 Restrict either check to blocks with `--block`, repeated as needed:
 

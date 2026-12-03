@@ -1,6 +1,6 @@
 ## Collect coverage with xezim
 
-A xezim builder collects coverage when a `compile-time` option starts with `--code-coverage` or `+cover`. SVA `assertions:` alone does not turn it on. Add a `cfg-coverage` entry named `xezim`:
+For xezim, add a builder mode whose `compile-time` options include one starting with `--code-coverage` or `+cover`. Enable this mode even if you already set `assertions:` on the test. Add a `cfg-coverage` entry named `xezim`.
 
 ```yaml
 cfg-rtl-builder:

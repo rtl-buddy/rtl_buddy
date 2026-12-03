@@ -1,6 +1,6 @@
 ## Sharing compiled builds across tests
 
-`--share-build` reuses one compiled build across tests that differ only at runtime:
+Use `--share-build` to avoid recompiling when several tests use the same sources and build settings. For example, tests that differ only in runtime plusargs can use the same executable.
 
 ```bash
 rb test --share-build
@@ -41,7 +41,7 @@ An ordinary source edit keeps the objects and stays incremental unless [intermed
 
 ### Failed or killed C++ build
 
-Verilator's makefiles keep a target whose recipe failed, so a compile that dies writing an object (a full disk or quota, a killed compiler) would leave a truncated object that every later make links. rtl_buddy marks a Verilator build directory while its make runs, in shared and per-test build directories alike:
+If the C++ build dies while writing an object file, a later build could try to link that incomplete file. RTL Buddy tracks builds while make is running so it can clear incomplete output after a disk, quota, or compiler failure. This applies to shared and per-test build directories.
 
 - A failed make has its `*.o`, `*.d`, `*.a`, precompiled headers and `*__ALL.cpp` deleted at once, in every subdirectory of the build directory (a `--hierarchical` build makes each sub-model in one), together with the executable the compile line links (`-o`, else `--prefix`, else `V<top>`). The next build of that key rebuilds them.
 - A make killed before rtl_buddy saw it fail leaves the mark, and the next build deletes the same files before its make runs and reports `dropped … (an earlier make there did not finish)`.

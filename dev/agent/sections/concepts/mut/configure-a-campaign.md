@@ -1,6 +1,6 @@
 ## Configure a campaign
 
-One `mut.yaml` defines one campaign:
+Create a `mut.yaml` for the set of changes and checks you want to run. The example mutates `alu.sv` and checks each change with a proof and two simulation tests.
 
 ```yaml
 rtl-buddy-filetype: mut_config
@@ -29,4 +29,4 @@ scope:
   exclude: []
 ```
 
-`design_file` must be inside the directory containing `models.yaml`, because each mutant is evaluated in an isolated copy of that tree. It is also the baseline-oracle target. See [YAML formats](https://rtl-buddy.github.io/rtl_buddy/dev/reference/yaml/) for the full schema.
+`design_file` is the baseline target and must be inside the directory containing `models.yaml`. RTL Buddy runs the baseline through your configured checks and evaluates each mutant in its own copy of that model tree. See [YAML formats](https://rtl-buddy.github.io/rtl_buddy/dev/reference/yaml/) for the full schema.

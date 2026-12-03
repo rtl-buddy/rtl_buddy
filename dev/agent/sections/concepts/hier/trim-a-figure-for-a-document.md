@@ -1,6 +1,6 @@
 ## Trim a figure for a document
 
-Three options strip detail from a DOT or Mermaid figure:
+For a smaller figure, hide parameter rows and unconnected clock or reset flags. For a set of figures, give each clock the same color across drawings.
 
 ```bash
 rb hier demo_top --format dot --block-diagram --params none --prune-flags | dot -Tsvg -o demo_top.svg
@@ -8,7 +8,7 @@ rb hier demo_top --format mermaid --clock-colors clock-colors.json -o demo_top.m
 ```
 
 - `--params none` drops the parameter rows from every instance box, overriding `// rbsch: params=` pragmas. `--params all`, the default, shows every override the pragmas allow.
-- `--prune-flags` drops root-port flags that no edge lands on, typically clock and reset ports. It works only with `--format dot --block-diagram`.
+- `--prune-flags` drops root-port labels with no attached connection in the diagram, often clocks and resets. It works only with `--format dot --block-diagram`.
 - `--clock-colors` pins a colour to named clocks of the clock-domain annotations, so a clock keeps its colour across a set of figures. Other clocks get the remaining swatches. The file is:
 
 ```json

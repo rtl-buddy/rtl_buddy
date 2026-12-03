@@ -1,6 +1,6 @@
 ## Find design context
 
-Use the [design knowledge graph](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/graph/) for relationships that need elaboration or cross config boundaries. Rebuild it after source or config changes, and refresh results after a regression:
+Use the graph to follow links across designs, tests, and specifications. For example, start with a requirement ID to find tests that cover it. From the project root, build the graph before querying and refresh the saved test results after each regression. Rebuild when source or configuration changes. [Design Knowledge Graph](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/graph/)
 
 ```bash
 rb --machine graph build
@@ -16,6 +16,6 @@ Use the graph to locate a source, then cite it with the returned `cite` informat
 rb hier-query <model> source-snippet <instance-path>
 ```
 
-- A query exits 1 when nothing matches and 2 when no graph exists.
-- Request `--expand` only when the lean peer summaries are not enough; full node expansion costs more.
+- If a query exits 1, check the search terms or try a known node ID. If it reports no graph and exits 2, run `rb graph build` first.
+- Use `--expand` when you need more fields for the connected nodes. The default summaries are smaller.
 - For a single-file question, or when the relevant config is smaller than a graph response, read the file directly.

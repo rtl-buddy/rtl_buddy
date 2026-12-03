@@ -1,5 +1,7 @@
 ## Define a suite
 
+Create a `tests.yaml` in your suite directory. The example runs the `my_design` model with the `tb_top` testbench and names the test `smoke`.
+
 ```yaml
 rtl-buddy-filetype: test_config
 

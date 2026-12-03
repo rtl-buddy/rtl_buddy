@@ -1,7 +1,9 @@
 ## Coverage pane
 
-Open `/cov` after a coverage-producing run. `GET /cov.json` uses the same builder as `rb cov summary`, so CLI and browser totals agree. `GET /cov/source?path=...` serves only files named by the coverage model, from under the project root.
+After a run that collects coverage, open `/cov`. Choose a metric, sort files by lowest coverage, or select a file and check which tests hit its source points. Clicking a source location opens the connected editor, and clicking a module focuses the graph. If the landing page still shows the previous run or a disabled card, reload after the run finishes.
 
-The pane offers metric filtering, coldest-file ordering, a per-test view, annotated source, and per-point attribution. The `figures` picker switches the totals, file list and tests table between per-elaboration figures (the default) and source points, as `rb cov summary --by-source` does: same files, same order, different figures. The other figure is in the header tooltip. Open `/cov?by=source` to start on source points; the pane keeps `?by=` in the address as you switch. `rb hub send cov-focus TARGET --by source` (or `--by elaboration`) switches an open or late-opening pane the same way; a focus without `--by` leaves the choice alone, and `--by` applies even when the target is not in the run. Clicking source opens the editor peer, and clicking a module focuses the graph pane.
+Use `figures` to switch the totals, file list, and tests table between per-elaboration counts (the default) and source points, like `rb cov summary --by-source`. The files and order stay the same. Hover over the header to see the other count. Open `/cov?by=source` to start on source points. The address keeps `?by=` as you switch.
 
-Reload after a run finishes if the landing page has not updated. Collection and metric definitions are in [Coverage](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/coverage/).
+From a script, send `rb hub send cov-focus TARGET --by source` or `--by elaboration` to make the same selection, including for a pane that opens later. `--by` applies even if the target is absent from the run. Omit `--by` to keep the current choice.
+
+`GET /cov.json` uses the same totals as `rb cov summary`. `GET /cov/source?path=...` serves only files under the project root that the coverage model names. [Coverage](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/coverage/)

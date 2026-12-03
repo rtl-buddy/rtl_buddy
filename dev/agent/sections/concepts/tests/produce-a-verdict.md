@@ -1,6 +1,6 @@
 ## Produce a verdict
 
-A plain (non-UVM, non-cocotb) test prints exactly one terminal marker at the start of a line on stdout:
+If your SystemVerilog testbench does not use UVM or cocotb, report the result by printing exactly one `PASS` or `FAIL` marker at the start of a line on stdout.
 
 ```systemverilog
 if (test_passed) begin

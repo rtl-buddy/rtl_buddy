@@ -1,6 +1,6 @@
 ## Resolve the manifest
 
-An explicit config wins:
+Run `rb regression` from the project directory to use the default list of suites. To run a particular list, pass its path relative to your current directory.
 
 ```bash
 rb regression --reg-config path/to/regression.yaml

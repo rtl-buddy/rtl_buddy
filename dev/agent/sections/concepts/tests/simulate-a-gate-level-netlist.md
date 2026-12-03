@@ -1,6 +1,6 @@
 ## Simulate a gate-level netlist
 
-A model's `netlist:` block makes it a gate-level model: instead of RTL, it compiles the netlist of a synthesis or P&R run with the PDK's cell models. Tests use it like any other model, so the same testbench can run on the RTL and on the netlist.
+To check the behavior of a synthesized or routed design, run the same testbench on its gate-level netlist. Run synthesis or place-and-route first. In `models.yaml`, add a separate model whose `netlist:` block points to that run. RTL Buddy compiles the netlist with cell models from the process design kit (PDK).
 
 ```yaml
 models:

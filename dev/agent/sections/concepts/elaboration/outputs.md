@@ -1,6 +1,6 @@
 ## Outputs
 
-Each run writes below the directory containing its `models.yaml`:
+Open `elab.log` to see what the parser reported. The run's log, resolved filelist, and JSON result are in this directory tree beside `models.yaml`.
 
 ```text
 artefacts/elab/<model>/<base-or-profile>/

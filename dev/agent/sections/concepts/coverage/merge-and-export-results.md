@@ -1,6 +1,6 @@
 ## Merge and export results
 
-Choose at most one merge mode. Without one, coverage stays per test.
+Merge coverage to see what the selected tests exercise together. Choose at most one merge mode. Without one, coverage stays per test.
 
 | Flag | Processing | Outputs |
 |---|---|---|
@@ -22,4 +22,4 @@ rb -M cov randtest basic 50 --coverage-merge
 
 `verilator_coverage` is single-threaded, so a raw merge of many tests runs in parallel shards: the databases are split into contiguous groups of at least 16, each group is merged into a partial database in a hidden directory under `cov_dir/`, and the partials are merged into the result, which is the same database. In the head it uses up to 8 of the host's CPUs; a [dispatched tail](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/dispatch/#run-the-coverage-tail-as-a-job) uses its reservation. Each process needs roughly as much memory as one merge over all inputs, and `merge-timeout` bounds the whole merge.
 
-HTML needs `use-lcov: true` and `genhtml` (diagnose with `rb tool-check --explain lcov`) and is written to `coverage_merge.html` under the command root. Coverview is an archive export for CI or handoff and needs the external `info-process` and compatible Coverview tooling. For interactive inspection use `rb cov` or the hub. See the [CLI reference](https://rtl-buddy.github.io/rtl_buddy/dev/reference/cli/) for all options.
+To write `coverage_merge.html` beside the run's configuration, set `use-lcov: true` and install `genhtml`. Use `rb tool-check --explain lcov` if the tool is missing. To export an archive for Coverview, install `info-process` and the compatible Coverview tools. For interactive inspection, use `rb cov` or the hub. See the [CLI reference](https://rtl-buddy.github.io/rtl_buddy/dev/reference/cli/) for all options.
