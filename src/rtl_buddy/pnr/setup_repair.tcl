@@ -11,14 +11,15 @@ namespace eval rb::setup {}
 
 # The endpoints whose setup slack is under `margin`, and the worst setup slack,
 # both in the user time unit; the worst is "" without a constrained endpoint.
-# A slack within OpenSTA's fuzzy tolerance of the margin meets it, as in the
-# resizer.
+# `slack_max` is the pin's worst setup slack over every scene and path group,
+# the slack the resizer judges; an unconstrained pin's is INF. A slack within
+# OpenSTA's fuzzy tolerance of the margin meets it, as in the resizer.
 proc rb::setup::measure {margin} {
     set under 0
     set worst ""
     foreach pin [sta::endpoints] {
-        set slack [sta::endpoint_slack $pin "" max]
-        if {!(abs($slack) < 1e20)} {
+        set slack [get_property $pin slack_max]
+        if {![string is double -strict $slack] || !(abs($slack) < 1e20)} {
             continue
         }
         if {$worst eq "" || $slack < $worst} {

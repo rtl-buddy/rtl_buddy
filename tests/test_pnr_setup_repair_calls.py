@@ -13,7 +13,7 @@ from rtl_buddy.config.pnr_repair import DEFAULT_SETUP_REPAIR_CALLS, PostRouteRep
 from rtl_buddy.errors import FatalRtlBuddyError
 from rtl_buddy.tools.pnr_openroad import _repair_steps_tcl
 
-# One endpoint per slack in the current state; each `repair_timing -setup` moves to
+# One endpoint per slack (`get_property <pin> slack_max`) in the current state; each `repair_timing -setup` moves to
 # the next state in `::states`, and stays on the last. Slacks are in ns, the user
 # time unit here.
 _STUBS = """
@@ -27,7 +27,7 @@ proc sta::endpoints {} {
     for {set i 0} {$i < [llength $state]} {incr i} { lappend pins p$i }
     return $pins
 }
-proc sta::endpoint_slack {pin group min_max} {
+proc get_property {pin property} {
     set state [lindex $::states [expr {min($::calls, [llength $::states] - 1)}]]
     return [lindex $state [string range $pin 1 end]]
 }
@@ -185,7 +185,7 @@ def test_with_margin_zero_only_negative_endpoints_count():
 
 def test_unconstrained_endpoints_and_a_slack_at_the_margin_do_not_count():
     _lines, made, events = _repair(
-        [[1e30, 0.04 * (1 - 1e-8), -0.1], [1e30, 0.04, 0.04]]
+        [["INF", 0.04 * (1 - 1e-8), -0.1], ["INF", 0.04, 0.04]]
     )
 
     assert made == 1

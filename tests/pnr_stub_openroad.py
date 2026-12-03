@@ -107,9 +107,11 @@ proc sta::time_ui_sta {value} { return [expr {$value * 1e-9}] }
 proc sta::endpoints {} {
     return [expr {[info exists ::env(RB_STUB_ENDPOINT_SLACKS)] ? "e" : ""}]
 }
-proc sta::endpoint_slack {pin group min_max} {
-    set slacks $::env(RB_STUB_ENDPOINT_SLACKS)
-    return [lindex $slacks [expr {min($::rb_setup_repairs, [llength $slacks] - 1)}]]
+if {[info exists env(RB_STUB_ENDPOINT_SLACKS)]} {
+    proc get_property {pin property} {
+        set slacks $::env(RB_STUB_ENDPOINT_SLACKS)
+        return [lindex $slacks [expr {min($::rb_setup_repairs, [llength $slacks] - 1)}]]
+    }
 }
 set rb_antennas [expr {[info exists env(RB_STUB_ANTENNAS)] ? $env(RB_STUB_ANTENNAS) : 0}]
 proc repair_antennas {args} {
