@@ -4,7 +4,9 @@ description: Configure and run mutation campaigns with FPV or simulation kill or
 
 # Mutation testing
 
-`rb mut` injects small SystemVerilog changes (mutants) and measures whether your configured verification catches them. Use it to find holes in a testbench or property set. Generated mutants need `rtl-buddy-xeno[verible,slang] >= 0.1.0`; without a compatible engine a campaign with `operators` exits with an installation hint. A campaign of [user mutants](#add-curated-mutants) only needs `git`.
+Use `rb mut` to find gaps in your tests or formal properties. It runs your checks with small, deliberate changes to the design, such as changing an addition to a subtraction. Each changed design is a mutant. If your checks still pass, inspect that change to see what they missed.
+
+Generated mutants need `rtl-buddy-xeno[verible,slang] >= 0.1.0`. Install it through the `mut` extra. If the engine is missing or incompatible, a run that uses `operators` exits with an installation hint. To supply your own changes, use [patch mutants](#add-curated-mutants) with `git`.
 
 ```bash
 uv add "rtl_buddy[mut]"
@@ -12,7 +14,7 @@ uv add "rtl_buddy[mut]"
 
 ## Configure a campaign
 
-One `mut.yaml` defines one campaign:
+Create a `mut.yaml` for the set of changes and checks you want to run. The example mutates `alu.sv` and checks each change with a proof and two simulation tests.
 
 ```yaml
 rtl-buddy-filetype: mut_config
@@ -41,11 +43,11 @@ scope:
   exclude: []
 ```
 
-`design_file` must be inside the directory containing `models.yaml`, because each mutant is evaluated in an isolated copy of that tree. It is also the baseline-oracle target. See [YAML formats](../reference/yaml.md) for the full schema.
+`design_file` is the baseline target and must be inside the directory containing `models.yaml`. RTL Buddy runs the baseline through your configured checks and evaluates each mutant in its own copy of that model tree. See [YAML formats](../reference/yaml.md) for the full schema.
 
 ## Choose kill oracles
 
-At least one oracle is required. When both are configured, either can kill a mutant.
+An oracle is a test or a proof that can detect a change. Configure at least one under `verify`. If either of your configured checks detects a change, the report calls that mutant `KILLED`.
 
 | Oracle | Required fields | A mutant is killed when |
 |---|---|---|
@@ -100,6 +102,8 @@ An empty `scope` mutates only `design_file` and does not need `rtl-buddy-view`. 
 
 ## Run and score
 
+From the directory containing `mut.yaml`, use `list` to see candidate changes. To run the checks, use `run` with that file or point `-c` to it from another directory. Open the resulting `mut_report.json` to see which checks caught each change.
+
 ```bash
 rb mut list
 rb mut list -c mut/demo/mut.yaml
@@ -115,10 +119,12 @@ Paths and artefacts anchor to the selected `mut.yaml`, not the shell directory; 
 
 ## Interpret results
 
-Each mutant has one outcome:
+Check that the unmodified design passed every configured check. Look for `fpv=PASS`, `sim=PASS`, or both in the baseline result. A campaign warns and continues when a baseline does not pass. Fix that baseline before interpreting the score.
+
+Start with `SURVIVED` rows. These are changes your checks missed. Each mutant has one outcome.
 
 - `KILLED`: an oracle caught the change.
-- `SURVIVED`: every oracle passed. Inspect these verification gaps first.
+- `SURVIVED`: every oracle passed.
 - `ERRORED`: the mutant did not elaborate or compile, or the proof ended without a verdict (an sby error, a timeout, or an `UNKNOWN` other than a failed induction step). It is excluded from scoring.
 
 ```text

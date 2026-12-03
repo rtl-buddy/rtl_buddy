@@ -6,11 +6,11 @@ description: Configure sweep and preprocessing hooks in tests.yaml, including th
 
 <a id="hooks"></a>
 
-Hooks are Python scripts that customize tests without changing `rtl_buddy`. Configure them per test in `tests.yaml`. A hook runs at module scope and receives predefined variables, not function arguments.
+A hook is a Python script that customizes a test. Add `sweep` to a test in `tests.yaml` to run several variants. Add `preproc` to prepare a test's inputs before compilation. The script reads the variables RTL Buddy supplies when it runs.
 
 ## Expand tests with `sweep`
 
-A sweep runs before the test flow and replaces one test with a list of variants. Assign the variants to `out_test_cfgs`:
+To run the same test with several inputs, add a `sweep` entry in `tests.yaml`. In the script, copy the original test, set the fields for each variant, and assign the list to `out_test_cfgs`. The example replaces `sweep_case` with four tests, `sweep_case_0` through `sweep_case_3`.
 
 ```yaml
 - name: sweep_case
@@ -45,7 +45,7 @@ If the script raises, the source test is a setup failure and the remaining tests
 
 ## Modify a test with `preproc`
 
-Preprocessing runs after sweep expansion and before compile. Modify `test_cfg` in place:
+A `preproc` script runs before compilation, after any sweep has created its variants. Modify `test_cfg` in place to pass values or generated inputs to the simulator. This example passes a build ID and the path to a stimulus file.
 
 ```yaml
 - name: basic
@@ -77,7 +77,7 @@ Both directories exist before the hook runs. If the script raises, the test is a
 
 ## Write generated files safely
 
-Pick the output directory by how the data varies:
+Choose the output directory based on which tests or runs need to see the generated file.
 
 - Test-invariant output goes in `artifact_dir`. Concurrent dispatched runs share it, so write to a temporary file and publish it with `os.replace()`.
 - Run- or seed-specific output goes in `run_artifact_dir`. It is unique only when `run_id` is set. Local `randtest` calls `preproc` once for all seeds, so use dispatch or `sweep` when generated data must differ per seed.
@@ -95,11 +95,11 @@ else:
     os.replace(tmp, out)
 ```
 
-Resolve suite inputs from `suite_dir`, never `os.getcwd()`. Plusargs pass through verbatim, so give suite-local input paths explicitly. A relative output path lands in `run_artifact_dir` because simulation runs there.
+Build input paths from `suite_dir` so that the script can find its inputs from any invocation directory. Plusargs are passed through verbatim, so include the full path to suite-local files. Simulation runs in `run_artifact_dir`, where any relative paths it writes will land.
 
 ## Handle hook execution context
 
-Hooks run through `exec()` in the invocation working directory, not the suite directory. `__name__` is `"__rtl_buddy_hook__"`, so an `if __name__ == "__main__":` block never runs; put hook logic at module scope.
+Write your hook logic at module scope so RTL Buddy runs it when it loads the script. It uses `exec()` with `__name__` set to `"__rtl_buddy_hook__"`, so an `if __name__ == "__main__":` block is skipped. The working directory is the directory where you invoked `rb`.
 
 `print()` output is captured as `hook.stdout`, shown on stderr, and written to `rtl_buddy.log`. It cannot corrupt `--machine` JSON on stdout. Use `logger` when a message needs a level.
 
@@ -116,14 +116,14 @@ See [Execution Context](execution-context.md) for path ownership.
 
 ## Read a failed hook
 
-A hook that raises fails its test with a description that names the exception and the innermost line of the hook script it passed through:
+If a test reports a hook setup failure, start with the exception and script line in its result. The line is the deepest one in the hook's part of the traceback.
 
 ```text
 Setup failed in preproc: KeyError: 'width' at my_preproc.py:12
 Setup failed in sweep: AssertionError at example_sweep.py:7
 ```
 
-The same text is the `error` field of the ERROR `preproc.failed` or `sweep.failed` event. The traceback, starting at the hook's first frame, is the INFO `hook.traceback` event: it is in `rtl_buddy.log` and, under dispatch, in the log of the job that ran the hook (see [Monitor and stop a run](dispatch.md#monitor-and-stop-a-run)), but not on the console unless `-v` is given.
+Open `rtl_buddy.log` or the dispatched job's log for the full traceback, starting at the hook's first frame. Add `-v` to show it on the console. In JSON Lines logs, read the `error` field of the ERROR `preproc.failed` or `sweep.failed` event and the INFO `hook.traceback` event. See [Monitor and stop a run](dispatch.md#monitor-and-stop-a-run) for the job log location.
 
 ## Post-processing
 
