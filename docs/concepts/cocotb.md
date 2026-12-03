@@ -46,8 +46,8 @@ rb --builder icarus test cocotb_smoke
 ```
 
 - An unsupported simulator family or a missing `toplevel:` is a fatal configuration error.
-- `toplevel:` becomes `COCOTB_TOPLEVEL` and also sets the compile top (Verilator `--top-module`, VCS `-top`, Icarus and xezim `-s`), unless the builder's `compile-time` options already set one.
-- RTL Buddy connects cocotb to the simulator through VPI. With xezim it loads cocotb's `libcocotbvpi_vcs` through `--vpi-lib`.
+- `toplevel:` sets `COCOTB_TOPLEVEL` and the compile top. A top set in the builder's `compile-time` options takes precedence for compilation.
+- The xezim builder uses cocotb's `libcocotbvpi_vcs` library.
 
 See [Tests YAML](../reference/yaml.md#testsyaml) for the schema and [Simulation Backends](simulators.md) for backend differences.
 
