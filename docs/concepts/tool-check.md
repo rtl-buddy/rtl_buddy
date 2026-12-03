@@ -4,31 +4,27 @@ description: Check external-tool availability and versions, diagnose blocked sub
 
 # Tool dependency check
 
-`rb tool-check` reports which external tools are detected and which `rb` subcommands are blocked by a missing or outdated dependency. It works without a project. Inside one, it applies the paths and version pins from `root_config.yaml`. It diagnoses and explains; it does not install tools.
+Before you start a workflow, use `rb tool-check` to see whether RTL Buddy can find the tools it needs. Run it from your project to include the tool paths and version pins in `root_config.yaml`. You can also run it on its own to check the built-in requirements.
 
 ## Check the environment
 
+Before checking a model with `rb elab`, run this from the project to check its Python frontend.
+
 ```bash
-rb tool-check                         # informational text report
-rb tool-check --required-for fpv      # only FPV dependencies; enforced
-rb tool-check --explain surfer        # status and install instructions
-rb tool-check --strict                # gate all required tools
-rb tool-check --format json           # bare JSON for scripts
-rb --machine tool-check               # standard machine envelope
+rb tool-check --required-for elab
 ```
 
-The report has two parts:
+Exit 0 means the required tools for `elab` are ready. If the check exits 2, look for the missing or incompatible tools under **Subcommand readiness**. Run `rb tool-check --explain pyslang` for the frontend’s detected location, version, and installation hints.
 
-- **Tools:** name, status (`ok`, `missing`, `outdated` or `unsupported`), detected version, path, minimum version and whether the tool is optional. `unsupported` marks a tool newer than the range rtl-buddy is built against (pyslang 12 and later, for example) and blocks commands as `outdated` does.
-- **Subcommand readiness:** each `rb` command and the dependencies blocking it. An optional tool can still block the commands that need it: pyslang does not block the core install, but blocks `elab` and `elab-regression`.
+Run `rb tool-check` for the full report. Under **Tools**, look for the detected path, version, minimum version, and status. A status of `missing` means the tool wasn’t found. `outdated` and `unsupported` mean the version falls outside the supported range, as with pyslang 12 and later. An optional tool can still block the commands that need it. For example, `rb elab` and `rb elab-regression` need pyslang.
 
-Optional tools are shown by default; `--no-include-optional` hides them. `--required-for <subcommand>` is a preflight for one command. `--explain <tool>` prints the detected state, the commands using the tool and platform install hints; use it after a wrapper reports a missing dependency. Aliases work, so `rtl-buddy-sch` resolves to `rtl-buddy-view`. An unknown name exits 1.
+Optional tools appear by default. Pass `--no-include-optional` to hide them. `--explain <tool>` also lists the commands that use the tool and accepts aliases such as `rtl-buddy-sch` for `rtl-buddy-view`. An unknown name exits 1.
 
-Versions are cached per binary path and modification time. `--no-probe-versions` skips probing for a faster presence-only check; versions show as unknown.
+Use `--no-probe-versions` for a faster presence-only check. Versions show as unknown.
 
 ## Optional binaries
 
-A tool may list `Optional binaries (not required; not detected as this tool)`, each with what it buys. They never change a tool's status: a host with `scontrol` but no `sbatch` reports slurm `missing`.
+A tool may list `Optional binaries (not required; not detected as this tool)` and describe what each adds to the workflow. These binaries leave the tool’s status unchanged. For example, a host with only `scontrol` still reports Slurm as `missing`.
 
 Slurm's `scontrol` is the main case:
 
@@ -37,20 +33,7 @@ Slurm's `scontrol` is the main case:
 
 ## In-process readers
 
-The report ends with an `In-process readers` section:
-
-```text
-In-process readers
-----------------------------------------------------------------------
-  constraint reader: tcl (Tcl 9.0.3)
-```
-
-`constraint reader` is the backend that reads SDC/XDC files:
-
-- `tcl`: a safe Tcl interpreter in a short-lived worker process.
-- `tokenizer`: a word splitter used when no interpreter can start, typically a Python without `_tkinter`. It does not evaluate `$variables` or `[expr ...]`.
-
-`RTL_BUDDY_CONSTRAINT_READER=tokenizer|tcl` pins the choice. See [How the SDC is read](synthesis.md#how-the-sdc-is-read).
+Check **In-process readers** for the active SDC/XDC reader. If it shows `tokenizer`, it cannot evaluate Tcl variables or expressions. See [How the SDC is read](synthesis.md#how-the-sdc-is-read) for how to enable Tcl or select the reader explicitly.
 
 ## Gate scripts and CI
 
@@ -65,8 +48,8 @@ In-process readers
 `--required-for` implies enforcement. Optional dependencies do not fail the global `--strict` check, but do fail a focused check for a command that requires them.
 
 ```bash
-rb tool-check --required-for fpv --strict || {
-  echo "rb fpv is not ready"
+rb tool-check --required-for elab || {
+  echo "rb elab is not ready"
   exit 1
 }
 ```
@@ -98,7 +81,4 @@ Without `root_config.yaml`, built-in locations and version floors apply. See [YA
 | ``<tool> not found — run `rb tool-check --explain <tool>` for install instructions`` | Run the suggested command and install the tool |
 | Tool `missing` although installed | Put it on `PATH`, or set its path in `root_config.yaml` (see [Apply project configuration](#apply-project-configuration)) |
 | Tool `outdated` or `unsupported` | Install a version in the supported range, or adjust `cfg-tools` minimums |
-| Command blocked by an optional tool | Install that tool, or do not run the command |
-| `--explain` exits 1 | The tool name is unknown; use a name or alias from `rb tool-check` |
-| `--required-for` exits 2 | The named command is blocked; read the readiness section |
 | Slurm reports `missing` with only `scontrol` present | None of `sbatch`, `squeue`, `sacct` or `scancel` was found on `PATH`; install them, since `scontrol` alone is not detected as Slurm |

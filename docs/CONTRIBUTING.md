@@ -4,15 +4,15 @@ description: Setup, authoring rules, and validation required for rtl_buddy contr
 
 # Contributing
 
-The guides below are the source of truth. Link to them from contributor and agent files instead of copying their rules.
+Start with a local checkout and run the checks for the part of RTL Buddy you’re changing. Use the guides below when you need a project convention or a review requirement.
 
 ## Environment Setup
 
-[Environment Setup](development/setup.md) covers cloning the repository, installing dependencies, and running local checks.
+Follow [Environment Setup](development/setup.md#clone-and-sync) to clone the repository, install dependencies, and confirm the CLI runs from your checkout.
 
 ## Development Guidelines
 
-Read [Engineering Guidelines](development/guidelines.md) before changing a public contract, dependency, command execution, logging, the release workflow, or the bundled skill.
+Use the [Engineering Guidelines](development/guidelines.md) when changing a CLI or YAML contract, dependency, command execution, logging, the release workflow, or a bundled skill.
 
 ## Documentation Guidelines
 
@@ -20,7 +20,7 @@ Read [Documentation Guidelines](development/docs.md) before editing `docs/`.
 
 ## Validation
 
-Run the narrowest checks that prove the change:
+Choose the local checks that cover your change.
 
 - Docs only: `uv run python scripts/check_docs_frontmatter.py --check` and `npm run build`.
 - CLI help: regenerate `docs/reference/cli.md` with `uv run python scripts/gen_cli_reference.py`, then check the docs build.
