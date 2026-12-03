@@ -4,7 +4,7 @@ description: Required project changes for rtl_buddy major-version upgrades and t
 
 # Migrations
 
-Apply each section between your installed and target major versions, in order. The [submodule-to-uv migration](#submodule-to-uv) does not depend on the package version.
+From your project, run `uv run rb --version` to check the installed version. Apply each step between that major version and your target version in order. For example, an upgrade from v6 to v8 needs both [v6 to v7](#v6-to-v7) and [v7 to v8](#v7-to-v8). If the project still installs RTL Buddy from a Git submodule, follow [Submodule to uv](#submodule-to-uv) at any version.
 
 ## v2 to v3
 
@@ -18,7 +18,7 @@ Per-test outputs moved from `logs/` to `artefacts/` inside the suite directory.
 | `logs/{test}.coverage.dat` | `artefacts/{test}/coverage.dat` |
 | `logs/{test}.compile.log` | `artefacts/{test}/compile.log` |
 
-`randtest` iterations write to numbered subdirectories such as `artefacts/{test}/run-0001/test.log`. Shared compile outputs (`compile.log`, `run.f`) stay in `artefacts/{test}/`. The suite-root `test.log`, `test.err`, and `test.randseed` are symlinks to the latest run.
+`randtest` iterations write to numbered subdirectories such as `artefacts/{test}/run-0001/test.log`. Shared compile outputs (`compile.log`, `run.f`) stay in `artefacts/{test}/`. The `test.log`, `test.err`, and `test.randseed` symlinks in `artefacts/{test}/` point to the latest run.
 
 Change `logs/` to `artefacts/` in `.gitignore`, CI, and coverage scripts. Coverage is `artefacts/{test}/coverage.dat` for one run and `artefacts/{test}/run-*/coverage.dat` for randomized runs. Build hook paths from `suite_dir`; v5 changed the hook working directory again.
 
@@ -164,7 +164,7 @@ A synthesis effort with `openroad.repair: true` runs `repair_design -pre_placeme
 
 ### P&R defaults follow OpenROAD and ORFS
 
-Each default `rb pnr` applies is now the OpenROAD command's own default or the setting ORFS uses, and the flow runs the optimisation steps ORFS runs. Two keys that neither has a default for are required, and the rest of the defaults below changed, so a run that relies on them places, routes and times differently. To keep the v7 flow, set the v7 value:
+Before rerunning P&R, set `pin-layers` for the PDK and set `floorplan.utilization` if the run uses automatic sizing. A floorplan with explicit `die-area` and `core-area` already specifies its size. The other defaults now follow OpenROAD or OpenROAD-flow-scripts (ORFS), which can change placement, routing, and timing. Use the last column to keep a v7 setting where you need it.
 
 | Key | v7 default | v8 default | v7 behaviour |
 | --- | --- | --- | --- |

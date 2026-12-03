@@ -12,7 +12,7 @@ This page is for contributors working on `rtl_buddy`. For the published package,
 - [`uv`](https://docs.astral.sh/uv/).
 - `git`.
 
-`uv` manages the environment from `pyproject.toml` and `uv.lock`. External EDA tools are required only for their matching commands; see [Installation](../install.md#external-tools-by-feature).
+`uv` manages the Python environment from `pyproject.toml` and `uv.lock`. Install external EDA tools when you need to run a feature that uses them. [External tools by feature](../install.md#external-tools-by-feature)
 
 ## Clone And Sync
 
@@ -22,9 +22,9 @@ cd rtl_buddy
 uv sync --group dev
 ```
 
-This installs the package and the lint and test groups. Add `--extra graph-extract` when working on the optional graph binding tier or matching the CI test environment.
+This installs the package from your checkout along with its lint and test dependencies. Add `--extra graph-extract` when working on the optional graph binding extractor or matching the CI test environment.
 
-Verify the install:
+Check that the CLI prints the version from your checkout.
 
 ```bash
 uv run rb --version
@@ -49,16 +49,15 @@ uv run ruff format          # rewrite files
 
 ## Tests
 
+Run the test file that covers your change. The first example checks CLI behavior with a fixture project. Use `-k` to select individual cases by name, or run the full suite for shared code and fixtures.
+
 ```bash
-uv run pytest                                # full suite
-uv run pytest tests/test_cli_with_fixture.py # one file
-uv run pytest -k "list"                      # by keyword
-uv run pytest --collect-only -q              # collection and case count
-uv run pytest --durations=25                 # runtime without coverage overhead
-uv run pytest --cov --cov-report=term-missing
+uv run pytest tests/test_cli_with_fixture.py  # one file
+uv run pytest -k "list"                       # by keyword
+uv run pytest                                 # full suite
 ```
 
-Coverage is opt-in; plain `pytest` stays fast. Coverage includes Python subprocesses and enforces a combined statement/branch floor of 87%. CI also checks an 80% floor for each elaboration and Tcl worker, so missing subprocess measurements fail visibly. For a focused coverage investigation, select the affected source with `--cov=rtl_buddy.<module>` and set an appropriate `--cov-fail-under` for that subset; the full-suite floor applies to CI.
+Use `--collect-only -q` to list cases without executing them or `--durations=25` to find slow tests. To measure coverage, run `uv run pytest --cov --cov-report=term-missing`. CI measures Python subprocesses too. It checks a combined statement and branch floor of 87% and an 80% floor for each elaboration and Tcl worker. To investigate a single module, select it with `--cov=rtl_buddy.<module>` and set a `--cov-fail-under` threshold for that subset.
 
 CI uses managed Python 3.12 and the graph extractor extra:
 
@@ -71,14 +70,15 @@ Compare timings using the same interpreter, optional dependencies and tool avail
 
 ## Docs
 
+Install Node.js 20 or newer for the documentation site. Check the page descriptions, install the locked Node dependencies, and build the site.
+
 ```bash
 uv run python scripts/check_docs_frontmatter.py --check
 npm ci
 npm run build
-npm run start
 ```
 
-`npm run start` previews the Docusaurus site at <http://localhost:3000/>.
+The site is written to `build/`. To preview your changes in a browser, run `npm run start` and open <http://localhost:3000/>.
 
 The build also writes `llms.txt`, `llms-full.txt`, a JSON page catalog, raw Markdown pages, and section-level Markdown under `build/agent/`. These static resources mirror `rb docs` for networked agents; the CLI remains the offline, installed-version interface.
 

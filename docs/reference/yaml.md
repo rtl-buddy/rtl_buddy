@@ -4,13 +4,20 @@ description: Canonical field reference for rtl_buddy project, model, elaboration
 
 # YAML Formats
 
-Use this page for required keys, defaults, path resolution, and validation. Use the linked concept pages for procedures and interpretation.
+Look up required keys, defaults, and path rules by filename. If you are setting up a flow for the first time, start with its guide for an example run.
+
+| To configure | Start with |
+| --- | --- |
+| Shared defaults and tool paths | [`root_config.yaml`](#root_configyaml) |
+| Design sources and top modules | [`models.yaml`](#modelsyaml) |
+| Simulation tests and regression suites | [`tests.yaml`](#testsyaml) and [`regression.yaml`](#regressionyaml) |
+| ASIC implementation and checks | [`synth.yaml`](#synthyaml), [`pnr.yaml`](#pnryaml), and [`signoff.yaml`](#signoffyaml) |
 
 Unless stated otherwise:
 
 - Relative paths resolve from the YAML file that contains them. See [Execution Context](../concepts/execution-context.md).
-- `reglvl` defaults to 0. It is an integer, or a per-tool or per-builder map with a `default` fallback. A run is selected when its level is at most the CLI regression level.
-- `xfail: true` is non-strict; `xfail_strict: true` makes an unexpected pass fail. Neither excuses a failure that happened instead of a verdict, such as a setup or compile failure, a sim timeout, or a lost dispatch job. `xfail_match: "<regex>"` names the expected failure, so a run that fails for another reason stays `FAIL`. A test's `xfail_stage: compile` expects its compile to fail instead. See [Expected failures](../concepts/expected-failures.md).
+- `reglvl` controls which regression includes a run. It defaults to 0 and accepts an integer or a per-tool or per-builder map with a `default` fallback. The regression selects runs at or below the CLI regression level.
+- `xfail: true` marks an expected failure. Add `xfail_strict: true` to make an unexpected pass fail, or `xfail_match: "<regex>"` to require a specific failure message. Setup errors, compile errors, timeouts, and lost dispatch jobs still fail because they prevent a verdict. Use `xfail_stage: compile` on tests that intentionally exercise a compile failure. [Expected Failures](../concepts/expected-failures.md)
 - Unknown references and invalid required combinations fail during configuration loading.
 - A missing required key fails during configuration loading. The `load_failed` error names the file, the entry by its `name` (or index), and every required key it leaves out, for example `runs 'top': missing required key 'desc'`.
 - A key written twice in one mapping fails during configuration loading, naming the file, the key and both line numbers. Plain YAML keeps only the last value. A key set after a `<<:` merge overrides the merged value and is not a duplicate.
@@ -491,7 +498,7 @@ cfg-dispatch:
 | `rightsize.report` | true |
 | `rightsize.over-threshold` / `near-limit` / `margin` | 0.5 / 0.9 / 1.5. Lower `over-threshold` to shorten the `reduce` list on a run where most tests fit |
 
-`compile.parallel` multiplies only the build job's `cpus` reservation, capped at the suite's planned test count. `mem` and `time` are submitted as written. Above 1, the job runs every config's `preproc` before any builder starts, so no hook may change another config's inputs. It has no effect where a builder compiles inside its own simulation job, since that job is one serial build.
+`compile.parallel` sets how many builds can run at once in the suite's build job. For its CPU reservation, RTL Buddy limits the multiplier to the suite's planned test count. Size memory for the builds that can run at the same time. Above 1, configurations run their `preproc` hooks one at a time while builds can start as soon as their first configuration is ready. Keep each hook from changing another configuration's inputs. When the builder compiles inside its own simulation job, that job builds serially. See [Compile several builds at once](../concepts/dispatch.md#compile-several-builds-at-once) and [Set compile resources per suite and testbench](../concepts/dispatch.md#set-compile-resources-per-suite-and-testbench).
 
 `parallel` and `split-verilate` are valid only in `cfg-dispatch.compile` and suite-level `compile:`. Per-test/testbench `resources:`, testbench `compile:`, and all mode blocks reject them.
 

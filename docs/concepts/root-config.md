@@ -4,17 +4,19 @@ description: Configure project-wide platforms, simulation builders, tool paths, 
 
 # Root Config
 
-`root_config.yaml` holds the project-wide platform and tool configuration. Use it to map hosts to simulator builders, locate tools, and set regression defaults.
+Choose the tools and defaults your team uses in `root_config.yaml`. For example, set the simulator to use on a Mac, where to find Verible, and which regression file to read by default. Keep this file alongside your design so those choices are easy to review and reuse.
 
 ## Place and discover the config
 
-Keep `root_config.yaml` at the project root. RTL Buddy walks upward from the command root, the directory containing the primary command config, and uses the first root config it finds. A command with no primary config walks upward from the shell's current directory. The search checks the starting directory and at most eight parent directories. A config outside the project tree does not fall back to the working directory's project; the error names the directory the search started from and the last one it checked.
+Put `root_config.yaml` at the project root. When you run a test, RTL Buddy looks in the directory containing `tests.yaml`, then in its parent directories, and uses the first root config it finds. Other flows start from their own primary config. Commands without one start from your shell directory.
+
+The search checks its starting directory and up to eight parents. If the config you passed is outside the project tree, move it under the project or give that tree its own `root_config.yaml`. The error reports the first and last directories searched.
 
 Paths inside `root_config.yaml` resolve from its directory. See [Execution Context](execution-context.md) for command-root behavior.
 
 ## Configure a simulation platform
 
-A minimal configuration maps the host `uname` to a builder:
+A platform entry tells RTL Buddy which tools to use on a host. In this example, a Mac reports `Darwin` and selects the `osx` entry. That entry refers to the `verilator` builder, which describes how to compile and run simulations. It also selects a Verible installation and a Surfer executable for viewing waveforms.
 
 ```yaml
 rtl-buddy-filetype: project_root_config
@@ -58,7 +60,7 @@ cfg-rtl-reg:
 
 ## Configure portable tool paths
 
-Executable fields accept a bare name, a relative or absolute path, or an ordered list of candidates:
+Use an ordered list of tool locations when teammates install a tool in different places. This example checks a path under `RB_TOOLS`, a shared installation, and then `PATH`. A single name or path also works.
 
 ```yaml
 cfg-surfer:
@@ -77,7 +79,7 @@ This applies to `cfg-rtl-builder[].builder`, `cfg-surfer[].path`, the tool field
 
 ## Configure the builder
 
-Each `cfg-rtl-builder` entry sets:
+Use `cfg-rtl-builder` to define how RTL Buddy builds and runs simulations. Each entry sets these choices.
 
 - the simulator executable and the compiled `simv` path;
 - the simulator family and seed syntax;
@@ -92,7 +94,7 @@ A test's builder comes from the CLI, then the test or suite config, then the pla
 
 ## Project-local env defaults: `.rtl-buddy/.env`
 
-Put untracked, machine-specific values in `.rtl-buddy/.env` beside `root_config.yaml`:
+Keep paths that vary by machine in `.rtl-buddy/.env` beside `root_config.yaml`. This lets you set up your machine using the same project YAML as your teammates.
 
 ```sh
 RTL_BUDDY_SLANG_PLUGIN=/opt/rtl-buddy-tools/yosys-slang/build/slang.so

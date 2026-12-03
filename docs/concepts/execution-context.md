@@ -1,29 +1,31 @@
 ---
-description: Resolve RTL Buddy command roots, configuration paths, logs, artefacts, hook paths, and concurrent-run conflicts.
+description: Find the files a run writes, resolve relative paths in YAML and on the command line, and keep concurrent runs in separate directories.
 ---
 
 # Execution Context
 
-Config-driven commands anchor generated work to their primary configuration file, whichever directory you run `rb` from. This page tells you where outputs land, how YAML paths resolve, and how to run the same suite twice at once.
+Look for a test’s results and logs beside its `tests.yaml`, even if you start `rb` from another directory. Other flows use the same rule for their own configuration files. Give concurrent runs different tags so each writes to its own directory.
 
 ## Resolve command paths
 
-RTL Buddy uses three anchors:
-
-| Anchor | Meaning |
-| --- | --- |
-| `invocation_cwd` | The shell directory where `rb` was invoked |
-| `command_root` | The directory containing the command's primary config |
-| `artifact_root` | `<command_root>/artefacts/`, or `<command_root>/artefacts/.runs/<tag>/` under `--run-tag` |
-
-Artefacts, builder scratch and `rtl_buddy.log` use the command root. Explicit CLI input and output paths use normal shell semantics and resolve from `invocation_cwd`.
+For example, run `basic` from `repo/design/block` and point to its suite in `repo/verif/block`.
 
 ```bash
 cd repo/design/block
 rb test basic -c ../../verif/block/tests.yaml
 ```
 
-This runs under `repo/verif/block/artefacts/basic/` and writes `repo/verif/block/rtl_buddy.log`. An explicit output such as `rb filelist model out.f ...` still writes `out.f` in `repo/design/block`.
+Open `repo/verif/block/artefacts/basic/` for the test output and `repo/verif/block/rtl_buddy.log` for the suite log. Relative input and output paths on the command line start from your shell directory. For example, `rb filelist model out.f ...` writes `out.f` in `repo/design/block` when run there.
+
+The path names in this guide identify those directories.
+
+| Anchor | Meaning |
+| --- | --- |
+| `invocation_cwd` | The shell directory where you run `rb` |
+| `command_root` | The directory containing the command's primary configuration, such as `tests.yaml` |
+| `artifact_root` | `<command_root>/artefacts/`, or `<command_root>/artefacts/.runs/<tag>/` under `--run-tag` |
+
+RTL Buddy uses the command root to place artefacts, build scratch files, and `rtl_buddy.log`.
 
 ## Find each command root
 
@@ -40,11 +42,11 @@ This runs under `repo/verif/block/artefacts/basic/` and writes `repo/verif/block
 | `filelist`, `saif` | Config root for reads; shell CWD for explicit output | Explicit output path |
 | `hub` | Project root | `.rtl-buddy/` |
 
-External tools run inside the listed artefact directory. A regression re-anchors each suite's outputs and log to that suite, then writes its final log and merged outputs beside `regression.yaml`.
+External tools run inside the listed artefact directory. Look beside each suite’s config for its results and detailed log. A regression writes its final log and merged outputs beside `regression.yaml`.
 
 ## Resolve config paths
 
-A relative path in YAML resolves from the file that declares it, never from `invocation_cwd`. Absolute paths pass through unchanged.
+A relative path in YAML starts from the directory containing that YAML file. RTL Buddy uses absolute paths as written.
 
 - Regression manifests resolve their suite and flow configs from the manifest directory.
 - `tests.yaml` resolves testbench filelists, hook scripts and suite assets from the suite directory.
@@ -64,7 +66,7 @@ A configured `postproc` script is accepted but not executed; built-in post-proce
 
 ## Namespace concurrent runs
 
-`rb test`, `rb randtest`, `rb regression`, `rb pnr`, `rb pnr-export`, `rb power` and `rb graph results` accept `--run-tag <name>`, which moves that invocation's whole artefact tree under `artefacts/.runs/<tag>/`. Use it to run the same suite twice at once, for example one run per simulator, or one P&R variant per tag (see [P&R](pnr.md#run-several-pr-calls-at-once)):
+To run the same suite twice at once, give each run a different `--run-tag`. The tag puts its outputs under `artefacts/.runs/<tag>/`. The example runs one regression with each simulator. You can also give each P&R variant its own tag. [Concurrent P&R runs](pnr.md#run-several-pr-calls-at-once)
 
 ```bash
 rb -B verilator regression --run-tag verilator &
@@ -73,6 +75,8 @@ wait
 rb graph results --run-tag verilator
 rb graph results --run-tag icarus
 ```
+
+`rb test`, `rb randtest`, `rb regression`, `rb pnr`, `rb pnr-export`, `rb power`, and `rb graph results` accept `--run-tag <name>`.
 
 | Path | Without `--run-tag` | With `--run-tag sim-a` |
 | --- | --- | --- |

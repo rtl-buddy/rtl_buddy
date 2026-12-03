@@ -4,7 +4,14 @@ description: Current rtl_buddy limitations, surprising behavior, and required wo
 
 # Quirks & Known Issues
 
-Find limitations and workarounds by workflow, from CDC and simulation through dispatch, synthesis, formal, FPGA and tools.
+If a run behaves unexpectedly, look for the command name, result, or error code in this page. Start with the part of the workflow where you saw the problem.
+
+- [CDC checks](#xpm-cdc-macros-require-rtl-buddy-cdc-04-or-later) and [coverage](#coverage-totals-are-per-elaboration-by-default)
+- [Simulation setup and results](#verilator-randomized-runs-may-not-reproduce)
+- [Parallel runs and Slurm](#local-parallel-enforces-only-the-job-count)
+- [Synthesis, layout, and power](#yosys-backed-flows-do-not-support-whitespace-in-paths)
+- [Graph, schematic, and physical metrics](#rb-phys-module-reports-no-power-for-an-rtl-module)
+- [Formal verification](#compilation-unit-bind-requires-the-slang-frontend) and [FPGA](#fpga-bitstream-generation-relaxes-two-io-drcs)
 
 ## XPM CDC macros require rtl-buddy-cdc 0.4 or later
 
@@ -16,7 +23,7 @@ rtl-buddy-cdc 0.3.x treats `xpm_cdc_*` instances as dual-clock blackboxes. It re
 
 ## Coverage totals are per elaboration by default
 
-Verilator scores each coverage point once per module elaboration. If a suite builds the same RTL under different defines or parameters, a block can look short on coverage when it is fully covered once the copies are collapsed.
+If a suite builds the same RTL with different defines or parameters, check coverage by source as well as by elaboration. Verilator counts each coverage point separately in each built version of the module. The combined source view shows whether any of those versions covered the point.
 
 - `rb cov summary` and merged totals report the per-elaboration figure.
 - For the collapsed figure, read `source_totals`: the `run (source)` row of `rb cov summary`, `rb cov summary --by-source`, `--coverage-source-summary` on `test` and `regression`, `--coverage-dir-summary`, or the `/cov` pane's `figures` picker.
@@ -58,11 +65,9 @@ rb sets `CCACHE_NAMESPACE` to the absolute build directory of each compile of a 
 - ccache before 4.8 ignores `CCACHE_NAMESPACE` and can still fail this way. There, set `CCACHE_DISABLE=1` for `rb test`.
 - An empty `CCACHE_NAMESPACE=` in the environment shares the cache across directories again, with the failure above.
 
-rb drops the namespace once Verilator or ccache keeps a precompiled header to the directory that built it; rtl_buddy#1083 tracks that.
-
 ## Tool-path fallback can select another installation
 
-A configured tool directory wins only when it contains the requested executable. Otherwise rtl_buddy may use a matching executable on `PATH` and warns once per process. After changing `root_config.yaml`, `.rtl-buddy/.env` or the environment, restart long-running `rb hub` and `rb mcp` processes.
+If you see a warning that RTL Buddy selected a tool from `PATH`, check that the directory in `root_config.yaml` contains the requested executable. Without that executable, RTL Buddy may use a matching one on `PATH` and warns once per process. After changing `root_config.yaml`, `.rtl-buddy/.env`, or your environment, restart long-running `rb hub` and `rb mcp` processes.
 
 ## Hook scripts are not normal standalone scripts
 
@@ -126,7 +131,7 @@ Give concurrent runs of one suite a [`--run-tag`](concepts/execution-context.md#
 
 ## Tool flows delete their previous outputs before running
 
-`rb cdc`, `rb synth`, `rb fpga`, `rb pnr` and `rb power` remove the outputs they are about to write before invoking the tool, and `rb hub` clears the `view.json` and domain map it caches under `.rtl-buddy/cache/`. A failed rerun therefore leaves no output instead of the previous run's. Copy out anything you want to compare first.
+Copy any outputs you want to compare before rerunning the command. `rb cdc`, `rb synth`, `rb fpga`, `rb pnr`, and `rb power` clear the outputs they are about to write before they invoke the tool, so a failed rerun can leave that output missing. `rb hub` also clears its cached `view.json` and domain map under `.rtl-buddy/cache/`.
 
 - A failed `rb synth` leaves no netlist, so `rb pnr` and `rb power` tell you to run `rb synth` first. `rb fpga` without `--bitstream` removes a previously built `<top>.bit`.
 - A rerun that fails early, on a filelist or config error, also leaves nothing. With the backend tool missing, only `rb synth` and `rb pnr` still clear.
@@ -254,7 +259,7 @@ OpenROAD's `read_verilog` and `link_design` drop an `assign` of a constant insid
 
 ## An antenna violation left after repair does not fail `rb pnr`
 
-`rb pnr` repairs antennas after routing but passes when violations remain. They are in the run's `drt_antennas.rpt` as `VIOLATED` lines; a sign-off antenna deck or a shuttle's precheck fails on them. Reduce the routing layers' capacity with `routing-layer-adjustment` to spread the wires, or check the report before sign-off. rtl_buddy#1133 tracks this.
+Before sign-off, look for `VIOLATED` in the run’s `drt_antennas.rpt`. `rb pnr` can report `PASS` when antenna violations remain after repair. A sign-off antenna check or a shuttle’s precheck fails on them. To spread out the wires, reduce the routing layers’ capacity with `routing-layer-adjustment`. rtl_buddy#1133 tracks this issue.
 
 ## Unknown synthesis overrides are ignored after a warning
 
@@ -364,7 +369,7 @@ Upgrade OpenROAD, or run each corner on a single-corner platform. See [Sign off 
 
 ## rb power times every corner in one SDC mode
 
-On a multi-corner platform `rb power` reads one SDC, by default the P&R run's `<top>.routed.sdc` (the primary corner's), and the routed SPEF once for all corners. Every corner then uses the primary corner's generated-clock latencies, and the corners after the first reuse the first corner's reduced parasitics. For one corner's own figures, run `rb power` on a single-corner platform of that corner with `constraints:` set to `<top>.<corner>.routed.sdc`.
+To get a power estimate with one corner’s own timing constraints, run `rb power` on a single-corner platform and set `constraints:` to `<top>.<corner>.routed.sdc`. On a multi-corner platform, `rb power` reads one SDC and the routed SPEF once for all corners. The default SDC is the P&R run’s `<top>.routed.sdc`, so every corner uses the primary corner’s generated-clock latencies. The corners after the first reuse the first corner’s reduced parasitics.
 
 ## Annotated activity on a macro's outputs is not used
 

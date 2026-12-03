@@ -4,15 +4,15 @@ description: Run tests concurrently on one host or Slurm, configure resources an
 
 # Parallel dispatch
 
-Dispatch runs `test`, `randtest`, or regression work in parallel. It plans the run, shares compilations where possible, and runs builds and simulations on one host or as Slurm jobs.
+Run tests in parallel to finish a regression sooner. Use `local-parallel` on your machine or `slurm` to send work to a cluster. Tests that use the same build can share one compilation.
+
+To try it on one machine, run this from a project directory with a regression configured.
 
 ```bash
 rb regression --dispatch local-parallel
-rb regression --dispatch slurm
-rb randtest my_test 500 --dispatch slurm
-rb test smoke reset_error --dispatch slurm
-rb test --filter '^smoke_' --dispatch slurm
 ```
+
+Read the regular regression results table when the run finishes. If a build fails, look at `compile.log` in the test’s output directory.
 
 ## Choose a backend
 
@@ -30,10 +30,9 @@ rb test --filter '^smoke_' --dispatch slurm
 
 ## Run on one host
 
-`local-parallel` runs one subprocess pool across all suites. The default pool size is `min(4, CPU count)`.
+Use `--jobs` or `-j` to set how many jobs can run at a time on your machine. The pool covers all suites and defaults to `min(4, CPU count)`.
 
 ```bash
-rb regression --dispatch local-parallel
 rb regression --dispatch local-parallel -j 8
 rb randtest my_test 20 --dispatch local-parallel -j 4
 ```
@@ -45,15 +44,22 @@ rb randtest my_test 20 --dispatch local-parallel -j 4
 
 ## Meet the Slurm requirements
 
-Before using `--dispatch slurm`, provide:
+Run `rb tool-check --explain slurm` from the submit host. To submit, track, and cancel jobs, make sure `sbatch`, `squeue`, and `scancel` are on `PATH`. Use `sacct` for job accounting and reservation advice. `scontrol` can read the cluster’s array limits and let simulations start as their builds finish.
 
-- `sbatch`, `squeue`, `sacct`, and `scancel` on the submit host, plus `scontrol` for the array-size probe. Check with `rb tool-check --explain slurm`.
-- A shared filesystem that exposes the project, artefacts, and Python environment at identical absolute paths on submit and compute hosts.
-- The project's Python environment on compute hosts. Workers run `python -m rtl_buddy` from the interpreter that started the run.
+Use the same absolute paths for the project, artefacts, and Python environment on the submit and compute hosts. Each worker runs `python -m rtl_buddy` using the interpreter that started the run. On the compute host running the build, put `scontrol` on `PATH` so the build can release its simulations individually. [Start simulations as each build finishes](#start-simulations-as-each-build-finishes)
 
 ## Follow a Slurm run
 
-For each suite, dispatch submits one build job that compiles each distinct build once, then groups simulations with identical resolved resources into Slurm arrays that start after the build succeeds. Where [verilation is split off](#split-verilation-from-the-c-build), the build is two chained jobs. Results come back into the normal summary and exit status.
+Choose whether to run a whole regression, repeat one test with new seeds, or run named or filtered tests from a suite.
+
+```bash
+rb regression --dispatch slurm
+rb randtest my_test 500 --dispatch slurm
+rb test smoke reset_error --dispatch slurm
+rb test --filter '^smoke_' --dispatch slurm
+```
+
+Watch the job IDs and progress in the terminal. For each suite, Slurm runs one build job that compiles each distinct build once. Simulations with the same resource settings run in a job array, a group of jobs Slurm manages together. The array waits for the build job, which can release individual simulations as their builds become available. A split Verilator build uses two chained jobs. The final summary and exit status report the same test results as a local run. [Split verilation from the C++ build](#split-verilation-from-the-c-build)
 
 A compile or verilate failure fails its tests with the compiler's exit status and error lines. Unrelated builds continue; the build job exits 0 so dependent jobs can report results. Tests with identical inputs reuse the latest failed compile's status and transcript in `compile.log`.
 
@@ -143,7 +149,7 @@ Once accepted, the job is recorded in `.dispatch/coverage/run-<pid>-<token>.json
 
 ## Set per-test resources
 
-Reservations resolve field by field in this order: test, testbench, `cfg-dispatch.resources`, built-in defaults.
+Set `resources:` on a test that needs more memory or time than the rest of its testbench. In this suite, `axi_smoke` uses the testbench settings and `axi_soak` asks for more memory and time while keeping the same CPU count. For each field, RTL Buddy checks the test, testbench, `cfg-dispatch.resources`, and built-in defaults in that order.
 
 ```yaml
 testbenches:
@@ -225,7 +231,7 @@ The build job compiles one build at a time by default. `compile.parallel` raises
 
 ## Split verilation from the C++ build
 
-Verilation is single-threaded and the C++ build is not, so one job wastes cores during elaboration. Under `--dispatch slurm`, a suite that uses the Verilator family runs the two phases as chained jobs:
+Verilator first translates the RTL into C++, then compiles and links that C++. The translation step is called verilation here. Give the C++ build its own Slurm job so it can reserve more cores than the single-threaded translation step. A split suite runs the two jobs in order.
 
 | Job | Reservation | Work |
 |---|---|---|
@@ -235,9 +241,10 @@ Verilation is single-threaded and the C++ build is not, so one job wastes cores 
 Simulation arrays wait on the build job unless a job releases them earlier (see [Start simulations as each build finishes](#start-simulations-as-each-build-finishes)). `compile.verilate.cpus` defaults to 2; its `mem` and `time` inherit the resolved `compile` values, and `compile.parallel` applies to each phase.
 
 - The verilate job runs `preproc` for every config. The build job runs it for one config per build it still has to make, and the other configs of that build take the result without running it. A config whose recorded inputs differ from that build's runs `preproc` and is checked like any other (`build_job.group_input_drift`).
-- A build the verilate job finds already built, or compiles whole because its line has no separate build step, is finished there: the build job records it without running `preproc` or the compiler, once it has checked that the build's stamp is still the one the verilate job recorded (a stamp whose directory listing another config of the same build refreshed still counts), that the executable is the one the stamp names, that no input the build consumed has changed, and that its `+incdir+` and `-y` directories hold the same files, and releases its simulations if the verilate job could not. A build whose stamp has gone or changed since is compiled in the build job (`build_job.settled_build_changed`), unless the verilate job already released a simulation of that build. The build job then neither runs `preproc` for any test of that build, including one the verilate job failed, nor rebuilds it, even when the verilate job died before its final record, because `preproc` clears the outputs of a simulation that may be running and a rebuild replaces the executable under it. It logs `build_job.released_build_changed` and records the reason. A simulation of that build that finds it unusable fails with that reason (see [Recover when a gated job cannot use the build](#recover-when-a-gated-job-cannot-use-the-build)).
+- The verilate job can hand off a completed build it found in the cache or compiled in full because it had no separate build step. Before the build job reuses it, it checks the stamp recorded by the verilate job, the executable named in that stamp, the inputs the build consumed, and the files under `+incdir+` and `-y`. A directory listing refreshed by another config of the same build still counts as the same stamp. When the checks pass, the build job records the result, skips `preproc` and the compiler, and releases the simulations the verilate job could not release.
+- If the stamp is missing or has changed, the build job recompiles and logs `build_job.settled_build_changed`. A build with a simulation already released is held as-is. The build job skips `preproc` for every test that uses it, including a test the verilate job failed, and skips recompilation. This also applies if the verilate job died before writing its final record. Running `preproc` could clear outputs of a running simulation, and recompiling could replace the executable it uses. Look for `build_job.released_build_changed` and the recorded reason. A simulation that finds the build unusable fails with that reason. [Recover when a gated job cannot use the build](#recover-when-a-gated-job-cannot-use-the-build)
 - A config the verilate job left no usable build for, such as one whose `preproc` failed there, runs `preproc` in the build job, because its build is unknown until then. If that `preproc` puts it in a build with a released simulation, the build job does not compile it and holds it as above: `build_job.released_build_changed` with `preproc_ran: true`. Its simulations run on that build if it validates for them, and otherwise fail with the reason. Such a config's own simulations were never released, so its `preproc` clears no running simulation's outputs.
-- When the verilate job leaves the build job nothing to compile and its record of every build is on disk, it lowers the pending build job to 1 node, 1 CPU per task and 1G (`dispatch.build_job_shrunk`), starting from what the scheduler holds for that job, so an `sbatch-args` override of its reservation is lowered too, so the end of a warm run does not queue for a compile reservation. A site that refuses the change logs `dispatch.build_job_shrink_failed`; the run is unaffected except for that wait. If a stamp changes after the shrink and none of that build's simulations was released, the build job still compiles it, with 1 CPU and 1G; `build_job.settled_build_changed` says so. A changed build with a released simulation is reported, not compiled.
+- When every build is already complete and its record is on disk, the verilate job reduces the pending build job to 1 node, 1 CPU per task, and 1G (`dispatch.build_job_shrunk`). It reduces the scheduler’s actual reservation, including any `sbatch-args` overrides, so the job can finish without waiting for a full build allocation. If the scheduler refuses, the run logs `dispatch.build_job_shrink_failed` and waits for the original reservation. If a stamp changes after the reduction and no simulation for that build was released, the build job compiles it with 1 CPU and 1G (`build_job.settled_build_changed`). A build with a released simulation follows the handling above.
 
 - If the verilate output is missing or stale, or the Verilator lacks `--no-verilate`, the build job verilates that build itself and warns `compile.build_phase_fallback`.
 - With a `shared-build-root` shared by several checkouts, only a finished, stamped build is reused across checkouts. Verilate output from another checkout whose build job has not finished is never built on. The verilate job defers to it (`compile.verilate_deferred`) without verilating or overwriting it. The build job then reuses that checkout's stamp if it has finished by then, and otherwise compiles in full (`marker-foreign`). However many checkouts race on one key, the key is verilated at most twice, and no job waits for another checkout.
