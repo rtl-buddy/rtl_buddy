@@ -556,6 +556,34 @@ Each output net then ends at a buffer input with a Liberty limit, which placemen
 
 `buffer-ports: true`, the default of a `harden: true` run, buffers every input and output as OpenROAD and ORFS do, without the two options. `inputs` and `outputs` map to `buffer_ports -inputs` and `-outputs` ([YAML Formats](../reference/yaml.md#pnryaml)).
 
+## Repeat setup repair until the margin is met
+
+Each setup repair after CTS, after global route and in each post-route round makes up to `setup-repair-calls` calls of `repair_timing -setup` (default 3), because one call can stop with endpoints still under its margin that another call repairs ([Known Issues](../known-issues.md#one-setup-repair-call-can-stop-with-endpoints-under-the-margin)).
+
+1. Before the first call and after each, rb counts the endpoints whose setup slack is under the margin and finds the worst setup slack.
+2. It calls again while endpoints remain under the margin and the call before made progress: it left fewer of them, or raised the worst setup slack by more than 1 ps.
+3. It stops when none remain, when a call made no progress, or after `setup-repair-calls` calls.
+
+- The margin is the block's `setup-margin`, or 0 without one, so a repair without a margin repeats while endpoints with negative slack remain.
+- A repair that meets its margin in one call makes no further call.
+- Hold repair runs once, after the last setup call, and still passes the setup margin.
+- The floorplan's sizing-only setup repair makes one call.
+- With a margin above 0, borrowing latches stay under it ([Known Issues](../known-issues.md#a-setup-margin-repair-reports-rsz-0062-on-a-design-with-borrowing-latches)); they count, and the repeat stops once calls stop making progress.
+
+`pnr.log` shows each count. A repair that stops with endpoints left says why:
+
+```text
+>>> Global-route repair: before setup repair: 512 endpoint(s) under the setup margin of 40.000 ps, worst setup slack -180.000 ps
+>>> Global-route repair: after setup repair call 1 of at most 3: 96 endpoint(s) under the setup margin of 40.000 ps, worst setup slack -12.500 ps
+>>> Global-route repair: repair_timing -setup -setup_margin 40 (setup repair call 2 of at most 3)
+>>> Global-route repair: after setup repair call 2 of at most 3: 96 endpoint(s) under the setup margin of 40.000 ps, worst setup slack -12.500 ps
+>>> Global-route repair: setup repair stops: call 2 lowered neither the count nor the worst setup slack
+```
+
+A run that writes [`progress.jsonl`](#keep-stage-checkpoints) records each count as a `setup_repair` event with `stage`, `round` (post-route rounds only), `call` (0 before the first call), `calls`, `margin_ps`, `endpoints_under_margin`, `wns_setup_ps` and, on the last one, `stop`: `margin_met`, `no_progress` or `max_calls`.
+
+Set `setup-repair-calls: 1` on the platform or run for one call per repair, as ORFS makes. A value above 3 helps when the last count of a repair still falls and `stop` is `max_calls`.
+
 ## Repair timing after CTS
 
 After CTS the flow repairs setup (unless `post-cts-setup-repair: false`), then hold, on placement parasitics. `post-cts-repair` sets their margins in ns; the [YAML reference](../reference/yaml.md#synthesis-and-physical-design-tools) says how each is passed.

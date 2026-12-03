@@ -38,6 +38,7 @@ from .pnr_global_route import (
 from .pnr_repair import (
     GLOBAL_ROUTE_REPAIR_SPEC,
     POST_CTS_REPAIR_SPEC,
+    DEFAULT_SETUP_REPAIR_CALLS,
     POST_ROUTE_REPAIR_SPEC,
     UNSET,
     GlobalRouteRepair,
@@ -48,6 +49,7 @@ from .pnr_repair import (
     read_hold_repair_shorthand,
     read_post_cts_repair,
     read_post_route_repair,
+    read_setup_repair_calls,
     resolve_global_route_repair,
     resolve_placement_repair_design,
     resolve_post_cts_repair,
@@ -221,6 +223,7 @@ class PnrRunOverrides:
     cts_latency_balancing: bool | None = None
     post_cts_setup_repair: bool | None = None
     floorplan_setup_repair: bool | None = None
+    setup_repair_calls: int | None = None
     cts_repair_clock_inverters: bool | None = None
     global_route_antenna_repair: bool | None = None
     detailed_route_antenna_repair: bool | None = None
@@ -269,6 +272,7 @@ def read_run_overrides(
     cts_repair_clock_inverters: bool | None = None,
     global_route_antenna_repair: bool | None = None,
     detailed_route_antenna_repair: bool | None = None,
+    setup_repair_calls=None,
 ) -> PnrRunOverrides:
     """Validate a run's overrides of its platform's knobs; `where` names the run."""
     layers = routing_layers or PnrRoutingLayersFile()
@@ -301,6 +305,7 @@ def read_run_overrides(
         cts_latency_balancing=cts_latency_balancing,
         post_cts_setup_repair=post_cts_setup_repair,
         floorplan_setup_repair=floorplan_setup_repair,
+        setup_repair_calls=read_setup_repair_calls(where, setup_repair_calls),
         cts_repair_clock_inverters=cts_repair_clock_inverters,
         global_route_antenna_repair=global_route_antenna_repair,
         detailed_route_antenna_repair=detailed_route_antenna_repair,
@@ -345,6 +350,8 @@ class PnrPlatformConfigFile:
     post_cts_repair: Any = field(rename="post-cts-repair", default=UNSET)
     # ORFS's sizing-only `repair_timing -setup` at the end of the floorplan.
     floorplan_setup_repair: bool = field(rename="floorplan-setup-repair", default=True)
+    # The most `repair_timing -setup` calls each post-CTS, global-route and post-route setup repair makes; `None` is `DEFAULT_SETUP_REPAIR_CALLS`. Typed loosely so the reader names a bad value.
+    setup_repair_calls: Any = field(rename="setup-repair-calls", default=None)
     # `repair_clock_inverters` before CTS, as ORFS runs it.
     cts_repair_clock_inverters: bool = field(
         rename="cts-repair-clock-inverters", default=True
@@ -457,6 +464,12 @@ class PnrPlatformConfig:
         )
         self._post_cts_setup_repair = cfg.post_cts_setup_repair
         self._floorplan_setup_repair = cfg.floorplan_setup_repair
+        self._setup_repair_calls = (
+            read_setup_repair_calls(
+                f"pnr platform '{self._name}'", cfg.setup_repair_calls
+            )
+            or DEFAULT_SETUP_REPAIR_CALLS
+        )
         self._cts_repair_clock_inverters = cfg.cts_repair_clock_inverters
         self._global_route_antenna_repair = cfg.global_route_antenna_repair
         self._detailed_route_antenna_repair = cfg.detailed_route_antenna_repair
@@ -661,6 +674,7 @@ class PnrPlatformConfig:
             ("_cts_latency_balancing", o.cts_latency_balancing),
             ("_post_cts_setup_repair", o.post_cts_setup_repair),
             ("_floorplan_setup_repair", o.floorplan_setup_repair),
+            ("_setup_repair_calls", o.setup_repair_calls),
             ("_cts_repair_clock_inverters", o.cts_repair_clock_inverters),
             ("_global_route_antenna_repair", o.global_route_antenna_repair),
             ("_detailed_route_antenna_repair", o.detailed_route_antenna_repair),
@@ -938,6 +952,10 @@ class PnrPlatformConfig:
     def get_floorplan_setup_repair(self) -> bool:
         """Whether the floorplan ends with ORFS's sizing-only setup repair."""
         return self._floorplan_setup_repair
+
+    def get_setup_repair_calls(self) -> int:
+        """The most `repair_timing -setup` calls each post-CTS, global-route and post-route setup repair makes; 1 is a single call."""
+        return self._setup_repair_calls
 
     def get_cts_repair_clock_inverters(self) -> bool:
         """Whether `repair_clock_inverters` runs before CTS."""

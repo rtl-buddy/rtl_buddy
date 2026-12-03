@@ -44,6 +44,8 @@ DESIGN = "demo_top"
 # `RB_STUB_ANTENNAS=<n>` makes `check_antennas` report n violating nets, one fewer after each
 # `repair_antennas`, which returns whether there were any. Its `-report_file` names the count
 # and the session's script.
+# `RB_STUB_ENDPOINT_SLACKS` lists the setup slack (ns) of the design's one endpoint before
+# the first `repair_timing -setup` and after each; unset, the design has no endpoints.
 # `read_guides` and `read_global_route_segments` fail on a missing file. Segments written
 # after a `read_guides` in the session are refused on reading, as OpenROAD 26Q4 refuses
 # their single-point segments (GRT-0265).
@@ -92,9 +94,22 @@ foreach cmd {link_design read_sdc initialize_floorplan place_pins
              repair_design
              detailed_placement improve_placement optimize_mirroring
              repair_clock_inverters clock_tree_synthesis repair_clock_nets
-             repair_timing
              check_placement global_route detailed_route filler_placement} {
     proc $cmd {args} [list rb_stub $cmd]
+}
+set rb_setup_repairs 0
+proc repair_timing {args} {
+    if {"-setup" in $args} { incr ::rb_setup_repairs }
+    rb_stub repair_timing
+}
+namespace eval sta {}
+proc sta::time_ui_sta {value} { return [expr {$value * 1e-9}] }
+proc sta::endpoints {} {
+    return [expr {[info exists ::env(RB_STUB_ENDPOINT_SLACKS)] ? "e" : ""}]
+}
+proc sta::endpoint_slack {pin group min_max} {
+    set slacks $::env(RB_STUB_ENDPOINT_SLACKS)
+    return [lindex $slacks [expr {min($::rb_setup_repairs, [llength $slacks] - 1)}]]
 }
 set rb_antennas [expr {[info exists env(RB_STUB_ANTENNAS)] ? $env(RB_STUB_ANTENNAS) : 0}]
 proc repair_antennas {args} {

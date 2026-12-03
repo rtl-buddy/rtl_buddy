@@ -1622,6 +1622,7 @@ class PnrConfigFile:
     floorplan_setup_repair: bool | None = field(
         rename="floorplan-setup-repair", default=None
     )
+    setup_repair_calls: Any = field(rename="setup-repair-calls", default=None)
     cts_repair_clock_inverters: bool | None = field(
         rename="cts-repair-clock-inverters", default=None
     )
@@ -1775,6 +1776,7 @@ class PnrConfigFile:
             cts_repair_clock_inverters=self.cts_repair_clock_inverters,
             global_route_antenna_repair=self.global_route_antenna_repair,
             detailed_route_antenna_repair=self.detailed_route_antenna_repair,
+            setup_repair_calls=self.setup_repair_calls,
         )
         post_route_repair = read_post_route_repair(
             f"pnr run '{self.name}'", self.post_route_repair

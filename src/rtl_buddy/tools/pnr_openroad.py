@@ -125,6 +125,8 @@ _STAGE_END_HOOK_FILE = "stage_end_hook.tcl"
 _ECO_REPAIR_FILE = "eco_repair.tcl"
 # Sets the signal wire RC of a post-route round's repairs: `repair-design.wire-rc`, `timing-wire-rc`, and none for an `eco` round's first hold repair; see `_repair_steps_tcl`.
 _WIRE_RC_FILE = "wire_rc.tcl"
+# Repeats a setup repair while it leaves endpoints under its margin and makes progress; see `_repair_steps_tcl`.
+_SETUP_REPAIR_FILE = "setup_repair.tcl"
 # Names the electrical round's violators its `repair_design` judged within limits on the placement estimate; see `_unseen_tcl`.
 _ELECTRICAL_UNSEEN_FILE = "electrical_unseen.tcl"
 # `buffer_ports -outputs` with `skip-clock-outputs` or `hold-outputs-at-pins`; see `_buffer_ports_tcl`.
@@ -982,8 +984,13 @@ def _repair_steps_tcl(
     max_buffer_percent: float | None = None,
     ideal_hold: bool = False,
     timing_wire_rc: WireRc | None = None,
+    setup_calls: int = 1,
+    stage: str = "",
+    round_: int | None = None,
 ) -> str:
     """Return `repair_design`, then setup and hold `repair_timing`, each after a log line naming it, each with `platform`'s repair options (`_repair_command`), then `after_timing` (the `after-timing-repair` hooks, `_after_timing_repair_block`) when a `repair_timing` ran.
+
+    With `setup_calls` above 1 the setup repair runs in `rb::setup::repair` (`setup_repair.tcl`, which the caller includes with `_with_setup_repair_procs`): it counts the endpoints under the setup margin before and after each call and calls again while some remain and the call before made progress, up to `setup_calls` calls. Its log lines and `setup_repair` events name `stage` and, in a post-route round, `round_`. The hold repair runs once, after the last setup call.
 
     `sides` are the `repair_timing` sides that run, by default each whose margin is set; a side that runs without a margin passes no margin option, and a set `setup_ns` is still passed to the hold repair when the setup side does not run. Each log line starts with `log_prefix`, by default `title` and a colon, and names only the margins that are set.
 
@@ -1033,6 +1040,13 @@ def _repair_steps_tcl(
             if margin is not None
         )
     prefix = f"{title}: " if log_prefix is None else log_prefix
+
+    def _value(margin: float | None) -> str:
+        """`margin` in the Liberty time unit, `0` for none."""
+        if not margin:
+            return "0"
+        return _fmt_number(margin * 1000.0 / ps_per_unit)
+
     timed = False
     for kind, margin in (("setup", setup_ns), ("hold", hold_ns)):
         if kind not in sides:
@@ -1062,10 +1076,16 @@ def _repair_steps_tcl(
             elif sets_rc:
                 note += ", signal wire RC [rb::rc::describe] for the nets it changes"
             note = f" ({note.removeprefix(', ')})" if note else ""
-            return [
-                f'puts ">>> {prefix}{command}{note}"',
-                f"rb::rc::ideal {{ {command} }}" if ideal else command,
-            ]
+            if ideal:
+                run = f"rb::rc::ideal {{ {command} }}"
+            elif kind == "setup" and setup_calls > 1:
+                run = (
+                    f"rb::setup::repair {stage} {{{'' if round_ is None else round_}}} "
+                    f"{setup_calls} {_value(margin)} {{{prefix}}} {{{command}}}"
+                )
+            else:
+                run = command
+            return [f'puts ">>> {prefix}{command}{note}"', run]
 
         if kind == "hold" and ideal_hold:
             first = [_option("hold", 0.0), *options[1:]] if margin else options
@@ -1074,12 +1094,6 @@ def _repair_steps_tcl(
                 continue
         lines += _call(options, False)
     if timed and after_timing:
-
-        def _value(margin: float | None) -> str:
-            if not margin:
-                return "0"
-            return _fmt_number(margin * 1000.0 / ps_per_unit)
-
         held = hold_ns if "hold" in sides else None
         block = _with_margins(after_timing, _value(setup_ns), _value(held))
         lines.append(block.rstrip("\n"))
@@ -1090,6 +1104,13 @@ def _repair_steps_tcl(
     if sets_rc:
         lines.append("rb::rc::restore")
     return "".join(f"{line}\n" for line in lines)
+
+
+def _with_setup_repair_procs(text: str) -> str:
+    """`text` after the `rb::setup` procedures (`setup_repair.tcl`) when it runs `rb::setup::repair`, else `text`."""
+    if "rb::setup::repair " not in text:
+        return text
+    return files(_TEMPLATE_PACKAGE).joinpath(_SETUP_REPAIR_FILE).read_text() + text
 
 
 def _after_timing_repair_block(
@@ -1134,7 +1155,7 @@ def _post_cts_repair_tcl(
 ) -> str:
     """Return the post-CTS timing repair on placement parasitics: setup unless `post-cts-setup-repair` is false, then hold, then `after_timing` (`_after_timing_repair_block`). A probe skips it.
 
-    Without `post-cts-repair` margins (a zero margin is none) the commands are bare; with them the repair runs as `_repair_steps_tcl` renders it under the block's own log line, and the hold repair also passes a set setup margin, `post-cts-setup-repair: false` or not.
+    Without `post-cts-repair` margins (a zero margin is none) the commands are bare; with them the repair runs as `_repair_steps_tcl` renders it under the block's own log line, and the hold repair also passes a set setup margin, `post-cts-setup-repair: false` or not. Either way the setup repair makes up to `setup-repair-calls` calls (`rb::setup::repair`).
 
     The block carries its own leading newline, as the template once held the text itself.
     """
@@ -1142,28 +1163,35 @@ def _post_cts_repair_tcl(
         return '\nputs ">>> Post-CTS timing repair: skipped (mode: probe)"\n'
     head = '\nputs ">>> Post-CTS timing repair"\nestimate_parasitics -placement\n'
     margins = platform.get_post_cts_repair()
+    calls = platform.get_setup_repair_calls()
     if margins.setup_margin is not None or margins.hold_margin is not None:
-        return head + _repair_steps_tcl(
-            "Post-CTS timing repair",
-            None,
-            margins.setup_margin,
-            margins.hold_margin,
-            ps_per_unit,
-            None,
-            platform,
-            sides=("setup", "hold")
-            if platform.get_post_cts_setup_repair()
-            else ("hold",),
-            log_prefix="  ",
-            after_timing=after_timing,
-            max_buffer_percent=margins.max_buffer_percent,
+        return _with_setup_repair_procs(
+            head
+            + _repair_steps_tcl(
+                "Post-CTS timing repair",
+                None,
+                margins.setup_margin,
+                margins.hold_margin,
+                ps_per_unit,
+                None,
+                platform,
+                sides=("setup", "hold")
+                if platform.get_post_cts_setup_repair()
+                else ("hold",),
+                log_prefix="  ",
+                after_timing=after_timing,
+                max_buffer_percent=margins.max_buffer_percent,
+                setup_calls=calls,
+                stage="cts",
+            )
         )
-    setup = (
-        _repair_command("repair_timing -setup", platform) + "\n"
-        if platform.get_post_cts_setup_repair()
-        else ""
-    )
-    return (
+    setup = ""
+    if platform.get_post_cts_setup_repair():
+        setup = _repair_command("repair_timing -setup", platform)
+        if calls > 1:
+            setup = f"rb::setup::repair cts {{}} {calls} 0 {{  }} {{{setup}}}"
+        setup += "\n"
+    return _with_setup_repair_procs(
         head
         + setup
         + _repair_command(
@@ -1280,7 +1308,7 @@ def _global_route_repair_tcl(
     platform=None,
     after_timing: str = "",
 ) -> str:
-    """Return the repair on global-route parasitics, as ORFS runs it, or `""` when the platform and run leave it off. Each repair command takes `platform`'s repair options (`_repair_command`). A probe skips it. With `timing` (checkpoints armed) the repair starts by timing the router's result, the stage's `before_repair` event. `after_timing` (`_after_timing_repair_block`) follows its `repair_timing` calls, before legalization.
+    """Return the repair on global-route parasitics, as ORFS runs it, or `""` when the platform and run leave it off. Each repair command takes `platform`'s repair options (`_repair_command`). A probe skips it. With `timing` (checkpoints armed) the repair starts by timing the router's result, the stage's `before_repair` event. `after_timing` (`_after_timing_repair_block`) follows its `repair_timing` calls, before legalization. The setup repair makes up to `platform`'s `setup-repair-calls` calls (`rb::setup::repair`).
 
     The global-route estimate includes the wires that post-CTS repair (on placement parasitics) could not see. The resizer reroutes the nets it changes; the cells it adds are legalized, then `reroute: incremental` reroutes their nets incrementally and `full` runs the flow's global route again. The closing route is `-verbose`, so the log repeats the congestion table after the repair. `dpl_options` follows its `detailed_placement`, as it does the flow's others.
 
@@ -1320,13 +1348,15 @@ def _global_route_repair_tcl(
         platform,
         after_timing=after_timing,
         max_buffer_percent=repair.max_buffer_percent,
+        setup_calls=1 if platform is None else platform.get_setup_repair_calls(),
+        stage="global_route",
     )
     head = (
         before + f'puts ">>> {title} (reroute {repair.reroute.value})"\n'
         "estimate_parasitics -global_routing\n"
     )
     if repair.reroute is Reroute.FULL:
-        return (
+        return _with_setup_repair_procs(
             head
             + steps
             + f"detailed_placement{dpl_options}\n"
@@ -1334,7 +1364,7 @@ def _global_route_repair_tcl(
             + f'puts ">>> {title}: global route"\n'
             + _global_route_cmd(gr)
         )
-    return head + steps + legalize
+    return _with_setup_repair_procs(head + steps + legalize)
 
 
 def _routing_layers_tcl(platform) -> str:
@@ -4807,9 +4837,16 @@ class OpenRoadPnr:
             max_buffer_percent=repair.max_buffer_percent,
             ideal_hold=eco,
             timing_wire_rc=repair.timing_wire_rc,
+            setup_calls=self._platform.get_setup_repair_calls(),
+            stage=POST_ROUTE_REPAIR_STAGE,
+            round_=round_,
         )
         if "rb::rc::" in steps:
             parts.append(files(_TEMPLATE_PACKAGE).joinpath(_WIRE_RC_FILE).read_text())
+        if "rb::setup::repair " in steps:
+            parts.append(
+                files(_TEMPLATE_PACKAGE).joinpath(_SETUP_REPAIR_FILE).read_text()
+            )
         if not eco:
             parts += [
                 "remove_fillers\n",

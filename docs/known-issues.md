@@ -355,6 +355,15 @@ To tell it from a real violator:
 
 To avoid the warning, leave `setup-margin` unset or 0 on a design whose latches borrow. The fix, a resizer that measures a latch's margin to its closing edge or leaves borrowing latches out of the margin, belongs in OpenROAD.
 
+## One setup repair call can stop with endpoints under the margin
+
+On OpenROAD 26Q4, `repair_timing -setup` ends a pass after its first 1,000 iterations when two checks 100 iterations apart each show total negative slack improving by less than 0.01 % of the pass's starting value. Total negative slack counts slack below zero, not below the setup margin, so:
+
+- once it reaches zero, the call stops with endpoints between zero and the margin left;
+- before that, iterations on endpoints that earlier fixes already lifted above zero count as no progress, and the call can stop with negative endpoints left.
+
+A further call starts its count again and repairs them. ORFS makes one call; `rb pnr` repeats each setup repair while endpoints remain under the margin and the call made progress, up to `setup-repair-calls` (default 3). See [Repeat setup repair until the margin is met](concepts/pnr.md#repeat-setup-repair-until-the-margin-is-met). The default returns to one call once the supported OpenROAD versions finish a margin in one call (rtl-buddy/rtl_buddy#1161).
+
 ## Corners share one SDC mode on an OpenROAD without modes
 
 `rb pnr` gives each corner its own SDC mode only on an OpenROAD that can switch back to an earlier mode, 26Q4 or newer. On an older one, such as 26Q2, every corner is timed in one mode and rb warns `pnr.corner_modes_unsupported`:

@@ -21,7 +21,7 @@ from ..config.pdk import (
     MacroPinLimitsFile,
 )
 from ..config.pnr_cts import CtsSinkClustering
-from ..config.pnr_repair import GlobalRouteRepair
+from ..config.pnr_repair import DEFAULT_SETUP_REPAIR_CALLS, GlobalRouteRepair
 from ..config.pnr_signoff import effective_gates
 from ..config.pnr import (
     FORWARDED_CLOCKS_ARC,
@@ -627,6 +627,13 @@ def abstract_config(pnr_cfg, platform) -> dict:
         ),
         **_repair_digest(platform),
         **_flow_steps_digest(platform),
+        # Emitted only when not the default so existing digests do not change.
+        **(
+            {"setup_repair_calls": calls}
+            if (calls := platform.get_setup_repair_calls())
+            != DEFAULT_SETUP_REPAIR_CALLS
+            else {}
+        ),
         # Emitted only when set so existing digests do not change: the corners the post-route rounds judge each side at decide the round kept. `fail_on` is the effective gates, so equivalent configs share a digest.
         **(
             {
