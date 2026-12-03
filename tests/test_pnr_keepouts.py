@@ -7,39 +7,60 @@ from importlib.resources import files
 
 import pytest
 from tcl_eval import _tcl_eval
-from test_pnr_floorplan_controls import _floorplan, _render
+from pnr_floorplan_support import _floorplan, _render
 
 from rtl_buddy.config.pnr import BlockageLifetime, BlockageType, PnrBlockage
 
 
 def _source() -> str:
-    return files("rtl_buddy.pnr").joinpath("keepouts.tcl").read_text()
+    package = files("rtl_buddy.pnr")
+    return (
+        package.joinpath("outline.tcl").read_text()
+        + package.joinpath("keepouts.tcl").read_text()
+    )
 
 
-# A stub instance is a command answering `getName` and `getBBox`; a box answers xMin/yMin/xMax/yMax.
+# A stub instance is a command answering `getName`, `getBBox` and `getMaster`; a box answers xMin/yMin/xMax/yMax and getDX/getDY. A master answers its name and its OVERLAP obstructions.
 _STUBS = r"""
-proc stub_box {x0 y0 x1 y1} {
+proc stub_box {x0 y0 x1 y1 {layer NULL}} {
   set name stub_box[incr ::stub_boxes]
-  set ::$name [dict create xMin $x0 yMin $y0 xMax $x1 yMax $y1]
+  set ::$name [dict create xMin $x0 yMin $y0 xMax $x1 yMax $y1 \
+      getDX [expr {$x1 - $x0}] getDY [expr {$y1 - $y0}] getTechLayer $layer]
   proc $name {method} "dict get \$::$name \$method"
   return $name
 }
-proc stub_inst {name x0 y0 x1 y1} {
+proc overlap_layer {method} { return OVERLAP }
+proc stub_master {name width height obs} {
+  set boxes [lmap b $obs { stub_box {*}$b overlap_layer }]
+  proc $name {method} "switch \$method { getName { return $name } getObstructions { return [list $boxes] } getWidth { return $width } getHeight { return $height } }"
+  return $name
+}
+proc stub_inst {name x0 y0 x1 y1 {obs {}}} {
   set box [stub_box $x0 $y0 $x1 $y1]
-  proc $name {method} "switch \$method { getName { return $name } getBBox { return $box } }"
+  set master [stub_master ${name}_master [expr {$x1 - $x0}] [expr {$y1 - $y0}] $obs]
+  proc $name {method} "switch \$method { getName { return $name } getBBox { return $box } getMaster { return $master } getOrient { return R0 } }"
   return $name
 }
 """
 
 
-def _check(macros, boxes, labels="{}") -> str:
+def _check(macros, boxes, labels="{}", outline=(), outline_block=True) -> str:
+    """Run the check; `outline` gives the first macro OVERLAP boxes in master coordinates, and `outline_block` names its master in `RB_OUTLINE_MASTERS`."""
+    obs = "{" + " ".join(f"{{{' '.join(map(str, b))}}}" for b in outline) + "}"
     insts = " ".join(
-        f"[stub_inst {n} {x0} {y0} {x1} {y1}]" for n, x0, y0, x1, y1 in macros
+        f"[stub_inst {n} {x0} {y0} {x1} {y1} {obs if i == 0 else '{}'}]"
+        for i, (n, x0, y0, x1, y1) in enumerate(macros)
     )
     spans = " ".join(f"{{{x0} {y0} {x1} {y1}}}" for x0, y0, x1, y1 in boxes)
+    masters = (
+        f"set RB_OUTLINE_MASTERS {macros[0][0]}_master\n"
+        if outline and outline_block
+        else ""
+    )
     return _tcl_eval(
         _STUBS
         + _source()
+        + masters
         + f"\nset result [catch {{rb::keepouts::check [list {insts}] {{{spans}}} {{{labels}}} 1000}} message]"
         + '\nset result "$result $message"'
     )
@@ -82,6 +103,31 @@ def test_a_cutout_label_is_named():
 )
 def test_touching_edges_do_not_overlap(box):
     assert _check([("sram", 0, 0, 100, 100)], [box], "k") == "0 "
+
+
+# An L: the 100 x 100 macro without its upper-right quarter.
+_L_OUTLINE = [(0, 0, 100, 50), (0, 50, 50, 100)]
+
+
+def test_a_blockage_in_an_outlined_macro_s_notch_passes():
+    result = _check([("blk", 0, 0, 100, 100)], [(60, 60, 90, 90)], "k", _L_OUTLINE)
+    assert result == "0 "
+
+
+def test_a_blockage_in_the_notch_of_a_macro_that_is_no_outline_block_fails():
+    result = _check(
+        [("blk", 0, 0, 100, 100)],
+        [(60, 60, 90, 90)],
+        "k",
+        _L_OUTLINE,
+        outline_block=False,
+    )
+    assert result.startswith("1 macro blk at (0, 0)-(0.1, 0.1) um overlaps k ")
+
+
+def test_a_blockage_over_an_outlined_macro_s_arm_fails():
+    result = _check([("blk", 0, 0, 100, 100)], [(60, 40, 90, 90)], "k", _L_OUTLINE)
+    assert result.startswith("1 macro blk at (0, 0)-(0.1, 0.1) um overlaps k ")
 
 
 def _calls(text: str) -> int:

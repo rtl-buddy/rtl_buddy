@@ -6,8 +6,9 @@
 # records their cell halos, and fixes the ones with a location before RTL-MP
 # or a `macro-placement` hook runs. RTL-MP leaves a fixed macro where it is.
 #
-# `snap` and `overlaps` are plain arithmetic, so tests/test_pnr_floorplan_macros.py
-# runs them under a bare Tcl interpreter.
+# `snap` is plain arithmetic, so tests/test_pnr_floorplan_macros.py runs it
+# under a bare Tcl interpreter. The fit and overlap checks compare footprints
+# (`rb::outline::footprint`), so a macro may sit in another macro's notch.
 
 namespace eval rb::macros {}
 
@@ -26,13 +27,6 @@ proc rb::macros::snap {value grid origin lo hi size} {
         set snapped [expr {$snapped + $grid}]
     }
     return $snapped
-}
-
-# Whether boxes {x0 y0 x1 y1} overlap; touching edges do not.
-proc rb::macros::overlaps {a b} {
-    lassign $a ax0 ay0 ax1 ay1
-    lassign $b bx0 by0 bx1 by1
-    return [expr {$ax0 < $bx1 && $bx0 < $ax1 && $ay0 < $by1 && $by0 < $ay1}]
 }
 
 proc rb::macros::um {dbu dbu_per_micron} {
@@ -99,10 +93,12 @@ proc rb::macros::match {block where pattern} {
 # orientation is applied before any location, so `location` is the lower-left
 # corner of the oriented macro whichever entry orients it. A located macro
 # inside the core is snapped to the site grid from the core's lower-left corner
-# (`grid` is {site_width row_height} in DBU) unless `snap` is 0. One wholly
-# outside the core, such as a marker cell beside a pad ring, stays where it is
-# put and must lie inside the die; one that straddles the core edge is an
-# error. Each must be clear of every other fixed macro, and is LOCKED. Its cell halo goes into
+# (`grid` is {site_width row_height} in DBU) unless `snap` is 0, and must lie
+# inside the core outline `RB_CORE_OUTLINE` when `floorplan.core-area` is one.
+# One wholly outside the core, such as a marker cell beside a pad ring, stays
+# where it is put and must lie inside the die; one that straddles the core edge
+# is an error. Each must be clear of every other fixed macro, and is LOCKED.
+# Its cell halo goes into
 # the global MACRO_CELL_HALOS. Each fixed macro is reported on a
 # `RB-FLOORPLAN-MACRO: x y orientation name` line in DBU, which rb compares
 # with the routed DEF.
@@ -111,6 +107,10 @@ proc rb::macros::apply {block macros entries grid dbu_per_micron {snap 1}} {
     set core [$block getCoreArea]
     set core_box [list [$core xMin] [$core yMin] [$core xMax] [$core yMax]]
     lassign $core_box cx0 cy0 cx1 cy1
+    set core_outline {}
+    if {[info exists ::RB_CORE_OUTLINE]} {
+        set core_outline $::RB_CORE_OUTLINE
+    }
     set die [$block getDieArea]
     lassign [list [$die xMin] [$die yMin] [$die xMax] [$die yMax]] dx0 dy0 dx1 dy1
     lassign $grid grid_x grid_y
@@ -161,10 +161,23 @@ proc rb::macros::apply {block macros entries grid dbu_per_micron {snap 1}} {
         set height [$bbox getDY]
         set x [expr {int(round([ord::microns_to_dbu $x_um]))}]
         set y [expr {int(round([ord::microns_to_dbu $y_um]))}]
-        if {$x >= $cx0 && $y >= $cy0 && $x + $width <= $cx1 && $y + $height <= $cy1} {
+        set inside [expr {$x >= $cx0 && $y >= $cy0 && $x + $width <= $cx1 && $y + $height <= $cy1}]
+        if {$inside} {
             set x [snap $x $grid_x $cx0 $cx0 $cx1 $width]
             set y [snap $y $grid_y $cy0 $cy0 $cy1 $height]
-        } elseif {[overlaps [list $x $y [expr {$x + $width}] [expr {$y + $height}]] $core_box]} {
+        }
+        set boxes [rb::outline::footprint $inst $x $y]
+        if {$inside} {
+            if {$core_outline ne ""} {
+                foreach box $boxes {
+                    if {![rb::outline::holds $core_outline $box]} {
+                        error [format "%s: macro %s at (%s, %s) um, %s x %s um, does not fit inside the core outline floorplan.core-area (floorplan.macros)" \
+                            $where $name $x_um $y_um \
+                            [um $width $dbu_per_micron] [um $height $dbu_per_micron]]
+                    }
+                }
+            }
+        } elseif {[rb::outline::overlaps [list $x $y [expr {$x + $width}] [expr {$y + $height}]] $core_box]} {
             error [format "%s: macro %s at (%s, %s) um, %s x %s um, does not fit inside the core (%s, %s)-(%s, %s) um (floorplan.macros)" \
                 $where $name $x_um $y_um \
                 [um $width $dbu_per_micron] [um $height $dbu_per_micron] \
@@ -176,17 +189,24 @@ proc rb::macros::apply {block macros entries grid dbu_per_micron {snap 1}} {
                 [um $width $dbu_per_micron] [um $height $dbu_per_micron] \
                 [um $dx0 $dbu_per_micron] [um $dy0 $dbu_per_micron] \
                 [um $dx1 $dbu_per_micron] [um $dy1 $dbu_per_micron]]
+        } elseif {[info exists ::RB_DIE_OUTLINE]} {
+            foreach box $boxes {
+                if {![rb::outline::holds $::RB_DIE_OUTLINE $box]} {
+                    error [format "%s: macro %s at (%s, %s) um, %s x %s um, does not fit inside the die outline floorplan.die-area (floorplan.macros)" \
+                        $where $name $x_um $y_um \
+                        [um $width $dbu_per_micron] [um $height $dbu_per_micron]]
+                }
+            }
         }
-        set box [list $x $y [expr {$x + $width}] [expr {$y + $height}]]
         foreach other $fixed {
-            lassign $other other_name other_box
-            if {[overlaps $box $other_box]} {
+            lassign $other other_name other_boxes
+            if {[rb::outline::any_overlap $boxes $other_boxes]} {
                 error "$where: macro $name at ($x_um, $y_um) um overlaps fixed macro $other_name (floorplan.macros)"
             }
         }
         $inst setLocation $x $y
         $inst setPlacementStatus LOCKED
-        lappend fixed [list $name $box]
+        lappend fixed [list $name $boxes]
         set placed [$inst getBBox]
         puts [format ">>>   %s: fixed %s at (%s, %s) um %s (requested (%s, %s))" \
             $where $name [um [$placed xMin] $dbu_per_micron] [um [$placed yMin] $dbu_per_micron] \

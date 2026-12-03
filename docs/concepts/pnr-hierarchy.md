@@ -38,7 +38,7 @@ runs:
 - It forces `--gds` with `gds-mode: strict`, so it needs KLayout and `klayout-tech`. `abstract: {gds: false}` publishes no GDS, records `null` in the manifest and leaves stream-out to `--gds`.
 - It needs a single-corner platform.
 - It turns on `buffer-ports`, so each port has one buffer and the abstract's pin load does not depend on the internals. Set the platform's `port-buffer`; on sky130hd OpenROAD otherwise picks a delay cell.
-- The abstract LEF blocks every layer the block uses over its whole area. `abstract: {bloat: 0}` writes real shapes and a number grows them; `feedthrough-layers: [met4]` writes real shapes on those layers only, so the parent can route across. Check the parent's DRCs after changing it.
+- The abstract LEF blocks every layer the block uses over its whole area, following the die outline for a [rectilinear block](#use-a-rectilinear-block-in-a-parent). `abstract: {bloat: 0}` writes real shapes and a number grows them. Use `feedthrough-layers: [met4]` to write real shapes on those layers only, so the parent can route across. Check the parent's DRCs after changing it.
 - A parent's `rb power` sees the block as 0 W; run `rb power` on the block.
 
 The parent's top straps cross the block and drop vias onto its supply pins, so the block must leave the top layer free:
@@ -73,6 +73,18 @@ A top run names its blocks under `blocks:`, in `pnr.yaml` and in the `synth.yaml
 - An abstract is refused, naming what changed, when its inputs changed since hardening or a major rb version with different built-in flow steps or defaults hardened it. Re-harden it, or pass `--accept-stale`.
 - A top whose blocks cover the core has no rows once rows are cut around them. With no standard cell left to place, rb skips global placement, resize, legalization, CTS and its repairs, the post-CTS and global-route timing repairs, antenna diode insertion and fill, routes the top-level nets, and qualifies the pass with `pnr.no_rows_skip_placement`. Clocks stay propagated, and the `after-timing-repair` hooks of a skipped repair do not run. A top with standard cells, such as port buffers (`buffer-ports`, on by default with `harden`), needs a strip of core rows for them; without one the floorplan stops with `no rows left for N standard cell(s)`.
 - A block hardened with `abstract: {gds: false}` has no GDS. A parent's `strict` stream-out (its own `harden` and `rb pnr-export --gds-mode strict` included) fails at setup naming it. A `preview` stream-out, `--png` included, leaves it out of the layout and names it, as in [Stream out GDS and PNG](pnr.md#stream-out-gds-and-png).
+
+## Use a rectilinear block in a parent
+
+When you harden a block with an outline die, the abstract LEF keeps the bounding-box `SIZE` and uses polygons for the outline obstructions. Add an `OVERLAP` layer to the technology LEF so the parent's row cutting, macro placement checks, and blockage checks see the notch. This lets you locate another macro in the notch. RTL Buddy checks other macros by their bounding boxes. [Build a rectilinear block](pnr-floorplan.md#build-a-rectilinear-block)
+
+```text
+LAYER OVERLAP
+  TYPE OVERLAP ;
+END OVERLAP
+```
+
+If the layer is missing, the hardening run warns `pnr.abstract_no_overlap_layer` and the parent uses the block's bounding box. Global placement and `macro-cell-halo` use the bounding box even with the layer, so standard cells stay out of the notch. Abut inner-edge pins to their partners or place the pins on outer edges. [Global routing limitation](../known-issues.md#global-route-enters-a-rectilinear-blocks-inner-edge-pins-through-the-block)
 
 ## Forward a clock through a hardened block
 

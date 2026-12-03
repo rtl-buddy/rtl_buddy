@@ -204,6 +204,20 @@ def test_a_run_pad_ring_and_stream_out_steps_load(tmp_path):
             {"die_area": None, "core_area": None, "utilization": 0.5},
             "needs floorplan.die-area",
         ),
+        (
+            {},
+            {
+                "core_area": [
+                    [400, 400],
+                    [600, 400],
+                    [600, 500],
+                    [500, 500],
+                    [500, 600],
+                    [400, 600],
+                ]
+            },
+            "needs a rectangular die-area and core-area",
+        ),
     ],
 )
 def test_a_pad_ring_rejects_what_it_replaces(tmp_path, fields, floorplan, message):

@@ -97,6 +97,8 @@ _CUT_ROWS_FILE = "cut_rows.tcl"
 _KEEPOUTS_FILE = "keepouts.tcl"
 # Replaces the pdn-config's core grid with a run's `pdn:` block; see `_pdn_block`.
 _PDN_GRID_FILE = "pdn_grid.tcl"
+# Outlines and macro footprints for the floorplan checks; see `_initialize_floorplan_tcl`.
+_OUTLINE_FILE = "outline.tcl"
 # `floorplan.macros` directives; see `_macro_directives_block`.
 _MACROS_FILE = "macros.tcl"
 # `floorplan.pins` checks and commands; see `_floorplan_pins_block`.
@@ -1754,7 +1756,7 @@ def _blockage_command(blockage: PnrBlockage) -> str:
 def _blockages_block(fp: PnrFloorplan) -> tuple[str, str]:
     """Return the Tcl for `floorplan.core-cutouts` and `floorplan.blockages`, and the check that no macro overlaps a hard one; each is "" when the floorplan sets neither.
 
-    Blockages with `lifetime: global-placement` are left to `_global_placement_blocks`. The block runs right after the floorplan, so RTL-MP weighs every blockage it creates. The rows under hard blockages (`HARD_BLOCKAGES`) are cut, so the later tap insertion leaves them empty (rtl_buddy#773); soft and partial ones only thin standard cells. Hard blockages and cut-outs are labelled in `HARD_BLOCKAGE_LABELS`, and the returned check, run after macro placement, fails when a macro overlaps one.
+    Blockages with `lifetime: global-placement` are left to `_global_placement_blocks`. The block runs right after the floorplan, so RTL-MP weighs every blockage it creates. The rows under hard blockages (`HARD_BLOCKAGES`) are cut, so the later tap insertion leaves them empty (rtl_buddy#773); soft and partial ones only thin standard cells. Hard blockages and cut-outs are labelled in `HARD_BLOCKAGE_LABELS`, and the returned check, run after macro placement, fails when a macro overlaps one. On an outline floorplan the check also fails when a macro reaches outside the core outline.
     """
     lines = []
     has_hard = False
@@ -1818,6 +1820,10 @@ def _blockages_block(fp: PnrFloorplan) -> tuple[str, str]:
                 "$HARD_BLOCKAGE_LABELS $dbu_per_micron\n"
             )
         blockages_block = "\n" + "\n".join(header + lines) + "\n"
+    if fp.is_polygon():
+        keepout_check += (
+            "  rb::outline::check_macros $macros $RB_CORE_OUTLINE $dbu_per_micron\n"
+        )
     return blockages_block, keepout_check
 
 
@@ -1830,8 +1836,54 @@ def _keepout_recheck_block(keepout_check: str, hooks: dict) -> str:
     return f"if {{[llength $macros] > 0}} {{\n{keepout_check}}}\n"
 
 
-def _initialize_floorplan_tcl(fp: PnrFloorplan) -> str:
-    """Return the `initialize_floorplan` command: explicit die and core areas, or utilization sizing."""
+def _has_hard_blockages(fp: PnrFloorplan) -> bool:
+    return bool(fp.core_cutouts) or any(
+        b.type is BlockageType.HARD and b.lifetime is BlockageLifetime.FLOW
+        for b in fp.blockages
+    )
+
+
+def _outline_tcl(outline) -> str:
+    """An outline's vertices as one flat braced Tcl list in microns."""
+    return "{" + " ".join(_tcl_microns(v) for point in outline for v in point) + "}"
+
+
+def _initialize_floorplan_tcl(
+    fp: PnrFloorplan, outline_masters=(), ring_extent: float | None = None
+) -> str:
+    """Return the `initialize_floorplan` command: explicit die and core areas, or utilization sizing.
+
+    An outline die or core makes OpenROAD build a polygon floorplan, which needs both as vertex lists. The outline procedures follow it when a later floorplan check needs them: on an outline floorplan, which also records the core outline OpenROAD built (`RB_CORE_OUTLINE`) and, on an outline die, the die outline (`RB_DIE_OUTLINE`), both in DBU; and for macro directives and hard blockages, which compare macro footprints. `outline_masters` names the `blocks:` hardened on an outline die (`RB_OUTLINE_MASTERS`), the only macros whose footprint is not their bounding box. `ring_extent` is the µm a `pdn.ring` needs outside the core; on an outline floorplan the built core is checked against it.
+    """
+    procs = ""
+    if fp.is_polygon() or fp.macros or _has_hard_blockages(fp):
+        procs = "\n" + files(_TEMPLATE_PACKAGE).joinpath(_OUTLINE_FILE).read_text()
+        if outline_masters:
+            procs += f"set RB_OUTLINE_MASTERS {{{' '.join(sorted(outline_masters))}}}\n"
+    if fp.is_polygon():
+        die_outline = (
+            "set RB_DIE_OUTLINE [rb::outline::die [ord::get_db_block]]\n"
+            if fp.is_outline_die()
+            else ""
+        )
+        ring_check = (
+            "\nrb::outline::check_ring $RB_CORE_OUTLINE "
+            "[rb::outline::die [ord::get_db_block]] "
+            f"[expr {{round([ord::microns_to_dbu {_tcl_microns(ring_extent)}])}}] "
+            "[ord::microns_to_dbu 1.0]"
+            if ring_extent is not None
+            else ""
+        )
+        return (
+            "initialize_floorplan \\\n"
+            "    -site      $SITE \\\n"
+            f"    -die_area  {_outline_tcl(fp.die_outline())} \\\n"
+            f"    -core_area {_outline_tcl(fp.core_outline())}"
+            f"{procs}"
+            f"{die_outline}"
+            "set RB_CORE_OUTLINE [rb::outline::core [ord::get_db_block]]"
+            f"{ring_check}"
+        )
     if fp.die_area is not None and fp.core_area is not None:
         die = " ".join(_tcl_microns(v) for v in fp.die_area)
         core = " ".join(_tcl_microns(v) for v in fp.core_area)
@@ -1840,6 +1892,7 @@ def _initialize_floorplan_tcl(fp: PnrFloorplan) -> str:
             "    -site      $SITE \\\n"
             f"    -die_area  {{{die}}} \\\n"
             f"    -core_area {{{core}}}"
+            f"{procs.rstrip(chr(10))}"
         )
     return (
         "initialize_floorplan \\\n"
@@ -1847,7 +1900,28 @@ def _initialize_floorplan_tcl(fp: PnrFloorplan) -> str:
         "    -utilization  $CORE_UTIL_PCT \\\n"
         "    -aspect_ratio $CORE_ASPECT \\\n"
         "    -core_space   $CORE_MARGIN"
+        f"{procs.rstrip(chr(10))}"
     )
+
+
+#: Utilization against the area of the core outline OpenROAD built, which the database keeps whatever happens to the rows; self-contained, since a staged report runs without rb's procedures.
+_OUTLINE_AREA_REPORT = """
+set rb_points [[[ord::get_db_block] getCoreAreaPolygon] getPoints]
+set rb_twice 0.0
+for {set rb_i 0} {$rb_i < [$rb_points size]} {incr rb_i} {
+    set rb_a [$rb_points get $rb_i]
+    set rb_b [$rb_points get [expr {($rb_i + 1) % [$rb_points size]}]]
+    set rb_twice [expr {$rb_twice + double([$rb_a x]) * [$rb_b y] - double([$rb_b x]) * [$rb_a y]}]
+}
+if {$rb_twice != 0} {
+    set rb_core_um2 [expr {abs($rb_twice) / 2 / pow([[ord::get_db_block] getDbUnitsPerMicron], 2)}]
+    utl::report "rb: core outline area [format %.3f $rb_core_um2] um^2, utilization [format %.1f [expr {[rsz::design_area] * 1e12 / $rb_core_um2 * 100}]]%"
+}"""
+
+
+def _outline_area_tcl(fp: PnrFloorplan) -> str:
+    """Return the Tcl reporting utilization against the core outline's area, or "" on a rectangular floorplan, where `report_design_area` is already right: it divides by the core's bounding box."""
+    return _OUTLINE_AREA_REPORT if fp.is_polygon() else ""
 
 
 def _pdn_grid_tcl(pdn) -> str:
@@ -2319,7 +2393,7 @@ _STAGE_PARASITICS = {
 }
 
 
-def _stage_report_tcl(stage: str, corner_reports: str) -> str:
+def _stage_report_tcl(stage: str, corner_reports: str, area_report: str = "") -> str:
     """Return the report a `--stop-after` run prints after its last checkpoint, ending the flow.
 
     Area, setup and hold worst slack and TNS (per corner on a multi-corner platform), on `stage`'s parasitics. The global-route overflow is in the router's own table above it.
@@ -2327,7 +2401,7 @@ def _stage_report_tcl(stage: str, corner_reports: str) -> str:
     return (
         f'puts "{_STAGE_REPORT_MARKER}{stage}"\n'
         f"{_STAGE_PARASITICS[stage]}"
-        "report_design_area\n"
+        f"report_design_area{area_report}\n"
         "report_worst_slack -max\n"
         "report_worst_slack -min\n"
         "report_tns\n"
@@ -3906,6 +3980,11 @@ class OpenRoadPnr:
         """The PDN Tcl this run sources: its own `pdn-config`, else the PDK's, else ""."""
         return self.pnr_cfg.get_pdn_config() or pdk.get_pdn_config()
 
+    def _ring_extent(self) -> float | None:
+        """The µm the run's `pdn.ring` takes outside the core, or None without one."""
+        pdn = self.pnr_cfg.get_pdn()
+        return pdn.ring.extent if pdn is not None and pdn.ring is not None else None
+
     def _block_power_tcl(self, step: str) -> str:
         """Return the Tcl that runs one `block_power.tcl` step on the `blocks:` instances, or "" without blocks.
 
@@ -4182,7 +4261,12 @@ class OpenRoadPnr:
             "routability_options": _routability_options(platform),
             "timing_driven_option": _timing_driven_option(platform),
             "macro_directives_block": _macro_directives_block(fp),
-            "initialize_floorplan": _initialize_floorplan_tcl(fp),
+            "initialize_floorplan": _initialize_floorplan_tcl(
+                fp,
+                [b.ref.name for b in self._blocks if b.outline_die],
+                self._ring_extent(),
+            ),
+            "outline_area_report": _outline_area_tcl(fp),
             # A `macro-placement` hook replaces RTL-MP inside the macro branch.
             "macro_place_block": (
                 _macro_hook_block(fp, hooks["macro-placement"])
@@ -4537,7 +4621,11 @@ class OpenRoadPnr:
                 f'puts "{_STAGE_DONE_MARKER}{_checkpoint_name(stage)}"\n'
             )
             parts.append(
-                _stage_report_tcl(stage, substitutions["corner_reports"])
+                _stage_report_tcl(
+                    stage,
+                    substitutions["corner_reports"],
+                    substitutions["outline_area_report"],
+                )
                 if stage == self.stop_after
                 else "exit 0\n"
             )
@@ -4810,7 +4898,9 @@ class OpenRoadPnr:
             "\n",
             self._extract_tcl(_post_route_file(".spef")),
             _stage_report_tcl(
-                POST_ROUTE_REPAIR_STAGE, self._substitutions["corner_reports"]
+                POST_ROUTE_REPAIR_STAGE,
+                self._substitutions["corner_reports"],
+                self._substitutions["outline_area_report"],
             ),
         ]
         return self._render(
@@ -4952,7 +5042,11 @@ class OpenRoadPnr:
                 text = (
                     self._flow.through(stop, self._unbroken_marker)
                     + f"\nrb::ckpt::stage_end {stop} stop\n"
-                    + _stage_report_tcl(stop, self._substitutions["corner_reports"])
+                    + _stage_report_tcl(
+                        stop,
+                        self._substitutions["corner_reports"],
+                        self._substitutions["outline_area_report"],
+                    )
                 )
             substitutions = {
                 **self._substitutions,
@@ -7210,6 +7304,16 @@ class OpenRoadPnr:
             forwarded = self._forward_clocks(staging, design)
             if isinstance(forwarded, str):
                 problem = forwarded
+        if problem is None and self.pnr_cfg.get_floorplan().is_outline_die():
+            tech_lef = platform.get_pdk().get_tech_lef()
+            if not pnr_abstract.overlap_layers(tech_lef):
+                log_event(
+                    logger,
+                    logging.WARNING,
+                    "pnr.abstract_no_overlap_layer",
+                    pnr=self.pnr_cfg.get_name(),
+                    tech_lef=tech_lef,
+                )
         if problem is None:
             try:
                 if feedthrough:

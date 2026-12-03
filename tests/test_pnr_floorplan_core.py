@@ -5,8 +5,7 @@ from importlib.resources import files
 from unittest.mock import MagicMock
 
 import pytest
-from test_pnr_floorplan_controls import _floorplan, _load, _render
-from test_pnr_floorplan_pins import _platform
+from pnr_floorplan_support import _floorplan, _load, _platform, _render
 from tcl_eval import _tcl_eval
 
 from rtl_buddy.config.pdk import PdkConfig
@@ -315,6 +314,19 @@ def test_an_explicit_connect_list_is_kept(tmp_path):
             },
             {"die_area": [0, 0, 100, 100], "core_area": [5, 10, 95, 90]},
             r"ring needs 7 um outside the core .* leaves 5 um",
+        ),
+        (
+            {
+                "stripes": [PnrPdnStripeFile(layer="m1", width=1, followpins=True)],
+                "ring": PnrPdnRingFile(
+                    layers=["m5", "m4"], width=0.3, spacing=0.3, offset=0.3
+                ),
+            },
+            {
+                "die_area": [[0, 0], [26, 0], [26, 11], [13, 11], [13, 22], [0, 22]],
+                "core_area": [[1, 1], [25, 1], [25, 9.9], [12, 9.9], [12, 21], [1, 21]],
+            },
+            r"ring needs 1.2 um outside the core .* leaves 1 um",
         ),
     ],
 )

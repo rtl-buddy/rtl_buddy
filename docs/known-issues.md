@@ -263,6 +263,10 @@ ABC's default area recovery can turn `+/choices/` adders into ripple chains when
 
 The default legalizer can reject cells in the unrotated footprint of a macro turned by 90 degrees (OpenROAD#11735). RTL Buddy keeps that footprint empty during global placement by default. For macros turned by a floorplan entry or early hook, use `placement.rotated-macro-footprint: diamond-legalizer` to legalize using the actual footprint. It overrides the stage's `placement.legalizer`. Set `none` to disable both workarounds.
 
+## Global route enters a rectilinear block's inner-edge pins through the block
+
+OpenROAD's global router can route through a block to reach an inner-edge pin because it chooses the entry side from the bounding box (OpenROAD#12544). The parent can overflow (`GRT-0116`) or short after detailed routing. Abut the pin to its partner so it needs no route, or use an outer edge. [Use a rectilinear block in a parent](concepts/pnr-hierarchy.md#use-a-rectilinear-block-in-a-parent)
+
 ## Diamond search stays on for the rest of an OpenROAD session
 
 After one diamond-search legalization, later legalizations in the same session also use it, even with the stage setting unset. An explicit return to negotiation fails at setup. Use `stages: true` to change engines between stages. [Choose the legalizer per stage](concepts/pnr-timing.md#choose-the-legalizer-per-stage)

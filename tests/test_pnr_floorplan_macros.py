@@ -4,8 +4,7 @@ import textwrap
 from importlib.resources import files
 
 import pytest
-from test_pnr_floorplan_controls import _floorplan, _load, _render
-from test_pnr_floorplan_pins import _platform
+from pnr_floorplan_support import _floorplan, _load, _platform, _render
 from tcl_eval import _tcl_eval
 
 from rtl_buddy.config.pnr import (
@@ -219,7 +218,10 @@ def test_snap_keeps_a_fitting_macro_inside_the_core(args, expected):
     ],
 )
 def test_overlaps_ignores_touching_edges(a, b, expected):
-    assert _tcl(f"set result [rb::macros::overlaps {a} {b}]") == expected
+    source = files("rtl_buddy.pnr").joinpath("outline.tcl").read_text()
+    assert (
+        _tcl_eval(f"{source}\nset result [rb::outline::overlaps {a} {b}]") == expected
+    )
 
 
 def test_directives_enter_the_config_digest_only_when_set(tmp_path):

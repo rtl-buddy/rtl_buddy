@@ -30,8 +30,8 @@ The four Tcl keys match ORFS's `PLATFORM_TCL`, `SET_RC_TCL`, `MAKE_TRACKS` and `
 The floorplan sets the die and core and keeps cells out of chosen areas.
 
 - `floorplan.utilization` (no default), `aspect` (default 1.0) and `core-margin` (default 1.0 µm) size the die from the netlist's cell area.
-- `die-area` and `core-area`, set together as `[x0, y0, x1, y1]` µm, fix it exactly and exclude those three.
-- `core-cutouts` carves rectangles out of the core for an L- or T-shaped core. They block cells, rows, taps and macros, not routing; the die stays rectangular. Lower `utilization` to leave room for them.
+- Set `die-area` and `core-area` together as `[x0, y0, x1, y1]` in µm, or give either one an [outline](#build-a-rectilinear-block). Omit `utilization`, `aspect`, and `core-margin` with explicit areas.
+- Use `core-cutouts` to keep cells, rows, taps, and macros out of rectangles inside the core. Routing can cross them. The die keeps its shape. Lower `utilization` to leave room for the cut-outs when sizing by cell area.
 
 `floorplan.blockages` keep standard cells out of rectangles (die µm) and need OpenROAD 26Q1:
 
@@ -50,6 +50,25 @@ The floorplan sets the die and core and keeps cells out of chosen areas.
 - `lifetime: global-placement` makes any type a screen for global placement alone: no rows are cut, macro placement ignores it, and no checkpoint holds it.
 - A macro overlapping a `hard` blockage or core cut-out fails the run, naming the macro, the region and the fixes: a `floorplan.macros` location, a larger `placement.macro-channel`, or moving the blockage. rb checks after macro placement, and again at the end of the floorplan when an `after-pdn`, `after-pins` or `stage-end` hook is set.
 - RTL-MP treats every blockage as an obstacle and stops with `MPL-0065` or `MPL-0040` when it finds no clear placement. rb checks only `hard` blockages and cut-outs.
+
+## Build a rectilinear block
+
+Use a rectilinear outline, such as an L, to leave room for a neighbouring block. In the run's `pnr.yaml`, list the die and core vertices in µm. This example places `dout[0]` on the notch's vertical edge.
+
+```yaml
+    floorplan:
+      die-area:  [[0, 0], [25.92, 0], [25.92, 10.8], [12.96, 10.8], [12.96, 21.6], [0, 21.6]]
+      core-area: [[1.08, 1.08], [24.84, 1.08], [24.84, 9.72], [11.88, 9.72], [11.88, 20.52], [1.08, 20.52]]
+      pins:
+        - {names: "dout[0]", location: [12.96, 15.0]}
+```
+
+- List vertices in clockwise or counterclockwise order from any corner. Edges must be horizontal or vertical and cannot cross. A four-vertex outline loads as a rectangle. You can mix an outline with a rectangle.
+- Set `core-area` within the die. The core can share an inner edge with the die or be inset from it. OpenROAD builds rows on the site and row grid, and RTL Buddy checks the core those rows form. Put `core-area` on that grid to match the requested outline to the rows.
+- Rows, taps, endcaps, tracks, and the power grid follow the core outline. A `pdn.ring` must fit the narrowest core-to-die gap. RTL Buddy checks the requested outlines at load and the built core after floorplan initialisation.
+- In final and stage reports, use the `rb: core outline area ... utilization ...` line to read utilization for the built core. OpenROAD's `report_design_area` uses the bounding box.
+
+See [Place IO pins](#place-io-pins) for outline edges and [Use a rectilinear block in a parent](pnr-hierarchy.md#use-a-rectilinear-block-in-a-parent) if you plan to harden the block.
 
 ## Place macros
 
@@ -77,7 +96,8 @@ Hard macros (SRAMs, hardened blocks) are placed before the power grid by OpenROA
 
 - `instance` is the hierarchical instance name as the netlist spells it, such as `g_bank[0].u_ram` for a macro in a generate loop. Brackets are literal, and `*` and `?` are the only wildcards. OpenROAD stores that name as `g_bank\[0\].u_ram`, and that spelling also works.
 - A pattern that matches nothing this way is tried as a Tcl glob on the stored name, where `[01]` is a character class, so plans written for earlier releases keep working.
-- A `location` must match one macro and keep it clear of other fixed macros. A macro inside the core is snapped to the site and row grid. One wholly outside the core, such as a marker cell beside a [pad ring](#place-a-pad-ring), stays where it is put and must be inside the die. A macro that straddles the core edge is an error. RTL-MP places the rest around the located macros, and does not run when every macro is located.
+- A `location` must match one macro and keep it clear of other fixed macros. A macro inside the core is snapped to the site and row grid. On a rectangular floorplan, a macro can sit wholly outside the core but inside the die, such as a marker cell beside a [pad ring](#place-a-pad-ring). It stays where you put it. A macro that straddles the core edge is an error. RTL-MP places the rest around the located macros, and does not run when every macro is located.
+- On a [rectilinear floorplan](#build-a-rectilinear-block), a located macro must fit the built core outline. After macro placement the flow checks every macro. For a block hardened on an outline die, the check uses its [LEF footprint](pnr-hierarchy.md#use-a-rectilinear-block-in-a-parent) when available.
 - An `orientation` needs a `location`, since RTL-MP orients the macros it places, unless a `macro-placement` hook places them.
 - A pattern that matches nothing fails the run.
 - A turned macro (`R90`, `R270`, `MXR90`, `MYR90`) turns its pins and power pins. Give the `pdn-config` a macro grid for that orientation, or `pdngen` fails with `PDN-0233`. `placement.rotated-macro-footprint` works around OpenROAD's legalizer for turned macros ([Known Issues](../known-issues.md#openroads-legalizer-blocks-a-rotated-macros-unrotated-footprint)).
@@ -105,6 +125,12 @@ Hard macros (SRAMs, hardened blocks) are placed before the power grid by OpenROA
 
 For other pin Tcl, such as `-mirrored_pins` or `exclude_io_pin_region`, set `pin-constraints: pins.tcl` on the run; it is sourced just before pin placement. Do not constrain a port with an exact pin there (`PPL-0107`). Pin commands do not belong in the SDC, which is read before the die exists.
 
+On an [outline die](#build-a-rectilinear-block), give pins exact `location` entries, including for inner edges. With no `layer`, the pin uses the layer for the nearest outline edge. A supplied `layer` must run across that edge. If edges are equally near, a vertical edge wins, then the lower edge coordinate, then the lower span.
+
+The default `pin-snap: true` puts the pin's outer side on the edge. It uses the nearest track where the pin fits, with both ends on the manufacturing grid. The manufacturing grid takes precedence if the two disagree. If the pin cannot fit, move it to a longer edge or reduce its `size`. Check clearance from power-grid shapes yourself. Set `pin-snap: false` to keep the requested centre.
+
+Use `group: true` without `side` to group pins on an outline die. `side` rules fail to load, and OpenROAD's `set_io_pin_constraint -region` cannot constrain that die in `pin-constraints`. A rectangular die with an outline core supports side rules and OpenROAD's usual pin snapping.
+
 ## Place a pad ring
 
 A chip's IO goes through pads around the die edge. `floorplan.pad-ring` lists the pad instances along each edge, and the PDK's `pad-ring` entry says how to place them:
@@ -124,7 +150,7 @@ A chip's IO goes through pads around the die edge. `floorplan.pad-ring` lists th
 - Every pad of the netlist is listed exactly once. A name listed twice fails at load; a pad left out, or a name that is no pad, fails the floorplan.
 - The pads of an edge are spread evenly between the corners. The gap between two pads is the free length's even share, one gap more than pads, rounded down to the PDK's `spacing-step`; the two ends take what is left, which must be a whole number of IO sites.
 - After the pads, the PDK's corner cell fills each corner and its pad fill cells close the gaps.
-- The pads' bond pins become the top-level ports, so the run places no IO pins and buffers no ports. `floorplan.pins`, `pins-file`, `pins-complete`, `pin-constraints`, `buffer-ports` and `harden` are errors with a pad ring, and the run needs `die-area` and `core-area`.
+- Set rectangular `die-area` and `core-area` for a pad ring. The pads' bond pins become the top-level ports. `floorplan.pins`, `pins-file`, `pins-complete`, `pin-constraints`, `buffer-ports` and `harden` are errors with a pad ring.
 - After routing, each pad is compared with the routed DEF like a located macro.
 
 The PDK entry:
