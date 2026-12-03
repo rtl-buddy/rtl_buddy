@@ -45,7 +45,7 @@ rb randtest my_test 500 --dispatch slurm
 rb test smoke reset_error --dispatch slurm
 ```
 
-The terminal prints job IDs. Each suite builds once per distinct set of compile inputs. Slurm groups simulations with matching reservations into arrays, which are groups of jobs the scheduler manages together. A compile failure marks the tests that need that build as failed and leaves unrelated builds running. A design compile error is `CompileFail`. An infrastructure failure is `DispatchFail`.
+The terminal prints job IDs. Each suite builds once per distinct set of compile inputs. Slurm groups simulations with matching reservations into arrays, which are groups of jobs the scheduler manages together. A compile failure marks the tests that need that build as failed and leaves unrelated builds running. A compile failure and a scheduler failure both report `FAIL`. Check `fail_stage` in the result for `compile` or `dispatch` and read the corresponding log.
 
 Start with the final results table, just as you would for a local run. If a job has no result or stalls in the queue, see [Monitor and stop a run](#monitor-and-stop-a-run).
 
@@ -90,7 +90,7 @@ The suite reservation is the floor for its build jobs. When several builds run a
 
 ## Compile several builds at once
 
-Set `compile.parallel` at the project or suite level to compile several distinct builds in one build job. Start with a size that fits the partition's nodes and, for VCS, the available licenses. With no per-testbench memory overrides, `compile.mem` must cover the whole job. Allow `compile.time` for the slowest batch of builds.
+Set `compile.parallel` at the project or suite level to compile several distinct builds in one build job. Start with a size that fits the partition's nodes and, for VCS, the available licenses. With no per-testbench memory overrides, `compile.mem` must cover the whole job. Allow enough `compile.time` for all the batches of builds to finish.
 
 Keep `preproc` hooks from editing another test's compile inputs while it builds. When a hook generates a build input, skip the write if the bytes would stay the same. Write changed inputs to a temporary file, then rename it over the target. If an input changes during compilation, its build may run again.
 
@@ -109,7 +109,7 @@ rb -E comp regression --dispatch slurm
 rb -E comp regression --dispatch local-parallel -j 4
 ```
 
-This runs the builds and skips simulation. A successful compile reports `NA` with `early_stop: true` in its `result.json`. A compile failure reports `FAIL` and the command exits 1. A later full run can reuse the builds for unchanged inputs. Use `--dispatch local` for the other early stops.
+This runs the builds and skips simulation. A successful compile reports `NA` with `early_stop: true` in its `result.json`. An unexpected compile failure reports `FAIL` and the command exits 1. A configured [expected compile failure](expected-failures.md#expect-a-compile-failure) can report `XFAIL`. A later full run can reuse the builds for unchanged inputs. Use `--dispatch local` for the other early stops.
 
 ## Run the coverage tail as a job
 
