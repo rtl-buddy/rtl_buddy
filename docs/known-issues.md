@@ -246,7 +246,7 @@ See [Synthesis](concepts/synthesis.md#gate-unbound-interface-instances).
 
 ## An overridden blackbox needs a LEF and Liberty master under OpenROAD
 
-The OpenROAD synthesis backend passes a `(* blackbox *)` module that has no LEF or Liberty master to OpenROAD as a port-only stub. An instance that overrides its parameters keeps its `#(...)` list, which OpenROAD's `read_verilog` rejects (`STA-0171`). Give the module a LEF and Liberty, as `blocks:` does for a hardened block, or instance it with its defaults. See [Instance a parameterised block](concepts/pnr.md#instance-a-parameterised-block).
+The OpenROAD synthesis backend passes a `(* blackbox *)` module that has no LEF or Liberty master to OpenROAD as a port-only stub. An instance that overrides its parameters keeps its `#(...)` list, which OpenROAD's `read_verilog` rejects (`STA-0171`). Give the module a LEF and Liberty, as `blocks:` does for a hardened block, or instance it with its defaults. See [Instance a parameterised block](concepts/pnr-hierarchy.md#instance-a-parameterised-block).
 
 ## OpenROAD drops constant assigns inside submodules
 
@@ -278,33 +278,33 @@ OpenROAD's default legalizer treats a fixed macro turned by 90 degrees (`R90`, `
 
 ## Diamond search stays on for the rest of an OpenROAD session
 
-Once `detailed_placement -use_diamond_legalizer` runs, every later legalization in that OpenROAD session uses diamond search. That includes calls without the option and OpenROAD's own, such as the one after antenna repair inserts diodes. So in a one-session run, the stages after the first one `placement.legalizer` sets to `diamond` use diamond search too, including stages it leaves unset. A one-session run that sets a later stage to `negotiation` fails at setup and names the stages. Run with `stages: true` to give each stage its own session; see [Choose the legalizer per stage](concepts/pnr.md#choose-the-legalizer-per-stage).
+Once `detailed_placement -use_diamond_legalizer` runs, every later legalization in that OpenROAD session uses diamond search. That includes calls without the option and OpenROAD's own, such as the one after antenna repair inserts diodes. So in a one-session run, the stages after the first one `placement.legalizer` sets to `diamond` use diamond search too, including stages it leaves unset. A one-session run that sets a later stage to `negotiation` fails at setup and names the stages. Run with `stages: true` to give each stage its own session; see [Choose the legalizer per stage](concepts/pnr-timing.md#choose-the-legalizer-per-stage).
 
 ## A hardened block's timing model stops a forwarded clock
 
-OpenSTA's `write_timing_model` writes a block's clock output as clock-to-output arcs: `rising_edge` and `falling_edge` related to the output itself when the SDC declares a generated clock on it, related to the clock input when it does not. Static timing does not propagate a clock through either, so a parent that instances such blocks in a chain sees the clock stop at the first block's clock input. Harden the block with [`abstract: {forwarded-clocks: arc}`](concepts/pnr.md#forward-a-clock-through-a-hardened-block), which rewrites the output's arcs as one combinational arc, or restate the clock on each instance's output in the parent's SDC.
+OpenSTA's `write_timing_model` writes a block's clock output as clock-to-output arcs: `rising_edge` and `falling_edge` related to the output itself when the SDC declares a generated clock on it, related to the clock input when it does not. Static timing does not propagate a clock through either, so a parent that instances such blocks in a chain sees the clock stop at the first block's clock input. Harden the block with [`abstract: {forwarded-clocks: arc}`](concepts/pnr-hierarchy.md#forward-a-clock-through-a-hardened-block), which rewrites the output's arcs as one combinational arc, or restate the clock on each instance's output in the parent's SDC.
 
 ## CTS puts a buffer in front of every input pin on a clock net
 
-TritonCTS treats each input pin on a clock net as a sink and moves it behind a buffer it inserts. A buffer that forwards the clock to an output port then sits behind part of the tree, so the forwarded clock's delay depends on the tree, and on a dont-touch buffer CTS stops with `ODB-0370`. OpenROAD has no option to leave one pin on the root net: `set_cts_config -skip_nets` skips whole nets. Name such pins in [`cts-root-taps`](concepts/pnr.md#forward-a-clock-with-a-root-tap), which takes them off their net around CTS.
+TritonCTS treats each input pin on a clock net as a sink and moves it behind a buffer it inserts. A buffer that forwards the clock to an output port then sits behind part of the tree, so the forwarded clock's delay depends on the tree, and on a dont-touch buffer CTS stops with `ODB-0370`. OpenROAD has no option to leave one pin on the root net: `set_cts_config -skip_nets` skips whole nets. Name such pins in [`cts-root-taps`](concepts/pnr-timing.md#forward-a-clock-with-a-root-tap), which takes them off their net around CTS.
 
 ## CTS stops on a dont-touch instance whose input is on a clock net
 
-TritonCTS moves every input pin on a clock net it buffers behind a buffer it inserts, and OpenROAD cannot reconnect a pin of a dont-touch instance, so `clock_tree_synthesis` stops with `ODB-0370`. A buffer that forwards a clock to an output port hits this once it is in [`dont-touch`](concepts/pnr.md#keep-instances-unchanged). Name its input pin in [`cts-root-taps`](concepts/pnr.md#forward-a-clock-with-a-root-tap), which takes the pin off its net around CTS and clears the mark for those steps only.
+TritonCTS moves every input pin on a clock net it buffers behind a buffer it inserts, and OpenROAD cannot reconnect a pin of a dont-touch instance, so `clock_tree_synthesis` stops with `ODB-0370`. A buffer that forwards a clock to an output port hits this once it is in [`dont-touch`](concepts/pnr-timing.md#keep-instances-unchanged). Name its input pin in [`cts-root-taps`](concepts/pnr-timing.md#forward-a-clock-with-a-root-tap), which takes the pin off its net around CTS and clears the mark for those steps only.
 
 ## `repair_design` does not repair the slew at an output port
 
-OpenROAD's `repair_design` checks a net that ends at an output port only at its driver, so a long net to an output pin keeps its slew even when the SDC sets `set_max_transition` on the port. A port has no limit unless the SDC sets one, so without it the electrical counts do not list the pin either. Set the limit in the SDC and buffer the outputs with `buffer-ports: {outputs: true, hold-outputs-at-pins: true}`; see [Check and repair slew at output ports](concepts/pnr.md#check-and-repair-slew-at-output-ports).
+OpenROAD's `repair_design` checks a net that ends at an output port only at its driver, so a long net to an output pin keeps its slew even when the SDC sets `set_max_transition` on the port. A port has no limit unless the SDC sets one, so without it the electrical counts do not list the pin either. Set the limit in the SDC and buffer the outputs with `buffer-ports: {outputs: true, hold-outputs-at-pins: true}`; see [Check and repair slew at output ports](concepts/pnr-timing.md#check-and-repair-slew-at-output-ports).
 
 ## A `pin-constraints` file must not constrain a port that has an exact pin
 
-rb leaves exact pins out of the `floorplan.pins` side and group rules but does not read the `pin-constraints` file. A `set_io_pin_constraint -region` there that holds an exact pin outside the region fails `place_pins` with `PPL-0107`, reported on another pin. When every signal port has an exact pin, `place_pins` is skipped and the file's constraints have no effect. See [Place IO pins](concepts/pnr.md#place-io-pins).
+rb leaves exact pins out of the `floorplan.pins` side and group rules but does not read the `pin-constraints` file. A `set_io_pin_constraint -region` there that holds an exact pin outside the region fails `place_pins` with `PPL-0107`, reported on another pin. When every signal port has an exact pin, `place_pins` is skipped and the file's constraints have no effect. See [Place IO pins](concepts/pnr-floorplan.md#place-io-pins).
 
 ## Session state does not cross a P&R stage boundary
 
 Each stage of a staged run, and each post-route repair round and the `finish` stage of a run with `post-route-repair`, is a new OpenROAD session. It reads the previous stage's database, SDC and saved flow variables. Anything an earlier session held only in memory is gone: Tcl variables, procedures and `rename` wrappers, `set_wire_rc`, `set_layer_rc` and `set_dont_use` from a hook, STA settings outside the SDC, and the resizer's state. rb warns `pnr.hook_commands_not_kept` when a hook redefines an existing command, and logs `pnr.hook_commands_added` for new ones, which later sessions do not have.
 
-Move such state into a `session` hook, which runs at the start of every session. It then also applies to the steps before its original point: a `set_wire_rc` moved there from `after-cts` also changes placement. See [Run Tcl hooks](concepts/pnr.md#run-tcl-hooks).
+Move such state into a `session` hook, which runs at the start of every session. It then also applies to the steps before its original point: a `set_wire_rc` moved there from `after-cts` also changes placement. See [Run Tcl hooks](concepts/pnr-runs.md#run-tcl-hooks).
 
 ## A staged P&R run can differ from a one-session run
 
@@ -332,13 +332,13 @@ In an `eco` post-route repair round, the repairs time unchanged nets on the extr
 
 Where the estimate is slower than the extraction, the endpoint behind the net reads as met and the repair skips the rest of its path. The round's extraction then reports the endpoint failing by what it failed before, and every later round repeats this.
 
-An `eco` round therefore repairs hold twice: first without a hold margin and with no signal wire RC, so no estimate is slower than its route, then with the margin at the round's RC. See [Post-route repair rounds](concepts/pnr.md#post-route-repair-rounds). An OpenROAD without `sta::scenes` or the `est::` wire RC commands (before 26Q2), and a session that sets signal wire RC per technology, run both calls at the session's RC, and `pnr.log` says so.
+An `eco` round therefore repairs hold twice: first without a hold margin and with no signal wire RC, so no estimate is slower than its route, then with the margin at the round's RC. See [Post-route repair rounds](concepts/pnr-timing.md#post-route-repair-rounds). An OpenROAD without `sta::scenes` or the `est::` wire RC commands (before 26Q2), and a session that sets signal wire RC per technology, run both calls at the session's RC, and `pnr.log` says so.
 
 ## Post-route `repair_design` sizes its buffering on the placement estimate
 
 A post-route round's `repair_design`, the electrical round's included, finds max-slew and max-capacitance violators on the extracted SPEF, but on OpenROAD 26Q4 it sizes the buffers that repair them on Steiner trees at the placement wire RC. A net whose extraction is far above that estimate is left as it is when the estimate is within the limit less the margin, so a larger margin does not help. It can resize a driver that has a stronger variant, which the timer judges on the SPEF, so a driver at its strongest size, such as a `buf_16` driving a long chain, is the usual case. Running the repair on detailed-routing parasitics instead would build its buffer trees from the global routes, which a fresh session rebuilds incompletely (`RSZ-0074`, see [Post-route repair works around OpenROAD routing failures](#post-route-repair-works-around-openroad-routing-failures)).
 
-When the electrical round is kept, its extraction lists each violator still on its SPEF that the estimate judges within the limit less `electrical-repair`'s margin, each at the scene where its extracted violation is worst; rb warns `pnr.electrical_round_unseen` and records them in `post_route_repair.electrical_round.unseen`. The list leaves out the violators `repair_design` does not repair on any parasitics: ports, and pins on constant-driven, clock, dont_touch, special or abutment nets. Raise `post-route-repair.repair-design.wire-rc` toward the RC the extraction shows, or keep such nets short from the start with `placement.repair-design.max-wire-length`. See [Repair electrical violators after routing](concepts/pnr.md#repair-electrical-violators-after-routing).
+When the electrical round is kept, its extraction lists each violator still on its SPEF that the estimate judges within the limit less `electrical-repair`'s margin, each at the scene where its extracted violation is worst; rb warns `pnr.electrical_round_unseen` and records them in `post_route_repair.electrical_round.unseen`. The list leaves out the violators `repair_design` does not repair on any parasitics: ports, and pins on constant-driven, clock, dont_touch, special or abutment nets. Raise `post-route-repair.repair-design.wire-rc` toward the RC the extraction shows, or keep such nets short from the start with `placement.repair-design.max-wire-length`. See [Repair electrical violators after routing](concepts/pnr-timing.md#repair-electrical-violators-after-routing).
 
 ## A setup margin repair reports RSZ-0062 on a design with borrowing latches
 
@@ -347,7 +347,7 @@ OpenROAD's `repair_timing -setup -setup_margin` judges each endpoint by its slac
 To tell it from a real violator:
 
 - The run's `wns_setup_ps` is not below 0: a real violator leaves a negative worst slack.
-- `latch_borrow_margin_ps` is the latches' real margin, and `latch_borrow.rpt` has each latch's; see [Read setup slack on a design with latches](concepts/pnr.md#read-setup-slack-on-a-design-with-latches).
+- `latch_borrow_margin_ps` is the latches' real margin, and `latch_borrow.rpt` has each latch's; see [Read setup slack on a design with latches](concepts/pnr-timing.md#read-setup-slack-on-a-design-with-latches).
 
 To avoid the warning, leave `setup-margin` unset or 0 on a design whose latches borrow. The fix, a resizer that measures a latch's margin to its closing edge or leaves borrowing latches out of the margin, belongs in OpenROAD.
 
@@ -360,7 +360,7 @@ To avoid the warning, leave `setup-margin` unset or 0 on a design whose latches 
 - `STA-1140 library ... already exists` is logged once per extra corner for a macro with one Liberty. Per-corner Liberty files of one macro that share a `library` name log it in every session, with or without modes; it is harmless there, because each file is named only by its own corner's scene.
 - Every `<top>.<corner>.routed.sdc` holds that one mode, and checkpoints write no per-corner SDC.
 
-Upgrade OpenROAD, or run each corner on a single-corner platform. See [Sign off at several corners](concepts/pnr.md#sign-off-at-several-corners).
+Upgrade OpenROAD, or run each corner on a single-corner platform. See [Sign off at several corners](concepts/pnr-timing.md#sign-off-at-several-corners).
 
 ## rb power times every corner in one SDC mode
 
@@ -386,7 +386,7 @@ OpenROAD's `read_saif` reads a name only if it starts with a letter or `_` and h
 
 ## An unconfirmed dispatched P&R run blocks later runs
 
-While an earlier [dispatched](concepts/pnr.md#dispatch-the-stages-to-slurm) run's stage jobs may still be queued, a new `rb pnr` of the same configuration refuses to start. It also refuses when it cannot confirm the jobs have left: while `squeue` does not answer, on a host without `squeue` while that run's `dispatch/` record changed within the total `time` its jobs asked for, and for up to 11 minutes while an `sbatch` submission has no answer. Run `rb pnr` where `squeue` answers, or, once the jobs have ended, remove the `checkpoints/<run id>/dispatch/` directory the refusal names.
+While an earlier [dispatched](concepts/pnr-runs.md#dispatch-the-stages-to-slurm) run's stage jobs may still be queued, a new `rb pnr` of the same configuration refuses to start. It also refuses when it cannot confirm the jobs have left: while `squeue` does not answer, on a host without `squeue` while that run's `dispatch/` record changed within the total `time` its jobs asked for, and for up to 11 minutes while an `sbatch` submission has no answer. Run `rb pnr` where `squeue` answers, or, once the jobs have ended, remove the `checkpoints/<run id>/dispatch/` directory the refusal names.
 
 ## `rb phys module` reports no power for an RTL module
 

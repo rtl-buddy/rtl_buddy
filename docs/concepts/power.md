@@ -98,7 +98,7 @@ runs:
 
 Paths resolve from `power.yaml`.
 
-The run's `platform` names a `cfg-pnr-platforms` entry. It selects the process design kit (PDK) and the Liberty cell library for the timing corner. A platform with `corners:` analyses every listed corner in one session and one SDC mode. [Configure the physical platform](pnr.md#configure-the-physical-platform), [Known Issues](../known-issues.md#rb-power-times-every-corner-in-one-sdc-mode)
+The run's `platform` names a `cfg-pnr-platforms` entry. It selects the process design kit (PDK) and the Liberty cell library for the timing corner. A platform with `corners:` analyses every listed corner in one session and one SDC mode. [Configure the physical platform](pnr-floorplan.md#configure-the-physical-platform), [Known Issues](../known-issues.md#rb-power-times-every-corner-in-one-sdc-mode)
 
 - A `synth` source requires `synth`, `synth-path` and `constraints`.
 - A `pnr` source requires `pnr` and `pnr-path`. It uses the routed SDC unless `constraints` overrides it.
@@ -214,9 +214,9 @@ u_a__mem_3_     u_a.mem[3]
 
 ## Extracted parasitics
 
-A `pnr` source reads the P&R run's extracted `<top>.routed.spef` when the PDK sets [`rcx-rules`](pnr.md#configure-the-physical-platform). Otherwise it estimates parasitics from global routing with the wire RC the P&R run timed and repaired with, sourcing the PDK's [`layer-rc-tcl`](pnr.md#set-wire-rc) first when set. A configured `layer-rc-tcl` or `platform-tcl` missing from disk fails the run at `setup`.
+A `pnr` source reads the P&R run's extracted `<top>.routed.spef` when the PDK sets [`rcx-rules`](pnr-floorplan.md#configure-the-physical-platform). Otherwise it estimates parasitics from global routing with the wire RC the P&R run timed and repaired with, sourcing the PDK's [`layer-rc-tcl`](pnr-timing.md#set-wire-rc) first when set. A configured `layer-rc-tcl` or `platform-tcl` missing from disk fails the run at `setup`.
 
-When the P&R run has [`session` hooks](pnr.md#run-tcl-hooks), the power session runs them as each P&R session does, on both paths, after the layer RC and before the SPEF or the estimate: the database keeps neither a hook's `set_wire_rc` nor analysis settings such as `set_case_analysis` or `set_load`. The flow variables a hook can read are set as in P&R (`$DESIGN`, `$SIGNAL_LAYERS`, `$LIBERTY` and the rest), except `$OUT_DIR`, which names the power run's directory so that a power run writes nothing into the P&R run. The hooks run in the P&R run's directory, so their relative paths resolve as in P&R. The platform's `dont-use-cells` and `keep-sizing-vt` are applied before them, as in P&R. Two things differ: a multi-corner P&R run that gives each corner its own SDC mode has one mode here, read from the routed SDC, and `$NETLIST` names the synthesis netlist, not the copy a P&R run with `blocks:` reads. A missing hook fails the run at `setup`.
+When the P&R run has [`session` hooks](pnr-runs.md#run-tcl-hooks), the power session runs them as each P&R session does, on both paths, after the layer RC and before the SPEF or the estimate: the database keeps neither a hook's `set_wire_rc` nor analysis settings such as `set_case_analysis` or `set_load`. The flow variables a hook can read are set as in P&R (`$DESIGN`, `$SIGNAL_LAYERS`, `$LIBERTY` and the rest), except `$OUT_DIR`, which names the power run's directory so that a power run writes nothing into the P&R run. The hooks run in the P&R run's directory, so their relative paths resolve as in P&R. The platform's `dont-use-cells` and `keep-sizing-vt` are applied before them, as in P&R. Two things differ: a multi-corner P&R run that gives each corner its own SDC mode has one mode here, read from the routed SDC, and `$NETLIST` names the synthesis netlist, not the copy a P&R run with `blocks:` reads. A missing hook fails the run at `setup`.
 
 The contents of `layer-rc-tcl` when the run estimates, the `session` hooks and the P&R run's `inputs:` are part of the run's configuration digest, so editing one makes a new experiment.
 
@@ -239,7 +239,7 @@ The power run inherits the libraries of the run it references, so the usual case
 | `pnr` | `lib-paths` |
 | `synth` | `lib-paths` and `lef-paths` |
 
-A hardened block named under [`blocks:`](pnr.md#assemble-hardened-blocks) is resolved too. A block with no abstract fails the run before OpenROAD starts and names the block. Do not add the abstract's `.lib` to `lib-paths`: it has timing arcs but no power tables, and loading it makes OpenROAD ignore SAIF, VCD and `set_power_activity` values on the block's outputs. Without it the block reports 0 W and appears in the [unpowered-cell warning](#read-the-unpowered-cell-warning).
+A hardened block named under [`blocks:`](pnr-hierarchy.md#assemble-hardened-blocks) is resolved too. A block with no abstract fails the run before OpenROAD starts and names the block. Do not add the abstract's `.lib` to `lib-paths`: it has timing arcs but no power tables, and loading it makes OpenROAD ignore SAIF, VCD and `set_power_activity` values on the block's outputs. Without it the block reports 0 W and appears in the [unpowered-cell warning](#read-the-unpowered-cell-warning).
 
 To add a library only the analysis needs, such as a corner the upstream run was not routed against, set `lib-paths` on the `power.yaml` entry:
 
@@ -255,7 +255,7 @@ runs:
 
 Paths resolve from `power.yaml`.
 
-An entry, here or inherited, can map each corner to the macro's Liberty for it, as in [Sign off at several corners](pnr.md#sign-off-at-several-corners). Each file is read into its corner only. A map must name every corner of the platform, or the run fails at setup with `power.lib_paths_corners`. Corners the platform lacks are ignored, so `rb power` accepts a map written for a platform with more corners than its own, unlike `rb pnr`. On a single-corner platform, such as the one [Known Issues](../known-issues.md#rb-power-times-every-corner-in-one-sdc-mode) recommends for one corner's figures, the entry is that corner's file. A file listed both as a plain entry and in a map fails setup with `power.lib_paths_duplicate`; drop the plain entry.
+An entry, here or inherited, can map each corner to the macro's Liberty for it, as in [Sign off at several corners](pnr-timing.md#sign-off-at-several-corners). Each file is read into its corner only. A map must name every corner of the platform, or the run fails at setup with `power.lib_paths_corners`. Corners the platform lacks are ignored, so `rb power` accepts a map written for a platform with more corners than its own, unlike `rb pnr`. On a single-corner platform, such as the one [Known Issues](../known-issues.md#rb-power-times-every-corner-in-one-sdc-mode) recommends for one corner's figures, the entry is that corner's file. A file listed both as a plain entry and in a map fails setup with `power.lib_paths_duplicate`; drop the plain entry.
 
 ## Read the unpowered-cell warning
 
@@ -287,11 +287,11 @@ power-configs:
   - power/block_b/power.yaml
 ```
 
-Unset, `threads:` leaves OpenROAD's own thread count; set it to a positive integer or `auto` to choose. See [OpenROAD threads](pnr.md#openroad-threads).
+Unset, `threads:` leaves OpenROAD's own thread count; set it to a positive integer or `auto` to choose. See [OpenROAD threads](pnr-runs.md#openroad-threads).
 
 ## Read a tagged P&R run
 
-P&R runs made with [`rb pnr --run-tag`](pnr.md#run-several-pr-calls-at-once) are read by `rb power` under the same tag:
+P&R runs made with [`rb pnr --run-tag`](pnr-runs.md#run-several-pr-calls-at-once) are read by `rb power` under the same tag:
 
 ```bash
 rb pnr blk_a_pnr -c pnr/pnr.yaml --run-tag a &
@@ -307,7 +307,7 @@ A tagged call writes each power run under `artefacts/.runs/<tag>/<run>/`, with i
 - With `power.yaml` and `pnr.yaml` in one directory, a tag's P&R and power calls share one tree, `artefacts/.runs/<tag>/`. A power call started while the same-tag `rb pnr` runs then fails at once (`artifact_lock.contended`) instead of waiting, as any two calls on one tree do. Start it after the P&R call ends, or keep the two files in separate directories.
 - Copies are keyed by content and never overwritten, so a P&R run re-made under the tag is copied again. They use disk until you remove the tag's tree (`rm -r artefacts/.runs/<tag>`).
 - Whether the SPEF is newer than `pnr.tcl`, which decides whether it is read, is judged on the P&R run's own files at each call, not on the copy's times.
-- `blocks:` resolve to the abstract copies the P&R run recorded in `blocks.consumed.json`, as [`rb pnr-export --run-tag`](pnr.md#export-and-read-tagged-results) does.
+- `blocks:` resolve to the abstract copies the P&R run recorded in `blocks.consumed.json`, as [`rb pnr-export --run-tag`](pnr-runs.md#export-and-read-tagged-results) does.
 - The P&R run's `session` hooks run in its own tagged directory.
 - A `synth` source reads the untagged synthesis netlist through the run's own copy, as untagged. `phys-run` publishes into the synthesis run's untagged directory, so a run that sets it fails at `setup` under a tag.
 

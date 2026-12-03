@@ -44,7 +44,7 @@ uv run rb synth "$run" -c "synth/$chip/synth.yaml"
 uv run rb pnr "$run" -c "pnr/$chip/pnr.yaml" -l 1000 --gds
 ```
 
-Synthesis maps the counter logic to standard cells. The pads and SRAMs already have physical layouts. In `pnr.yaml`, the slot determines how much room the core has and which pads go on each edge. Place-and-route builds that pad ring, places the SRAMs and ID cells, connects power, and routes the signals. The final step adds the protective seal ring and the metal fill needed to meet density rules. [Pad placement and GDS output](concepts/pnr.md#place-a-pad-ring)
+Synthesis maps the counter logic to standard cells. The pads and SRAMs already have physical layouts. In `pnr.yaml`, the slot determines how much room the core has and which pads go on each edge. Place-and-route builds that pad ring, places the SRAMs and ID cells, connects power, and routes the signals. The final step adds the protective seal ring and the metal fill needed to meet density rules. [Pad placement and GDS output](concepts/pnr-floorplan.md#place-a-pad-ring)
 
 Look for a passing P&R result with `gds` in the Outputs column. Find `chip_top.gds` in `pnr/demo_wafer_space_chip/artefacts/demo_wafer_space_chip_0p5x0p5_5v/`. If layout export fails, start with `pnr.log` in the same directory. The directory also holds `chip_top.routed.pwr.v`, the Verilog netlist with power connections. Test that netlist through the same pads and expect the same count.
 
@@ -77,7 +77,7 @@ This runs on your machine. For this slot, the precheck can take about 30 minutes
 
 | Result | What to look for |
 | --- | --- |
-| Process rules | KLayout reports zero design-rule, antenna, and density violations. Magic also reports design-rule violations, which are advisory in this flow. If the antenna check fails, look for `VIOLATED` in `drt_antennas.rpt` beside the GDS. [Tune global routing](concepts/pnr.md#tune-global-routing) |
+| Process rules | KLayout reports zero design-rule, antenna, and density violations. Magic also reports design-rule violations, which are advisory in this flow. If the antenna check fails, look for `VIOLATED` in `drt_antennas.rpt` beside the GDS. [Tune global routing](concepts/pnr-timing.md#tune-global-routing) |
 | Layout versus schematic (LVS) | Magic extracts a circuit from the GDS and Netgen compares it with the routed netlist. A clean match checks connectivity across the whole chip. This is an additional check supplied by the template. |
 | `precheck` and `precheck-cob` | Both run wafer.space’s unmodified checker and should pass. It checks the top cell, die dimensions, and manufacturing rules. Chip-on-board mode also checks the ID and marker locations and the pad openings. |
 
