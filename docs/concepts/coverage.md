@@ -62,7 +62,7 @@ RTL Buddy reports both figures.
 - **Per elaboration** (`totals`) counts a point separately for each build that contains it. A build that missed a block leaves its copy uncovered even if another build hit it.
 - **Source point** (`source_totals`) counts a point as covered when any elaboration hit it. Use this figure for a coverage target stated across the whole suite.
 
-Both figures use the same unit at every scope, from a single test or file to the full run. Verilator counts a line point for each block of code. An `if` arm and its `else` on one source line therefore count as two points. The per-elaboration line count equals the number of `t=line` records in the merged `coverage.dat`. `rb cov summary` shows both figures, and `--by-source` shows the coldest files' source-point figures in the same order. `--coverage-dir-summary` reports source points.
+Verilator counts a line point for each block of code. An `if` arm and its `else` on one source line count as two points. The units stay the same for a test, a file, and the full run.
 
 Source points come from the coverage model. A run with only LCOV fallback records no module, so its two figures are equal. If the run produced no model, the summary prints `Coverage source points: unavailable (no coverage model)`.
 
@@ -129,14 +129,14 @@ cfg-coverage:
     use-lcov: true
 ```
 
-Each run writes `artefacts/<test>/coverage.json` (`run-NNNN/coverage.json` for `randtest`) through `XEZIM_COV_DB`. The merge flags work as for Verilator. `--coverage-merge` sums the per-test files in Python into `cov_dir/coverage_merged.json`; there is no xezim merge tool, and `merge-timeout` bounds the merge. The points read differently from Verilator's:
+Each run writes `artefacts/<test>/coverage.json` (`run-NNNN/coverage.json` for `randtest`). Use the same merge flags as for Verilator. `--coverage-merge` writes `cov_dir/coverage_merged.json`, and `merge-timeout` limits the merge. Read the points as follows.
 
 | Metric | xezim points |
 |---|---|
 | Line | One point per statement, so a line with two statements has two points. `column` numbers the statements on a line from 0. |
 | Branch | One point per arm, on the arm's line, named by the arm (`if`, `else`, a case item). |
 | Toggle | One point per bit, named `sig[i]`. A bit is hit only when it rose and fell. xezim counts each direction separately, so its own toggle percentage is higher. Toggles have no source line: they are filed under the module's file at line 0. |
-| Cover | One point per `cover` statement, named by its label (`label: cover property ...`): from the `name` field xezim writes since 0.11.3 (git 8082de3c), else read back from the source line; an unlabelled point is `cover@<line>`. These give the `F:` figure. Covergroups are not imported. |
+| Cover | One point per `cover` statement. RTL Buddy reads the label from xezim's `name` field (0.11.3 or newer), or from the source line. An unlabeled point is `cover@<line>`. The `F:` figure counts these points. Covergroups are not imported. |
 | Expression | Not collected. Shows as `UNSP`. |
 
 LCOV export, and the HTML built from it, has line and branch data only. A line's count is its highest statement count, and each branch construct is one block on the construct's line. Coverview gets no toggle or expression datasets.
@@ -160,11 +160,13 @@ rb -M cov regression --coverage-merge --coverage-coverview
 rb -M cov regression --coverage-coverview --coverage-per-test
 ```
 
-`rb randtest` takes the same flags and runs the same merge, model and manifest over its seeds. Each seed is one coverage test named like its artefact directory, `<test>/run-NNNN`, so per-test exports and attribution stay apart. `--coverage-per-test` is regression-only, because it packages one Coverview dataset per test across a regression's suites; `randtest` does not accept it. A replay (`-r`) runs the tail in-process over its one seed, rewriting `cov_dir/manifest.json` and `coverage-model.json` for that seed alone, and never checks for an earlier run's coverage job (see [Interrupted runs](dispatch.md#interrupted-runs-warn-cancel-adopt)).
+`rb randtest` accepts the same merge flags. Each seed has its own coverage entry named `<test>/run-NNNN`. Use `--coverage-per-test` with `regression` to export one Coverview dataset per test.
 
 ```bash
 rb -M cov randtest basic 50 --coverage-merge
 ```
+
+Replaying with `-r` replaces `cov_dir/manifest.json` and `coverage-model.json` with results for the replayed seed alone. A replay runs its merge locally and leaves any earlier coverage job alone. See [Interrupted runs](dispatch.md#interrupted-runs-warn-cancel-adopt).
 
 For all merge and export options, see the [CLI reference](../reference/cli.md).
 
@@ -228,7 +230,7 @@ Coverage merge FAILED: verilator_coverage --write wrote no merged database, so t
 
 The run exits 1, even when every test passed. Results and saved coverage are still written, and the `coverage.merge.failed` event carries the tool's return code and output. If the cause is memory or a killed process, rerun the coverage command on a compute node instead of the submit host; under `--dispatch slurm` the merge already runs in its own job, so raise its reservation in `cfg-dispatch.coverage` (see [Run the coverage tail as a job](dispatch.md#run-the-coverage-tail-as-a-job)). A merge stopped by `cfg-coverage` `merge-timeout` fails the same way. Machine output reports the failure as `merge_failed`.
 
-For large raw merges, RTL Buddy runs the single-threaded `verilator_coverage` tool on consecutive groups of at least 16 databases in parallel. It saves the partial databases in a hidden directory under `cov_dir/` and merges them into the same result as a single merge. A local merge uses up to 8 of the host's CPUs, and a dispatched job uses its reservation. Each process needs roughly as much memory as one merge over all inputs. `merge-timeout` limits the whole merge.
+A large local merge can use up to eight CPUs, and a dispatched merge uses its reservation. Each merge process needs roughly as much memory as one merge over all inputs.
 
 A dispatched coverage tail that leaves no answer (refused submission, killed job, `max-wait` expiry) is reported as `Coverage tail FAILED` and `tail_failed` in machine output, with the job id and log. No model or manifest is written, every test result is, and the run exits 1. The previous run's `cov_dir/manifest.json` and `coverage-model.json` are removed before the job is submitted, so `rb cov summary`, the MCP coverage tools and the hub never present them as this run's.
 
