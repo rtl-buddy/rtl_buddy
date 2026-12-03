@@ -4,16 +4,20 @@ description: Collect Verilator or xezim coverage, merge and export results, and 
 
 # Coverage
 
-rtl_buddy collects Verilator or xezim coverage during tests, can merge it across a run, and saves a structured model that `rb cov`, machine output, MCP and the hub read.
+Use coverage to see which parts of your design the tests exercised, such as a branch or a signal changing value. RTL Buddy can collect coverage with Verilator or xezim and combine it across tests. Read the results with `rb cov`, the hub, or the machine-readable interfaces.
+
+For this example, start in a project with a regression configured. For HTML output with Verilator, select a builder mode called `cov` that enables coverage, set `use-lcov: true`, and install `genhtml` from LCOV. The next section shows how to set up the Verilator mode.
 
 ```bash
 rb -M cov regression --coverage-merge --coverage-html
 rb cov summary
 ```
 
+Open `coverage_merge.html` beside the regression manifest for the HTML report, or read the `rb cov summary` table for totals and files with the lowest coverage.
+
 ## Enable coverage
 
-Coverage must be compiled in. Add a builder mode and a `cfg-coverage` entry to `root_config.yaml`, then select the mode with `-M`:
+To collect coverage with Verilator, add a `cov` mode under your builder and a `cfg-coverage` entry in `root_config.yaml`. The mode adds coverage counters to the simulation build. Run the test or regression with `-M cov`.
 
 ```yaml
 cfg-rtl-builder:
@@ -37,11 +41,16 @@ rb -M cov regression
 
 `cfg-coverage.name` must match the simulator family. `use-lcov: true` enables LCOV conversion and HTML generation.
 
-`--coverage` turns on every kind of Verilator coverage. A mode that lists the kinds one by one must name each metric it reports: from Verilator 5.054, `--coverage-line` covers basic blocks only, and the `if`/`else` and `?:` branch points need `--coverage-branch`. Without it, branch points are missing from `rb cov` and the coverage model, an `if`/`else` counts as two line points, and the LCOV branch figure counts only lines with more than one point. Verilator 5.052 and earlier include branch points in `--coverage-line` and reject `--coverage-branch`. Coverview packaging is configured under `cfg-coverview`; see [YAML formats](../reference/yaml.md#root_configyaml).
+`--coverage` turns on every kind of Verilator coverage. If you select the kinds one by one, include each metric you expect to report.
+
+- With Verilator 5.054 or newer, add `--coverage-branch` to count `if`/`else` and `?:` branch points. Without it, branch points are missing from `rb cov` and the coverage model. `--coverage-line` counts the two `if` and `else` blocks as line points, and the LCOV branch figure counts only lines with multiple points.
+- Verilator 5.052 and earlier include branch points in `--coverage-line` and reject `--coverage-branch`.
+
+To configure Coverview packaging, use `cfg-coverview`. See [YAML formats](../reference/yaml.md#root_configyaml).
 
 ## Collect coverage with xezim
 
-A xezim builder collects coverage when a `compile-time` option starts with `--code-coverage` or `+cover`. SVA `assertions:` alone does not turn it on. Add a `cfg-coverage` entry named `xezim`:
+For xezim, add a builder mode whose `compile-time` options include one starting with `--code-coverage` or `+cover`. Enable this mode even if you already set `assertions:` on the test. Add a `cfg-coverage` entry named `xezim`.
 
 ```yaml
 cfg-rtl-builder:
@@ -72,7 +81,7 @@ LCOV export, and the HTML built from it, has line and branch data only. A line's
 
 ## Merge and export results
 
-Choose at most one merge mode. Without one, coverage stays per test.
+Merge coverage to see what the selected tests exercise together. Choose at most one merge mode. Without one, coverage stays per test.
 
 | Flag | Processing | Outputs |
 |---|---|---|
@@ -94,7 +103,7 @@ rb -M cov randtest basic 50 --coverage-merge
 
 `verilator_coverage` is single-threaded, so a raw merge of many tests runs in parallel shards: the databases are split into contiguous groups of at least 16, each group is merged into a partial database in a hidden directory under `cov_dir/`, and the partials are merged into the result, which is the same database. In the head it uses up to 8 of the host's CPUs; a [dispatched tail](dispatch.md#run-the-coverage-tail-as-a-job) uses its reservation. Each process needs roughly as much memory as one merge over all inputs, and `merge-timeout` bounds the whole merge.
 
-HTML needs `use-lcov: true` and `genhtml` (diagnose with `rb tool-check --explain lcov`) and is written to `coverage_merge.html` under the command root. Coverview is an archive export for CI or handoff and needs the external `info-process` and compatible Coverview tooling. For interactive inspection use `rb cov` or the hub. See the [CLI reference](../reference/cli.md) for all options.
+To write `coverage_merge.html` beside the run's configuration, set `use-lcov: true` and install `genhtml`. Use `rb tool-check --explain lcov` if the tool is missing. To export an archive for Coverview, install `info-process` and the compatible Coverview tools. For interactive inspection, use `rb cov` or the hub. See the [CLI reference](../reference/cli.md) for all options.
 
 ## Add directory and source-point summaries
 
@@ -118,7 +127,7 @@ rb -M cov regression --coverage-merge --coverage-source-summary
 
 ## Read a failed merge
 
-The one-line summary uses two tokens for a missing number:
+If a run shows `FAIL` in place of a coverage number, check whether the coverage merge failed. The summary distinguishes a failed measurement from a metric the run never collected.
 
 | Token | Meaning |
 |---|---|
@@ -138,7 +147,7 @@ A dispatched coverage tail that leaves no answer (refused submission, killed job
 
 ## Per-elaboration vs source-point figures
 
-Verilator records each coverage point once per elaborated module, so one source point appears once per parameterisation. In a suite whose compile keys build the same RTL under different defines, a key that exercises none of a block leaves that block's copy uncovered whatever the rest of the suite did. Example from a seven-key suite:
+Use the source-point figure to ask whether any test reached a point in the RTL. Use the per-elaboration figure when you need to see coverage for each compiled variant. Verilator records its points per elaborated module, so a parameter change or a different set of defines can give the same source point more than one entry. Here is an example from a suite with seven distinct builds.
 
 | Metric | Source points | Per elaboration |
 |---|---|---|
@@ -146,10 +155,10 @@ Verilator records each coverage point once per elaborated module, so one source 
 | branch | 351/374 (93.9%) | 792/954 (83.0%) |
 | toggle | 140715/145692 (96.6%) | 290437/313312 (92.7%) |
 
-rtl_buddy reports both:
+RTL Buddy reports both figures.
 
-- **Per elaboration** (`totals`) answers "is this point covered in every build". Use it when one compile key is what you care about.
-- **Source point** (`source_totals`) answers "is this point covered by the suite", which is how a closure target is normally stated. A point counts as covered when any elaboration hit it.
+- **Per elaboration** (`totals`) counts a point separately for each build that contains it. A build that missed a block leaves its copy uncovered even if another build hit it.
+- **Source point** (`source_totals`) counts a point as covered when any elaboration hit it. Use this figure for a coverage target stated across the whole suite.
 
 Both figures use one unit at every scope, so a test's figure compares with its file's and the run's. A line point is one block of code, not one source line: an `if` arm and its `else` on one line are two points, and the per-elaboration line count equals the `t=line` records in the merged `coverage.dat`. `rb cov summary` shows both figures, and `--by-source` shows the coldest files' source-point figures in the same order. `--coverage-dir-summary` reports source points.
 
@@ -185,7 +194,7 @@ rb -M cov regression --coverage-merge --coverage-model none
 
 ## Query saved coverage with `rb cov`
 
-`rb cov` reads existing artefacts and writes nothing. Without `--cov-dir` it uses the newest `cov_dir/manifest.json` under the project root.
+Use `rb cov` after a run to find coverage totals and the files or points that need more tests. It reads the saved artefacts without changing them. Set `--cov-dir` to select a run. Otherwise it uses the newest `cov_dir/manifest.json` under the project root.
 
 ```bash
 rb cov summary
@@ -203,11 +212,13 @@ An unknown module exits 2 and lists close candidates. With `--machine`, both tot
 
 ## Inspect coverage in the hub
 
+After a run saves a coverage model, start the hub and open the coverage pane at `/cov`.
+
 ```bash
 rb hub start --serve-viewer
 ```
 
-Open `/cov`. The pane shows totals, ranked files, source annotations, points and per-test attribution from the same model as `rb cov`. Its figures are per elaboration by default; the `figures` picker, or `/cov?by=source`, switches them to source points. Line selections focus the source and schematic views, and module selections focus the graph. See [Coverage pane](hub.md#coverage-pane).
+The pane shows totals, ranked files, source annotations, points, and per-test attribution from the same model as `rb cov`. The default figures are per elaboration. Use the `figures` picker or `/cov?by=source` for source-point figures. Select a line to focus the source and schematic views, or a module to focus the graph. See [Coverage pane](hub.md#coverage-pane).
 
 After `rb graph results`, the design graph also joins declared `covers:` relationships to observed coverage; see [Coverage on the graph](graph.md#coverage-on-the-graph).
 

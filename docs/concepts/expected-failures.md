@@ -4,7 +4,7 @@ description: Mark known failures, choose whether an unexpected pass should fail 
 
 # Expected Failures
 
-An expected-failure marker keeps a known, understood failure visible in a suite without failing the run. The fields are available on runs in `tests.yaml`, `fpv.yaml`, `synth.yaml`, `pnr.yaml`, `power.yaml`, `fpga.yaml`, `cdc.yaml` and `lint.yaml`; see [YAML Formats](../reference/yaml.md) for each.
+Mark a failure you understand as expected so your suite can keep running it. When the expected failure occurs, the results show `XFAIL`. The fields are available in `tests.yaml`, `fpv.yaml`, `synth.yaml`, `pnr.yaml`, `power.yaml`, `fpga.yaml`, `cdc.yaml`, and `lint.yaml`. See [YAML Formats](../reference/yaml.md) for each.
 
 ## Choose strictness
 
@@ -19,7 +19,7 @@ An expected-failure marker keeps a known, understood failure visible in a suite 
 
 ## Name the expected failure
 
-A negative control fails in two ways when the check it exists for regresses: the check stays silent, and something downstream, a watchdog or a data mismatch, fails instead. A bare marker grades both `XFAIL`. `xfail_match` names the failure the marker expects:
+An intentionally failing test, or negative control, checks that a specific error is caught. Give the marker an `xfail_match` so a `FAIL` from a different cause, such as a testbench watchdog or data mismatch, stays `FAIL`. A marker without a match accepts any failure verdict the flow reaches.
 
 ```yaml
 - name: guard_neg
@@ -36,7 +36,7 @@ A negative control fails in two ways when the check it exists for regresses: the
 
 ## Expect a compile failure
 
-A module that rejects a bad parameter with an elaboration-time guard (`if (BAD) $fatal(1, "...")` in a generate block) needs a negative control that builds it with the bad value and must fail to compile with that guard's message. `xfail_stage: compile` declares that the expected failure is the compile, not a simulation verdict:
+To test a module that rejects a bad parameter at elaboration, build it with the bad value and check for the guard's message. For example, a generate block with `if (BAD) $fatal(1, "...")` can be the guard. In `tests.yaml`, pair `xfail_stage: compile` with `xfail_match` so the marker checks the compiler's error.
 
 ```yaml
 - name: leaf_variant_neg
@@ -70,7 +70,7 @@ A module that rejects a bad parameter with an elaboration-time guard (`if (BAD) 
 
 ## What the marker covers
 
-A marker excuses only a verdict the flow's own tool reported at its end: a simulation that ran and printed `FAIL`, a property sby disproved, a violation count, a gate the tool evaluated. A failure that happened instead of a verdict is graded `FAIL` whatever the marker says, because the run never reached the behavior the marker is about.
+Use a marker for a failure that comes from the check you ran, such as a property SymbiYosys disproved or a simulation that printed `FAIL`. If a run breaks before reaching the check, it still reports `FAIL`. For an intentionally failing compile test, set `xfail_stage: compile` as described above.
 
 | Flow | Graded `FAIL` under a marker |
 | --- | --- |
