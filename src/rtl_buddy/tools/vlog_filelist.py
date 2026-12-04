@@ -26,7 +26,7 @@ _DEFINE_PREFIX = "+define+"
 _ABSOLUTE_UNDER_PIN = (None, "-v ", "+incdir+", "-y ")
 
 
-def _quote_filelist_path(path: str) -> str:
+def quote_filelist_path(path: str) -> str:
     """Quote a generated path when a filelist parser would split it."""
     if not any(char.isspace() for char in path) and '"' not in path:
         return path
@@ -296,7 +296,7 @@ class VlogFilelist:
                         unpinnable.append(resolved_line_path)
                     line_path = relative_line_path
                 else:
-                    line_path = _quote_filelist_path(resolved_line_path)
+                    line_path = quote_filelist_path(resolved_line_path)
             else:
                 line_path = relative_line_path
 

@@ -27,7 +27,11 @@ from ..cov.raw import COVER, EXPRESSION, parse_raw_records
 from ..cov.source_paths import SourcePathResolver
 from ..logging_utils import log_event
 from ..process_utils import run_managed_process
-from .artifact_paths import sanitize_artifact_component
+from .artifact_paths import (
+    PROJECT_LINK_NAME,
+    delinked_path,
+    sanitize_artifact_component,
+)
 
 
 #: Display token for a metric that was never measured or cannot be represented.
@@ -1246,7 +1250,14 @@ class VlogCov:
             return None
 
         records = []
+        repo_root = None
         for record in parsed:
+            source = record["file"]
+            if isinstance(source, str) and source.startswith(PROJECT_LINK_NAME):
+                # A `relocatable-paths` compile named the file through the project link.
+                if repo_root is None:
+                    repo_root = str(self._get_repo_root())
+                record = {**record, "file": delinked_path(source, repo_root)}
             if not record["name"]:
                 # Still reported and counted, but cannot be mapped to a plan item.
                 log_event(
