@@ -3738,9 +3738,10 @@ class VlogSim:
         self._write_filelist(
             filelist_path
         )  # raises FilelistError on a bad path; caught by TestRunner
-        relocatable = is_verilator and getattr(
-            rtl_builder_cfg, "get_relocatable_paths", lambda: False
-        )()
+        relocatable = (
+            is_verilator
+            and getattr(rtl_builder_cfg, "get_relocatable_paths", lambda: False)()
+        )
         if relocatable:
             self._prepare_project_link(compile_work_dir, filelist_path)
 
