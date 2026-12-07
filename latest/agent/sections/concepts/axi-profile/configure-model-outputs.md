@@ -10,6 +10,4 @@ models:
     axi_monitor_out: ../verif/soc_top/gen/axi_perf_mon.sv
 ```
 
-Paths are relative to `models.yaml`. `discover` writes `axi_bundles`, which `gen-monitor` and `run` read. `gen-monitor` writes `axi_monitor_out`. Put that file in the verification tree and add it to the testbench filelist once.
-
-Both fields are optional until a command needs them. A command with a missing required field fails before the external tool runs and names the step that produces it.
+Paths are relative to `models.yaml`. `discover` writes the manifest for `gen-monitor` and `run`. `gen-monitor` writes the monitor at `axi_monitor_out`. If a command needs a missing field, its error names the step that supplies it.

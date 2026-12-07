@@ -4,46 +4,24 @@ description: Find which designs use a module and which tests cover a requirement
 
 # Design Knowledge Graph
 
-Use the design knowledge graph to answer questions that cross files, such as which designs use a module you’re about to change or which tests cover a requirement. The graph connects the RTL hierarchy to project configuration, tests, specifications, and relationships in source files. Explore it from the command line, the hub, or an MCP client.
+Use the design knowledge graph to find which designs use a module or which tests cover a requirement. It connects RTL hierarchy, project configuration, tests, specifications, and source relationships.
 
 ## Choose graph or source lookup
 
-Use the graph to follow a change through several levels of hierarchy, trace a path from a design to a requirement or test, or see the latest test and coverage results for those connections. For a port list or a YAML setting, read the source file. Use the graph to find the file when you need its path.
+Use the graph to trace a relationship across files. For a port list or YAML setting, read the file directly. Use the graph to find the file if you need its path.
 
 ## Build and refresh the graph
 
-From the project root, check that the hierarchy renderer is available and build the graph. Install the renderer if the first command reports it missing. [Install the renderer](hier.md#install-the-renderer)
+Install the hierarchy renderer and Verible's syntax tool to build the graph's design hierarchy. From the project root, check for the renderer and build the graph. [Install the renderer](hier.md#install-the-renderer)
 
 ```bash
 rb tool-check --explain rtl-buddy-view
 rb graph build
 ```
 
-`rb graph build` covers every model under the design directory and writes `artefacts/graph/graph.json`. Rebuild after changing RTL or configuration. To add saved test and coverage results to the graph, run `rb graph results` after those runs finish.
-
-- Narrow a build with a repeatable `--model NAME` or with `-c/--regression FILE`. The two are mutually exclusive.
-- `--no-design`, `--no-tb`, `--no-flow-tops`, `--no-bind` and `--no-extract` skip individual parts; `--force` ignores the cache. See the [CLI reference](../reference/cli.md#graph).
-
-A build groups relationships into three tiers. The design tier comes from `rtl-buddy-view`, the configuration tier from RTL Buddy’s YAML files, and the binding tier from source relationships such as cocotb, Python imports, signal accesses, golden models, and DPI. Installing `rtl-buddy-graph-extract` adds an external binding tier. Without it, that tier is `skipped` and the rest of the graph is usable.
+`rb graph build` covers every model under the design directory and writes `artefacts/graph/graph.json`. Rebuild after changing RTL or configuration. [Refresh test results separately](#results-overlay)
 
 Open `artefacts/graph/graph-meta.json` to check which tiers built and which failed. A missing or incompatible `rtl-buddy-view` makes the design tier `failed`. Per-model failures make the command exit non-zero only with `--strict`.
-
-## Cached builds
-
-A build reuses the previous result when the inputs, tool versions, and selected tiers match. That includes failed builds. Pass `--force` to retry with the same inputs.
-
-## Models with no elaborable root
-
-The design tier starts at the model’s `top:` module, which defaults to the model name. If your library or vendored filelist uses a different name, set `top:` to its root module. If the entry has no root module, such as a standalone SystemVerilog `interface`, set `graph: false` in [`models.yaml`](../reference/yaml.md#modelsyaml).
-
-- A `graph: false` model is listed under the design tier's `skipped` entries, not `failures`, and does not change the exit code even with `--strict`. If every model in scope opts out, the whole tier is `skipped`.
-- Its cocotb testbenches and synth, CDC and FPGA runs that would elaborate the same root are skipped with it, and a hierarchy exported earlier is deleted.
-- The model keeps its config-tier node, so `spec:` and test references resolve, but it has no edge into the design tier. A model outside the `--model` or `-c` selection is treated the same way.
-- `rb hier`, `rb hier-query` and `rb axi-profile` ignore `graph: false`.
-
-## Model names and tops must be distinct
-
-Every selected model needs a distinct `name`, and every exported model needs a distinct top module. `graph build` refuses a violation and names both models and both `models.yaml` files. Rename one of two models with the same name; `graph: false` does not help. For two models with the same top, give one a different `top:` or set `graph: false` on it.
 
 ## Query the graph
 
@@ -86,12 +64,7 @@ To convert one regression's results, pass the tag it ran with:
 
 Use `rb graph results` to see whether a declared `covers:` item was exercised. The command reads coverage saved by earlier simulations. [Coverage](coverage.md)
 
-The default `--coverage auto` uses the newest coverage manifest and model, and falls back to per-test `coverage.dat` files. Other choices:
-
-- `--cov-dir` or `--cov-manifest` selects a manifest.
-- A merged LCOV `.info` file can be passed as the source.
-- `--coverage model` requires the model source.
-- `--no-coverage` disables the join.
+The default `--coverage auto` uses the newest coverage manifest and model, then falls back to per-test `coverage.dat` files. Use `--coverage model` to require a model or `--no-coverage` to omit coverage. [Choose a coverage source](../reference/cli.md#graph-results)
 
 Each coverage item gets one state:
 
@@ -101,17 +74,23 @@ Each coverage item gets one state:
 | `declared-only` | The item was declared but no matched point fired. |
 | `observed-but-undeclared` | An observed cover point has no `covers:` declaration. |
 
-Names match exactly first, then case-insensitively, then after normalisation, then with a `cov`/`cvr`/`c` affix removed. The overlay records which rule matched. If you see an `affix` match, align the names. LCOV has no module or per-test identity, so RTL Buddy matches its coverage by source file and uses any available per-test databases for test badges and coverage-item verdicts. Check the report for paths that could not be matched.
+Names match exactly first, then case-insensitively, then after normalisation, then with a `cov`/`cvr`/`c` affix removed. Align names if the overlay reports an `affix` match. LCOV coverage is matched by file. Per-test databases still supply test badges and coverage-item verdicts when available. [Coverage attribution](../known-issues.md#graph-coverage-source-changes-attribution)
+
+## Looking at the Graph
+
+Open `/gph` in the hub. To focus a node from a script, send its ID.
+
+```bash
+rb hub send graph-focus module:dma_engine
+```
+
+See [Open and use the graph pane](hub.md#design-knowledge-graph-pane).
 
 ## Physical Heat on the Graph
 
-Color the modules in `/gph` by area or power to see which parts of the design contribute most. The graph uses the saved synthesis and power results shown in the [`/phy` pane](phys.md#browse-the-model-in-the-hub).
+Open `/gph` and turn on `heat` to color modules by cells, area, leakage, dynamic power, or total power. If no physical results are available, run `rb synth` or `rb power` and reload. Choose the run from the menu or pass `/gph?dir=<phys dir>`. A refused selection keeps the current run and displays its reason. Enabling `heat` turns off coverage coloring.
 
-- Turn on `heat` in the header to load the model.
-- Choose `cells`, `area`, `leakage`, `dynamic`, or `total` from `metric`. Choose an artefact directory from `run` or open `/gph?dir=<phys dir>` for that run. If the run has no manifest or lies outside the project, the current model stays open and the status line shows why the selection failed.
-- Read the selected metric on each node. Hover for all metrics or open the inspector for the full row. Coverage and heat share the node color, so enabling one turns off the other.
-
-Cells and area are counted once per module definition; power is summed over every instantiation. Do not add cells or area to power, and do not divide power by area. Power is attributed by instance path, so an incomplete design tier degrades it; see [Known Issues](../known-issues.md#graph-pane-heat-attributes-a-leaf-to-the-nearest-instance-the-graph-knows).
+Read the chosen metric on the node or hover for all metrics. Cells and area count each module definition once. Power sums all its instances, so an incomplete hierarchy can skew the attribution. [Graph heat limitations](../known-issues.md#graph-pane-heat-attributes-a-leaf-to-the-nearest-instance-the-graph-knows)
 
 A `phys-focus` from a script turns heat on, loads the model if needed, and highlights the node:
 
@@ -119,42 +98,32 @@ A `phys-focus` from a script turns heat on, loads the model if needed, and highl
 rb hub send phys-focus module:dma_engine --metric area
 ```
 
-## Looking at the Graph
-
-To browse the graph instead of reading it in the terminal, start the hub from the project root and open `/gph` at the printed URL.
-
-```bash
-rb graph build
-rb graph results
-rb hub start --serve-viewer
-```
-
-Reload after rebuilding the graph or refreshing results. Use the coverage overlay to color design nodes by coverage or `heat` to color modules by a physical metric. Select a node to focus the connected schematic or open its source in a connected editor. To focus a node from a script, send its ID.
-
-```bash
-rb hub send graph-focus module:dma_engine
-```
-
-See [Hub](hub.md#design-knowledge-graph-pane) for pane behavior.
-
 ## The MCP Server
 
-To query the graph from an MCP client, add the optional SDK to your project and list the available tools. Configure the client to launch the server over standard input and output.
+After setting up the MCP server, run `rb mcp --list-tools` to find the graph tools. They return the same payloads as `rb --machine` and pick up new artefacts on the next call. A running hub adds tools for selections, source navigation, and view focus. [MCP setup](../agents.md#use-the-mcp-server)
 
-```bash
-uv add 'rtl_buddy[mcp]'
-rb mcp --list-tools
-```
+## Build a smaller graph
 
-```json
-{
-  "mcpServers": {
-    "rtl-buddy": {"command": "rb", "args": ["mcp"]}
-  }
-}
-```
+Narrow a build with one or more `--model NAME` options, or with `-c/--regression FILE`. Choose one selection method. [Options for skipping parts of the graph](../reference/cli.md#graph-build)
 
-The graph, test-status, coverage, physical-metrics, and hierarchy tools return the same payloads as `rb --machine`. Each call reads the artefact files again, so updates appear without a restart. Connect a running hub to add tools for hub state, selection, source opening, diagnostics, and coverage and physical focus.
+Install `rtl-buddy-graph-extract` to add external bindings. Without it, the external binding tier is `skipped` and the rest of the graph is usable.
+
+## Cached builds
+
+A build reuses the previous result when the inputs, tool versions, and selected tiers match. That includes failed builds. Pass `--force` to retry with the same inputs.
+
+## Models with no elaborable root
+
+The design tier starts at the model’s `top:` module, which defaults to the model name. If your library or vendored filelist uses a different name, set `top:` to its root module. If the entry has no root module, such as a standalone SystemVerilog `interface`, set `graph: false` in [`models.yaml`](../reference/yaml.md#modelsyaml).
+
+- A `graph: false` model is listed under the design tier's `skipped` entries, not `failures`, and does not change the exit code even with `--strict`. If every model in scope opts out, the whole tier is `skipped`.
+- Its cocotb testbenches and synth, CDC and FPGA runs that would elaborate the same root are skipped with it, and a hierarchy exported earlier is deleted.
+- The model keeps its config-tier node, so `spec:` and test references resolve, but it has no edge into the design tier. A model outside the `--model` or `-c` selection is treated the same way.
+- `rb hier`, `rb hier-query` and `rb axi-profile` ignore `graph: false`.
+
+## Model names and tops must be distinct
+
+Every selected model needs a distinct `name`, and every exported model needs a distinct top module. `graph build` refuses a violation and names both models and both `models.yaml` files. Rename one of two models with the same name; `graph: false` does not help. For two models with the same top, give one a different `top:` or set `graph: false` on it.
 
 ## Graph data model
 
@@ -168,7 +137,7 @@ The graph, test-status, coverage, physical-metrics, and hierarchy tools return t
 
 Node ids you pass to `path` and `explain`: `module:<name>`, `inst:<top>/<dot.path>`, `port:<module>.<port>`, `test:<suite dir>#<name>`, `tb:<suite dir>#<name>`, `model:<models.yaml>#<name>`, `spec:<block>`, `covitem:<block>#<id>`, `doc:<path>`, `link:<url>`, `py:<path>`. Use `explain` on a node to see its edges.
 
-Edges relate a suite to its tests, a test to its testbench and coverage items, a testbench or run to its model and top module, a spec block to its coverage items and documentation, and a Python module to the DUT signals it drives or checks. `drives` and `implemented_by` can be `INFERRED`; an unresolved match has `resolved: false`.
+`drives` and `implemented_by` can be `INFERRED`. An unresolved match has `resolved: false`.
 
 A spec block's documentation is reached through `documented_by`. The target is a `spec_doc` node for a `docs:` file, with `file` and `exists`, or a `spec_link` node for a `links:` URL, with `url`, `kind` and `title`. The graph never fetches a URL; follow it to continue past the graph. Blocks that link one URL share its node, which takes its title and kind from the first block read. See [Spec traceability](spec-traceability.md#link-specification-pages-on-the-web).
 
@@ -186,8 +155,7 @@ with open("artefacts/graph/graph.json") as handle:
 
 Build errors:
 
-- `N models are named 'X'`: rename one; the message lists the `models.yaml` files.
-- `two or more models would be exported with the same top module`: give one a distinct `top:` or set `graph: false` on it.
+- `N models are named 'X'` or `two or more models would be exported with the same top module`: [Resolve duplicate names](#model-names-and-tops-must-be-distinct).
 - `declares graph: false, but its previous design-tier export could not be removed`: fix the permissions on the named directory or delete it, then rerun.
 - `refusing to retract the export of model 'X'`: `artefacts/graph/design/<model>` resolves outside the design directory. Fix the model name or remove the symlink.
 

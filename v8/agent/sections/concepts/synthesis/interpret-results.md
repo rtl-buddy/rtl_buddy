@@ -1,6 +1,6 @@
 ## Interpret results
 
-Mapped runs report gates and area. A constrained Yosys run reports WNS as clock period minus critical-path delay. OpenROAD reports actual WNS and TNS: negative values are violations, and TNS 0 means no endpoint has negative slack.
+Mapped runs report gate count and area. For a constrained Yosys run, worst slack (WNS) is the clock period minus critical-path delay. OpenROAD reports worst slack and total negative slack (TNS) from its timing analysis. Negative slack means a path missed timing, and a TNS of 0 means every reported endpoint met its constraint.
 
 Without the effort's `openroad.repair`, OpenROAD times Yosys' netlist as mapped, with no buffering or resizing. One unbuffered high-fanout net, such as a pipeline enable, can then dominate WNS. A constrained OpenROAD run records `timing_repaired` in `--machine` output and labels its description `(pre-repair timing)` or `(repaired timing)`. Turn on `repair` before reading WNS as a measure of logic depth.
 

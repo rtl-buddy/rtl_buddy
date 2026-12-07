@@ -1,6 +1,6 @@
 ## Optional binaries
 
-A tool may list `Optional binaries (not required; not detected as this tool)`, each with what it buys. They never change a tool's status: a host with `scontrol` but no `sbatch` reports slurm `missing`.
+A tool may list `Optional binaries (not required; not detected as this tool)` and describe what each adds to the workflow. These binaries leave the tool’s status unchanged. For example, a host with only `scontrol` still reports Slurm as `missing`.
 
 Slurm's `scontrol` is the main case:
 

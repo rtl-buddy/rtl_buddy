@@ -11,8 +11,8 @@
 `--required-for` implies enforcement. Optional dependencies do not fail the global `--strict` check, but do fail a focused check for a command that requires them.
 
 ```bash
-rb tool-check --required-for fpv --strict || {
-  echo "rb fpv is not ready"
+rb tool-check --required-for elab || {
+  echo "rb elab is not ready"
   exit 1
 }
 ```

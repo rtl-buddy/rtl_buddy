@@ -2,7 +2,6 @@
 
 Convert the time value to the unit used by the command or API you’re calling.
 
-- pywellen signal reads use waveform timescale ticks. Convert with `Waveform.timescale`.
 - Hub and WCP navigation, including `rb hub send wave-cursor` and `wave-zoom`, use femtoseconds.
 - Surfer command files use waveform ticks.
 

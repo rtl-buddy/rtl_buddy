@@ -22,7 +22,7 @@ checks:
 | `exclude` | Optional list | Additional `fnmatch` globs; `*` may cross `/` |
 | `extra_args` | Optional list | Appended after `cfg-verible.extra_args.lint`. Later duplicate flags win |
 | `reglvl` | Optional | Regression level |
-| `xfail` / `xfail_strict` | Default false | Expected-failure handling |
+| `xfail` / `xfail_strict` | Default false | [Expected-failure handling](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/expected-failures/#choose-strictness) |
 | `xfail_match` | Optional regex | The failure an `xfail`/`xfail_strict` marker expects; a `FAIL` that does not match stays `FAIL`. Requires a marker |
 
 Lint uses the platform-routed `cfg-verible` entry. Model expansion drops `-v`, `-y`, and `+` directives, then applies root and check exclusions. Outputs are `artefacts/<name>/lint.f` and `lint.log`. See the [CLI reference](https://rtl-buddy.github.io/rtl_buddy/v8/reference/cli/) for commands and options.

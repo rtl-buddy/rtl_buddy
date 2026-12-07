@@ -34,13 +34,13 @@ verifications:
 | `engines` | Default `[smtbmc yices]` | SymbiYosys engine specifications |
 | `params` | Optional map | Top-level parameter overrides, applied to proof, vacuity, and COI elaboration |
 | `reglvl` | Optional | Regression level |
-| `covers` | Optional list | Specification coverage IDs; no proof effect |
+| `covers` | Optional list | [Specification coverage IDs](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/spec-traceability/#declare-verification-coverage). Proof behavior is independent of these IDs |
 | `tool_overrides` | Optional map | Per-tool `timeout` and `extra_args` |
 | `vacuity` | Default true for bmc/prove, false for cover/live | Derives antecedent reachability covers |
 | `vacuity_engines` | Default: the `smtbmc` entries of `engines`, else `[smtbmc yices]` | SymbiYosys engines for the vacuity cover pass. Cover mode needs a BMC engine, so `abc pdr` cannot run it |
 | `coi` | Default true | Runs cone-of-influence and dead-assume analysis |
 | `frontend` | Default `verilog` | `verilog` or `slang`. Slang requires the configured plugin |
-| `xfail` / `xfail_strict` | Default false | Expected-failure handling |
+| `xfail` / `xfail_strict` | Default false | [Expected-failure handling](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/expected-failures/#choose-strictness) |
 | `xfail_match` | Optional regex | The failure an `xfail`/`xfail_strict` marker expects; a `FAIL` that does not match stays `FAIL`. Requires a marker |
 
 Design sources, constraints, and properties are read in that order.

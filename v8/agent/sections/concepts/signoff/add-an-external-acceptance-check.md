@@ -1,6 +1,6 @@
 ## Add an external acceptance check
 
-An `external.<name>` entry runs a command on the layout. It passes when the command exits 0 and fails on any other exit status. The command is an argument list, or one string that `/bin/sh -c` runs:
+An `external.<name>` entry runs an acceptance checker on the layout. Use an argument list or a shell command string:
 
 ```yaml
     external:
@@ -10,4 +10,6 @@ An `external.<name>` entry runs a command on the layout. It passes when the comm
         env: {PRECHECK_MODE: strict}
 ```
 
-`command`, `cwd` and `env` values may use `{gds}`, `{netlist}`, `{top}`, `{check_dir}` (the check's own artefact directory) and `{cpus}`; write `{{` and `}}` for literal braces. In a string command, each value goes in shell-quoted, so a path with spaces or shell characters stays one argument; write the placeholder without quotes of your own. A list command gets the values as they are. A relative `cwd` is relative to `signoff.yaml` after its placeholders are filled; without `cwd` the command runs in `{check_dir}`. Its output goes to `<check_dir>/<name>.log`. A command that cannot start, including a shell exit of 126 or 127, is an `ERROR`. The command inherits rb's environment, including the `PATH` of the Python environment rb runs from; a Python tool that starts `python3` itself needs its own environment first on `PATH`, for example `command: "PATH=/opt/precheck/.venv/bin:$PATH python precheck.py --input {gds}"`. An external check's name cannot be `lvs`, `magic-drc` or `dispatch`, or start with `klayout-` or `result.json`: those name built-in checks and the run's own files.
+In a shell command, leave placeholders unquoted so RTL Buddy can quote their values. Write `{{` and `}}` for literal braces. If the checker needs its own Python environment, put it first on `PATH`. The [YAML reference](https://rtl-buddy.github.io/rtl_buddy/v8/reference/yaml/#signoffyaml) lists the placeholders, working directory rules, and reserved check names.
+
+Look for the command's output in `<check_dir>/<name>.log`. Exit 0 is `PASS`. A nonzero checker exit is `FAIL`. A launch failure, including exit 126 or 127 for a shell command, is `ERROR`.

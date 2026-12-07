@@ -1,3 +1,3 @@
 ## local-parallel enforces only the job count
 
-The `local-parallel` backend ignores CPU, memory, time and array settings. `-j` or `cfg-dispatch.jobs` is the only limit, so size it for the heaviest test's memory. `SIGKILL` of the head can orphan `rb _test-job` children; find and stop them. See [Run on one host](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/dispatch/#run-on-one-host).
+If the submitting process was killed with `SIGKILL`, its `rb _test-job` children can keep running. Find and stop them before rerunning. If concurrent tests use too much memory, [lower the local job count](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/dispatch/#run-on-one-host).

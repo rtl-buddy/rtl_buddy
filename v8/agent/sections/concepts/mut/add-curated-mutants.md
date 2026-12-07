@@ -12,8 +12,6 @@ mutants:
     strip: 1
 ```
 
-- `patch` is relative to `mut.yaml`; a missing file is fatal at load.
-- Paths inside the diff are relative to the model directory, the one containing `models.yaml`. `strip` (default 1) removes leading path components, as `git apply -p<strip>`; the default matches the `a/` and `b/` prefixes of `git diff`. Make a patch from the model directory with `git diff --relative`.
-- The diff is applied with `git apply`. A diff that no longer applies, for example after an RTL edit moved its context, makes the mutant `ERRORED`, with git's message in the mutation column and a `mut_runner.user_mutant_not_applied` warning. A diff that would write outside the model tree also errors.
-- `name` must be unique and contain only letters, digits, underscore, dot or hyphen. The mutant id is `user_<name>` and its operator is `user`.
-- User mutants run after the baseline and before generated mutants. The budget and `per_file` counts cover generated mutants only; `scope` needs a non-empty `operators`.
+Make patches from the model directory with `git diff --relative`. A missing patch file stops the campaign at configuration load. A patch that no longer applies marks that mutant `ERRORED`. Check the mutation column or the `mut_runner.user_mutant_not_applied` warning for Git's message. Patches must stay inside the model tree.
+
+User mutants run before generated mutants. The campaign budget and `per_file` counts cover generated mutants only. See the [patch and scope fields](https://rtl-buddy.github.io/rtl_buddy/v8/reference/yaml/#mutyaml) for name rules, path resolution and `strip`.

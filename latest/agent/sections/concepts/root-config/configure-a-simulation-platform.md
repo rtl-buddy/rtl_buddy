@@ -1,6 +1,6 @@
 ## Configure a simulation platform
 
-A minimal configuration maps the host `uname` to a builder:
+A platform entry tells RTL Buddy which tools to use on a host. In this example, a Mac reports `Darwin` and selects the `osx` entry. That entry refers to the `verilator` builder, which describes how to compile and run simulations. It also selects a Verible installation and a Surfer executable for viewing waveforms.
 
 ```yaml
 rtl-buddy-filetype: project_root_config

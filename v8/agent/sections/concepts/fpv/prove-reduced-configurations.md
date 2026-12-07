@@ -15,7 +15,4 @@ verifications:
     depth: 24
 ```
 
-- Names must be identifiers. Values are integers, booleans, or strings holding verbatim SystemVerilog text, so a string parameter needs embedded quotes: `MODE: '"small"'`.
-- Whitespace in values is rejected, as are YAML 1.1 boolean-like keys such as unquoted `on` or `off`.
-
-A reduced proof covers only that configuration. Keep a full-size run at a feasible depth if the shipping configuration also needs it.
+A reduced proof covers only that configuration. Keep a full-size run at a feasible depth if the shipping configuration also needs it. See [FPV parameter syntax](https://rtl-buddy.github.io/rtl_buddy/v8/reference/yaml/#fpvyaml) for the rules for strings and whitespace.

@@ -1,7 +1,5 @@
 ## Meet the Slurm requirements
 
-Before using `--dispatch slurm`, provide:
+Run `rb tool-check --explain slurm` from the submit host. Make `sbatch`, `squeue`, and `scancel` available there. Use `sacct` for accounting and reservation advice. Put `scontrol` on the submit host to read array limits and on the build nodes to let simulations start as their builds finish.
 
-- `sbatch`, `squeue`, `sacct`, and `scancel` on the submit host, plus `scontrol` for the array-size probe. Check with `rb tool-check --explain slurm`.
-- A shared filesystem that exposes the project, artefacts, and Python environment at identical absolute paths on submit and compute hosts.
-- The project's Python environment on compute hosts. Workers run `python -m rtl_buddy` from the interpreter that started the run.
+Use shared storage. The project, tools, Python environment, and artefacts must be accessible at the same absolute paths on the submit and compute hosts. Workers use the Python interpreter that started the run.

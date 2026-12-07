@@ -67,6 +67,7 @@ Project-local environment defaults belong in [`.rtl-buddy/.env`](https://rtl-bud
 | `simulator-family` | Optional | `verilator`, `vcs`, `icarus`, or `xezim`; inferred from the executable when unset |
 | `wave-format` | Optional | `fst-postproc` converts VCD to FST with `vcd2fst` before `rb wave`. A missing `vcd2fst` falls back to VCD |
 | `extra-sim-timeout` | Optional, default 0 | Non-negative seconds added to each test timeout for this builder. CLI `--extra-sim-timeout` overrides it |
+| `relocatable-paths` | Optional, default `false` | Verilator only. Names project files through a link to the project root in the compile directory, so checkouts at different paths generate the same C++. See [Share C++ objects across checkouts](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/tests/#share-c-objects-across-checkouts) |
 
 `--builder-mode` selects a `builder-opts` key. A missing mode, or a missing compile or run stage, is fatal.
 
@@ -472,9 +473,7 @@ cfg-dispatch:
 | `retry.jitter` | 0.5; in `[0, 1)` |
 | `retry.classifiers` | `[license-queue]`; unknown classifiers are fatal |
 | `rightsize.report` | true |
-| `rightsize.over-threshold` / `near-limit` / `margin` | 0.5 / 0.9 / 1.5. Lower `over-threshold` to shorten the `reduce` list on a run where most tests fit |
-
-`compile.parallel` multiplies only the build job's `cpus` reservation, capped at the suite's planned test count. `mem` and `time` are submitted as written. Above 1, the job runs every config's `preproc` before any builder starts, so no hook may change another config's inputs. It has no effect where a builder compiles inside its own simulation job, since that job is one serial build.
+| `rightsize.over-threshold` / `near-limit` / `margin` | 0.5 / 0.9 / 1.5. Suggest a reduction below `over-threshold` and an increase above `near-limit` or after a limit-related failure. `margin` scales observed usage for the suggestion |
 
 `parallel` and `split-verilate` are valid only in `cfg-dispatch.compile` and suite-level `compile:`. Per-test/testbench `resources:`, testbench `compile:`, and all mode blocks reject them.
 
@@ -501,8 +500,6 @@ A `modes:` block resizes a reservation for the run's `--builder-mode`.
 - A testbench's `compile.modes` is the most specific layer and is aggregated over the planned builds like the base fields.
 - A mode block is not part of the compile fingerprint.
 
-See [Size a reservation per builder mode](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/dispatch/#size-a-reservation-per-builder-mode).
-
 ### `sbatch-args` behavior
 
 - The build job and the verilate job of a split suite emit their own `--dependency` after `sbatch-args`, composing your expression with the shared-build dedup. They also emit `--job-name` after it, because the dedup serialises on that name. A `--job-name` or `-J` here therefore does not rename those two jobs. It still renames simulation jobs, replacing any `RTL_BUDDY_JOB_TAG` prefix; see [Tag job names for one caller](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/dispatch/#tag-job-names-for-one-caller).
@@ -510,7 +507,7 @@ See [Size a reservation per builder mode](https://rtl-buddy.github.io/rtl_buddy/
 - CPU right-sizing then uses the scheduler's `ReqCPUS` for that run, and its `cpus` advice names `sbatch-args` instead of `resources.cpus` or `compile.cpus`. A direct `--cpus-per-task` also disables the compile `cpus` floor.
 - Not overrides: `--threads-per-core`, `-B`, `--ntasks-per-core`, `--ntasks-per-socket`, a lone `--ntasks-per-gpu`, `--exclusive`, `--cpus-per-gpu`, and `SBATCH_CPUS_PER_TASK`.
 
-See [Judge cpu advice against requested cpus](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/dispatch/#judge-cpu-advice-against-requested-cpus) for the advice text.
+Use [reservation advice](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/dispatch/#apply-reservation-advice) to find the flag or field to change.
 
 ### Array limits
 
@@ -536,7 +533,7 @@ See [Interrupted runs](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/dis
 
 `local-parallel` ignores scheduler memory and time reservations and produces no right-sizing advice. An elaboration profile's `cpus` still sizes its pyslang worker, and `compile.parallel` still applies to simulation builds.
 
-Retry applies only to simulation jobs with license-queue evidence. Slurm additionally requires a `TIMEOUT`, `NODE_FAIL`, or `PREEMPTED` state and a successful build. See [Parallel dispatch](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/dispatch/).
+Retry applies to simulation jobs with VCS license-queue evidence. Slurm also requires a successful build and a `TIMEOUT`, `NODE_FAIL`, or `PREEMPTED` state. A `--begin` in `sbatch-args` overrides the retry delay. See [retrying license waits](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/dispatch/#retry-license-queue-timeouts).
 
 ### XPLR experiment storage
 

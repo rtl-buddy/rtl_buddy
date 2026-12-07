@@ -1,19 +1,15 @@
 ## Check the environment
 
+Before checking a model with `rb elab`, run this from the project to check its Python frontend.
+
 ```bash
-rb tool-check                         # informational text report
-rb tool-check --required-for fpv      # only FPV dependencies; enforced
-rb tool-check --explain surfer        # status and install instructions
-rb tool-check --strict                # gate all required tools
-rb tool-check --format json           # bare JSON for scripts
-rb --machine tool-check               # standard machine envelope
+rb tool-check --required-for elab
 ```
 
-The report has two parts:
+Exit 0 means the required tools for `elab` are ready. If the check exits 2, look for the missing or incompatible tools under **Subcommand readiness**. Run `rb tool-check --explain pyslang` for the frontend’s detected location, version, and installation hints.
 
-- **Tools:** name, status (`ok`, `missing`, `outdated` or `unsupported`), detected version, path, minimum version and whether the tool is optional. `unsupported` marks a tool newer than the range rtl-buddy is built against (pyslang 12 and later, for example) and blocks commands as `outdated` does.
-- **Subcommand readiness:** each `rb` command and the dependencies blocking it. An optional tool can still block the commands that need it: pyslang does not block the core install, but blocks `elab` and `elab-regression`.
+Run `rb tool-check` for the full report. Under **Tools**, look for the detected path, version, minimum version, and status. A status of `missing` means the tool wasn’t found. `outdated` and `unsupported` mean the version falls outside the supported range, as with pyslang 12 and later. An optional tool can still block the commands that need it. For example, `rb elab` and `rb elab-regression` need pyslang.
 
-Optional tools are shown by default; `--no-include-optional` hides them. `--required-for <subcommand>` is a preflight for one command. `--explain <tool>` prints the detected state, the commands using the tool and platform install hints; use it after a wrapper reports a missing dependency. Aliases work, so `rtl-buddy-sch` resolves to `rtl-buddy-view`. An unknown name exits 1.
+Optional tools appear by default. Pass `--no-include-optional` to hide them. `--explain <tool>` also lists the commands that use the tool and accepts aliases such as `rtl-buddy-sch` for `rtl-buddy-view`. An unknown name exits 1.
 
-Versions are cached per binary path and modification time. `--no-probe-versions` skips probing for a faster presence-only check; versions show as unknown.
+Use `--no-probe-versions` for a faster presence-only check. Versions show as unknown.

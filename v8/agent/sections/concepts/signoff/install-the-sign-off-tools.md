@@ -1,6 +1,6 @@
 ## Install the sign-off tools
 
-The PDK checks need KLayout, Magic and Netgen on `PATH`. A run that uses only some checks needs only their tools. Check them with:
+The checks supplied by a process design kit (PDK) use KLayout, Magic and Netgen. Put the tools for your chosen checks on `PATH`. To check the tools for sign-off, run:
 
 ```bash
 rb tool-check --required-for signoff

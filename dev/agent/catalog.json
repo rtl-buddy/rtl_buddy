@@ -2234,6 +2234,12 @@
           "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/tests/persistent-build-cache.md"
         },
         {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/tests/#share-c-objects-across-checkouts",
+          "slug": "share-c-objects-across-checkouts",
+          "title": "Share C++ objects across checkouts",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/dev/agent/sections/concepts/tests/share-c-objects-across-checkouts.md"
+        },
+        {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/dev/concepts/tests/#run-with-randomized-seeds",
           "slug": "run-with-randomized-seeds",
           "title": "Run with randomized seeds",

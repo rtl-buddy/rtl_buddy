@@ -129,4 +129,4 @@ Use `--machine` for structured output. See the [CLI reference](../reference/cli.
 
 ## Query the relationships as a graph
 
-The [design knowledge graph](graph.md) holds the same spec, model, test, and formal-run relationships and uses the same loaders as `rb spec`, so graph queries and traceability checks read the YAML identically.
+Use the [design knowledge graph](graph.md) to follow a requirement from its spec to the models, tests, and proofs that reference it.

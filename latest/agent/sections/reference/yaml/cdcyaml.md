@@ -31,7 +31,7 @@ analyses:
 | `recognized-syncs` | Optional list | Instance regular expressions accepted as synchronizers |
 | `reglvl` | Optional | Regression level |
 | `tool_overrides` | Optional map | Per-analyzer overrides |
-| `xfail` / `xfail_strict` | Default false | Expected-failure handling |
+| `xfail` / `xfail_strict` | Default false | [Expected-failure handling](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/expected-failures/#choose-strictness) |
 | `xfail_match` | Optional regex | The failure an `xfail`/`xfail_strict` marker expects; a `FAIL` that does not match stays `FAIL`. Requires a marker |
 
 `rb cdc` produces text and JSON analyzer outputs. See the [CLI reference](https://rtl-buddy.github.io/rtl_buddy/latest/reference/cli/) for commands and options.

@@ -34,14 +34,12 @@ for i in range(4):
 | Variable | Value |
 |---|---|
 | `test_cfg` | The original, immutable `TestConfig`. A copy may change any field except `reglvl`. |
-| `root_cfg` | The project `RootConfig`, read-only. Reads and method calls work; setting or deleting an attribute raises `AttributeError`, which fails the hook. |
+| `root_cfg` | The project `RootConfig`, read-only. You can read attributes and call methods. |
 | `suite_dir` | Absolute directory containing `tests.yaml`. |
 | `artifact_dir` | Artefact root for the incoming test name. |
 | `out_test_cfgs` | Output list the script must assign. |
 | `logger` | The rtl_buddy logger. |
 | `__file__` | Absolute path of the hook. |
-
-If the script raises, the source test is a setup failure and the remaining tests continue.
 
 ## Modify a test with `preproc`
 
@@ -73,7 +71,7 @@ A `preproc` script receives the sweep variables except `out_test_cfgs`, plus:
 | `run_id` | Run index for a dispatched element or a single test. `None` when one invocation serves several local `randtest` runs. |
 | `run_artifact_dir` | `artifact_dir/run-NNNN` when `run_id` is set, otherwise `artifact_dir`. Also the simulation working directory. |
 
-Both directories exist before the hook runs. If the script raises, the test is a setup failure and the remaining tests continue.
+Both directories exist before the hook runs.
 
 ## Write generated files safely
 
@@ -99,7 +97,7 @@ Build input paths from `suite_dir` so that the script can find its inputs from a
 
 ## Handle hook execution context
 
-Write your hook logic at module scope so RTL Buddy runs it when it loads the script. It uses `exec()` with `__name__` set to `"__rtl_buddy_hook__"`, so an `if __name__ == "__main__":` block is skipped.
+Write your hook logic at module scope. RTL Buddy sets `__name__` to `"__rtl_buddy_hook__"`, so an `if __name__ == "__main__":` block is skipped.
 
 Hooks use the working directory of the process that runs them. The main process starts in the directory where you invoke `rb`. When a dispatch worker runs `preproc`, it starts in the suite directory. Build paths from `suite_dir` so the hook finds the same inputs in both cases.
 
@@ -118,7 +116,7 @@ See [Execution Context](execution-context.md) for path ownership.
 
 ## Read a failed hook
 
-If a test reports a hook setup failure, start with the exception and script line in its result. The line is the deepest one in the hook's part of the traceback.
+An exception in either hook fails that test at setup and lets the remaining tests continue. Start with the exception and script line in the result.
 
 ```text
 Setup failed in preproc: KeyError: 'width' at my_preproc.py:12

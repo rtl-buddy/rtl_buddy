@@ -4,13 +4,20 @@ description: Canonical field reference for rtl_buddy project, model, elaboration
 
 # YAML Formats
 
-Use this page for required keys, defaults, path resolution, and validation. Use the linked concept pages for procedures and interpretation.
+Look up required keys, defaults, and path rules by filename. If you are setting up a flow for the first time, start with its guide for an example run.
+
+| To configure | Start with |
+| --- | --- |
+| Shared defaults and tool paths | [`root_config.yaml`](#root_configyaml) |
+| Design sources and top modules | [`models.yaml`](#modelsyaml) |
+| Simulation tests and regression suites | [`tests.yaml`](#testsyaml) and [`regression.yaml`](#regressionyaml) |
+| ASIC implementation and checks | [`synth.yaml`](#synthyaml), [`pnr.yaml`](#pnryaml), and [`signoff.yaml`](#signoffyaml) |
 
 Unless stated otherwise:
 
 - Relative paths resolve from the YAML file that contains them. See [Execution Context](../concepts/execution-context.md).
-- `reglvl` defaults to 0. It is an integer, or a per-tool or per-builder map with a `default` fallback. A run is selected when its level is at most the CLI regression level.
-- `xfail: true` is non-strict; `xfail_strict: true` makes an unexpected pass fail. Neither excuses a failure that happened instead of a verdict, such as a setup or compile failure, a sim timeout, or a lost dispatch job. `xfail_match: "<regex>"` names the expected failure, so a run that fails for another reason stays `FAIL`. A test's `xfail_stage: compile` expects its compile to fail instead. See [Expected failures](../concepts/expected-failures.md).
+- `reglvl` lets a regression filter runs by level. It defaults to 0 and accepts an integer or a per-tool or per-builder map with a `default` fallback. The regression selects runs at or below the CLI regression level.
+- Mark an expected failure with `xfail: true` or use `xfail_strict: true` to make an unexpected pass fail. To require a specific cause, set `xfail_match: "<regex>"`. RTL Buddy searches the recorded error line and result description. Setup errors, compile errors, timeouts, and lost dispatch jobs still fail because they prevent a verdict. For a test that intentionally exercises a compile failure, set `xfail_stage: compile` and use `xfail_match` to check the compiler's first error line. [Expected Failures](../concepts/expected-failures.md)
 - Unknown references and invalid required combinations fail during configuration loading.
 - A missing required key fails during configuration loading. The `load_failed` error names the file, the entry by its `name` (or index), and every required key it leaves out, for example `runs 'top': missing required key 'desc'`.
 - A key written twice in one mapping fails during configuration loading, naming the file, the key and both line numbers. Plain YAML keeps only the last value. A key set after a `<<:` merge overrides the merged value and is not a duplicate.
@@ -84,6 +91,7 @@ Project-local environment defaults belong in [`.rtl-buddy/.env`](../concepts/roo
 | `simulator-family` | Optional | `verilator`, `vcs`, `icarus`, or `xezim`; inferred from the executable when unset |
 | `wave-format` | Optional | `fst-postproc` converts VCD to FST with `vcd2fst` before `rb wave`. A missing `vcd2fst` falls back to VCD |
 | `extra-sim-timeout` | Optional, default 0 | Non-negative seconds added to each test timeout for this builder. CLI `--extra-sim-timeout` overrides it |
+| `relocatable-paths` | Optional, default `false` | Verilator only. Names project files through a link to the project root in the compile directory, so checkouts at different paths generate the same C++. See [Share C++ objects across checkouts](../concepts/tests.md#share-c-objects-across-checkouts) |
 
 `--builder-mode` selects a `builder-opts` key. A missing mode, or a missing compile or run stage, is fatal.
 
@@ -489,9 +497,7 @@ cfg-dispatch:
 | `retry.jitter` | 0.5; in `[0, 1)` |
 | `retry.classifiers` | `[license-queue]`; unknown classifiers are fatal |
 | `rightsize.report` | true |
-| `rightsize.over-threshold` / `near-limit` / `margin` | 0.5 / 0.9 / 1.5. Lower `over-threshold` to shorten the `reduce` list on a run where most tests fit |
-
-`compile.parallel` multiplies only the build job's `cpus` reservation, capped at the suite's planned test count. `mem` and `time` are submitted as written. Above 1, the job runs every config's `preproc` before any builder starts, so no hook may change another config's inputs. It has no effect where a builder compiles inside its own simulation job, since that job is one serial build.
+| `rightsize.over-threshold` / `near-limit` / `margin` | 0.5 / 0.9 / 1.5. Suggest a reduction below `over-threshold` and an increase above `near-limit` or after a limit-related failure. `margin` scales observed usage for the suggestion |
 
 `parallel` and `split-verilate` are valid only in `cfg-dispatch.compile` and suite-level `compile:`. Per-test/testbench `resources:`, testbench `compile:`, and all mode blocks reject them.
 
@@ -518,8 +524,6 @@ A `modes:` block resizes a reservation for the run's `--builder-mode`.
 - A testbench's `compile.modes` is the most specific layer and is aggregated over the planned builds like the base fields.
 - A mode block is not part of the compile fingerprint.
 
-See [Size a reservation per builder mode](../concepts/dispatch.md#size-a-reservation-per-builder-mode).
-
 ### `sbatch-args` behavior
 
 - The build job and the verilate job of a split suite emit their own `--dependency` after `sbatch-args`, composing your expression with the shared-build dedup. They also emit `--job-name` after it, because the dedup serialises on that name. A `--job-name` or `-J` here therefore does not rename those two jobs. It still renames simulation jobs, replacing any `RTL_BUDDY_JOB_TAG` prefix; see [Tag job names for one caller](../concepts/dispatch.md#tag-job-names-for-one-caller).
@@ -527,7 +531,7 @@ See [Size a reservation per builder mode](../concepts/dispatch.md#size-a-reserva
 - CPU right-sizing then uses the scheduler's `ReqCPUS` for that run, and its `cpus` advice names `sbatch-args` instead of `resources.cpus` or `compile.cpus`. A direct `--cpus-per-task` also disables the compile `cpus` floor.
 - Not overrides: `--threads-per-core`, `-B`, `--ntasks-per-core`, `--ntasks-per-socket`, a lone `--ntasks-per-gpu`, `--exclusive`, `--cpus-per-gpu`, and `SBATCH_CPUS_PER_TASK`.
 
-See [Judge cpu advice against requested cpus](../concepts/dispatch.md#judge-cpu-advice-against-requested-cpus) for the advice text.
+Use [reservation advice](../concepts/dispatch.md#apply-reservation-advice) to find the flag or field to change.
 
 ### Array limits
 
@@ -553,7 +557,7 @@ See [Interrupted runs](../concepts/dispatch.md#interrupted-runs-warn-cancel-adop
 
 `local-parallel` ignores scheduler memory and time reservations and produces no right-sizing advice. An elaboration profile's `cpus` still sizes its pyslang worker, and `compile.parallel` still applies to simulation builds.
 
-Retry applies only to simulation jobs with license-queue evidence. Slurm additionally requires a `TIMEOUT`, `NODE_FAIL`, or `PREEMPTED` state and a successful build. See [Parallel dispatch](../concepts/dispatch.md).
+Retry applies to simulation jobs with VCS license-queue evidence. Slurm also requires a successful build and a `TIMEOUT`, `NODE_FAIL`, or `PREEMPTED` state. A `--begin` in `sbatch-args` overrides the retry delay. See [retrying license waits](../concepts/dispatch.md#retry-license-queue-timeouts).
 
 ### XPLR experiment storage
 
@@ -779,10 +783,6 @@ compile-opts:
 
 The compiling mode takes its own entry, else `default`, else no options. An entry present but empty means no options, not `default`. Each entry is a string or a list, as above. Mode names match exactly. The selected options are part of the compile command and so of that mode's shared-build key; a mode that selects no options builds with the same key as a suite without `compile-opts`. A string or list value applies in every mode.
 
-The suite `compile` block layers field by field over `cfg-dispatch.compile`, which layers over `cfg-dispatch.resources`. A testbench's own `compile` overrides it per build, and omitted fields inherit. It sizes the suite's build jobs and the compile half of a simulation job that compiles for itself.
-
-The suite value is the floor for both the verilate job and the build job of a split suite; `split-verilate: false` runs one build job instead. It is not part of the compile fingerprint, so it never invalidates a shared build stamp.
-
 Testbench fields:
 
 | Field | Requirement | Meaning |
@@ -795,15 +795,19 @@ Testbench fields:
 | `toplevel` | Required for cocotb and SystemC, optional otherwise | Module the compile elaborates from. Not defaulted to `name`. See [Elaboration top](#elaboration-top) |
 | `cocotb.module` | Required for cocotb | Python module name or list, passed as `COCOTB_TEST_MODULES` |
 
-A testbench `compile` holds `cpus`, `mem`, quoted `time`, a `verilate` sub-block of the same three fields, and a [`modes`](#per-mode-reservations) sub-block.
+### Compile reservations
 
-- It layers field by field over the suite's `compile`, then `cfg-dispatch.compile`. Every field must be greater than zero.
-- `parallel` and `split-verilate` are rejected here and inside any `modes` block, because both are job-wide.
-- The suite's build job aggregates these blocks over the builds its plan runs (largest `cpus`, summed `mem` across overlapping builds, `time` as the makespan of a `parallel`-worker queue) and floors the result at the suite-level value. Each phase of a split build aggregates its own fields the same way. A simulation job that compiles for itself uses its own testbench's value.
+Reservations inherit field by field from `cfg-dispatch.resources`, then `cfg-dispatch.compile`, then the suite's top-level `compile:`. A testbench can override that value for its own builds using `cpus`, `mem`, quoted `time`, `verilate:`, and [`modes:`](#per-mode-reservations). A simulation job planned to compile its own inputs takes the greater of its simulation and compile values field by field. A fallback compile after a shared build goes missing uses the original simulation reservation.
 
-See [Set compile resources per suite and testbench](../concepts/dispatch.md#set-compile-resources-per-suite-and-testbench) for the aggregation rules.
+For a build job, aggregate only the builds for selected tests and apply the suite's reservation as the floor. Each phase of a split build aggregates separately.
 
-Test fields:
+- **CPU:** largest per-build request times `compile.parallel`, with the multiplier capped at the planned test count. A direct `--cpus-per-task` override removes the CPU floor.
+- **Memory:** sum the largest requests up to `compile.parallel`. If any selected testbench supplies its own memory, treat suite memory as the per-build default. Otherwise suite memory covers the whole job. For example, a 256G build alongside an 8G build needs 264G with two concurrent builds.
+- **Time:** queue builds with per-testbench times in plan order on `compile.parallel` workers and reserve enough time for the last of those builds to finish.
+
+A test whose `preproc` may set plusdefines is planned as a distinct build. Use `preproc-sets-plusdefines: false` if the hook only writes stimulus. Changing reservations leaves the build key unchanged. See [setting compile resources](../concepts/dispatch.md#set-compile-resources-per-suite-and-testbench) for when to override the defaults.
+
+### Test fields
 
 | Field | Requirement | Meaning |
 |---|---|---|
@@ -827,7 +831,7 @@ Test fields:
 | `covers` | Optional list | Specification coverage IDs; no simulation effect |
 | `resources` | Optional | Per-test dispatch reservation layered over testbench and root defaults; quote `time`. A [`modes`](#per-mode-reservations) sub-block is the most specific such layer |
 | `assertions` | Default false | Enables Verilator `--assert` and user coverage, and counts failed assertions and `$error` reports into the Assertions column. xezim checks SVA without a flag, so only the count applies there. Other builders warn and ignore it |
-| `xfail` / `xfail_strict` | Default false | Expected-failure handling |
+| `xfail` / `xfail_strict` | Default false | [Expected-failure handling](../concepts/expected-failures.md#choose-strictness) |
 | `xfail_match` | Optional regex | The failure an `xfail`/`xfail_strict` marker expects; a `FAIL` that does not match stays `FAIL`. Requires a marker |
 | `xfail_stage` | Optional; only `compile` | The expected failure is the compile: a compile failure whose first error line matches `xfail_match` is `XFAIL`, and a compile that succeeds is `XPASS`. Requires a marker and `xfail_match`. See [Expect a compile failure](../concepts/expected-failures.md#expect-a-compile-failure) |
 
@@ -987,15 +991,15 @@ runs:
 | `floorplan.utilization` | Required without `die-area` | Fraction of the core area the cells fill. `initialize_floorplan` has no default |
 | `floorplan.aspect` | 1.0 | Die aspect ratio |
 | `floorplan.core-margin` | 1.0 | Core-to-die margin in µm, as ORFS |
-| `floorplan.die-area`, `floorplan.core-area` | — | `[x0, y0, x1, y1]` in µm, or an outline `[[x, y], ...]` of at least four vertices with horizontal and vertical edges; set together, core inside die. Exclude the three keys above. See [Build a rectilinear block](../concepts/pnr.md#build-a-rectilinear-block) |
-| `floorplan.core-cutouts` | — | Rectangles removed from the core; no macro may overlap one |
+| `floorplan.die-area`, `floorplan.core-area` | — | `[x0, y0, x1, y1]` in µm, or an outline `[[x, y], ...]` of at least four vertices with horizontal and vertical edges. Set both, with the core inside the die. Omit the three keys above. [Build a rectilinear block](../concepts/pnr.md#build-a-rectilinear-block) |
+| `floorplan.core-cutouts` | — | Rectangles to remove from placement. With explicit `core-area`, each cut-out must lie inside it. No macro may overlap one |
 | `floorplan.blockages` | — | Placement blockages; see below |
 | `floorplan.macros`, `floorplan.macros-file` | — | Per-macro directives, inline or from a YAML or JSON file; see below |
 | `floorplan.macro-snap` | `true` | `false` keeps macro locations off the site and row grid |
 | `floorplan.pins`, `floorplan.pins-file` | — | Pin constraints, inline or from a YAML or JSON file; see below |
 | `floorplan.pin-snap` | `true` | `false` keeps exact pin centres instead of moving them to the die edge and a track |
 | `floorplan.pins-complete` | `false` | `true` fails the run when a signal port has no entry, more than one exact pin, or no exact pin and several side or group rules |
-| `floorplan.pad-ring` | — | `south`, `east`, `north`, `west`: each a list of pad instance names along that die edge, in order of increasing x (south, north) or y (east, west), named as the netlist names them without backslashes. Every pad of the netlist must be listed exactly once. Needs `die-area`, `core-area` and the PDK's `pad-ring`; excludes `floorplan.pins`, `pins-file`, `pins-complete`, `pin-constraints`, `buffer-ports` and `harden`. See [Place a pad ring](../concepts/pnr.md#place-a-pad-ring) |
+| `floorplan.pad-ring` | — | `south`, `east`, `north`, `west`: each a list of pad instance names along that die edge, in order of increasing x (south, north) or y (east, west), named as the netlist names them without backslashes. Every pad of the netlist must be listed exactly once. Needs rectangular `die-area` and `core-area` and the PDK's `pad-ring`. Excludes `floorplan.pins`, `pins-file`, `pins-complete`, `pin-constraints`, `buffer-ports` and `harden`. [Place a pad ring](../concepts/pnr.md#place-a-pad-ring) |
 | `reglvl` | 0 | Regression level: an integer, or a map of tool name to level with an optional `default` |
 | `xfail`, `xfail_strict`, `xfail_match` | — | [Expected failures](../concepts/expected-failures.md) |
 | `tool_overrides` | — | Accepted, unused |
@@ -1018,7 +1022,7 @@ Only one entry may set each key for a macro.
 
 Each `floorplan.pins` entry has `names` (a name or glob, or a list) and one of:
 
-- `side`: `left`, `right`, `top` or `bottom`, with optional `start` and `end` in die µm along that edge. Not on an outline `die-area`.
+- `side`: `left`, `right`, `top` or `bottom`, with optional `start` and `end` in die µm along that edge. Requires a rectangular die.
 - `group: true`, with optional `order: true`, alone or with a `side`.
 - `location: [x, y]`: the centre of one pin in die µm, with optional `layer` and `size: [width, height]`.
 
@@ -1076,10 +1080,10 @@ runs:
 | `activity.default-static-prob` | Default 0.5 | Synthetic static probability |
 | `reglvl` | Optional | Regression level |
 | `tool_overrides` | Accepted, unused | Reserved per-tool mapping |
-| `xfail` / `xfail_strict` | Default false | Expected-failure handling |
+| `xfail` / `xfail_strict` | Default false | [Expected-failure handling](../concepts/expected-failures.md#choose-strictness) |
 | `xfail_match` | Optional regex | The failure an `xfail`/`xfail_strict` marker expects; a `FAIL` that does not match stays `FAIL`. Requires a marker |
 
-A P&R source reads the routed ODB and estimates parasitics from global routing. A synthesis source reads the generated netlist. Without `phys-run`, the physical model is written into this run's own `artefacts/<name>/`, so it merges with a synthesis run's half only when both write there.
+A P&R source reads the routed ODB and uses the extracted SPEF when available, otherwise it estimates parasitics from global routing. A synthesis source reads the generated netlist. Without `phys-run`, the physical model is written into this run's own `artefacts/<name>/`, so it merges with a synthesis run's half only when both write there.
 
 Hard-macro Liberty is inherited from the run this one reads: a `pnr` source takes the P&R entry's `lib-paths`, and a `synth` source takes the synthesis entry's `lib-paths` and `lef-paths`. `lib-paths` here adds to that list. A configured file that is not on disk fails the run before OpenROAD starts. See [Power Analysis](../concepts/power.md), [Pair the model with a synthesis run](../concepts/power.md#pair-the-model-with-a-synthesis-run), and [Give hard macros a library](../concepts/power.md#give-hard-macros-a-library).
 
@@ -1174,7 +1178,7 @@ runs:
 | `defines` | Empty map | Preprocessor macros, with the value rules of an elaboration profile's `defines`. A name the model filelist also defines with `+define+` takes this value and logs `fpga.filelist_defines_overridden` |
 | `out-of-context` | Default false | Vivado only: synthesise with `-mode out_of_context` and report the synthesised design, with no placement, routing or bitstream |
 | `require-timing-met` | Default false | Fails a passing run when the backend explicitly reports timing unmet: routed timing, or post-synthesis timing for an `out-of-context` run. No effect when timing status is unavailable |
-| `xfail` / `xfail_strict` | Default false | Expected-failure handling |
+| `xfail` / `xfail_strict` | Default false | [Expected-failure handling](../concepts/expected-failures.md#choose-strictness) |
 | `xfail_match` | Optional regex | The failure an `xfail`/`xfail_strict` marker expects; a `FAIL` that does not match stays `FAIL`. Requires a marker |
 
 Setting both `part` and `platform`, or neither, is fatal. A platform requires `root_config.yaml`. Its XDC files are read first and the run's files afterward.
@@ -1225,7 +1229,7 @@ analyses:
 | `recognized-syncs` | Optional list | Instance regular expressions accepted as synchronizers |
 | `reglvl` | Optional | Regression level |
 | `tool_overrides` | Optional map | Per-analyzer overrides |
-| `xfail` / `xfail_strict` | Default false | Expected-failure handling |
+| `xfail` / `xfail_strict` | Default false | [Expected-failure handling](../concepts/expected-failures.md#choose-strictness) |
 | `xfail_match` | Optional regex | The failure an `xfail`/`xfail_strict` marker expects; a `FAIL` that does not match stays `FAIL`. Requires a marker |
 
 `rb cdc` produces text and JSON analyzer outputs. See the [CLI reference](cli.md) for commands and options.
@@ -1265,7 +1269,7 @@ checks:
 | `exclude` | Optional list | Additional `fnmatch` globs; `*` may cross `/` |
 | `extra_args` | Optional list | Appended after `cfg-verible.extra_args.lint`. Later duplicate flags win |
 | `reglvl` | Optional | Regression level |
-| `xfail` / `xfail_strict` | Default false | Expected-failure handling |
+| `xfail` / `xfail_strict` | Default false | [Expected-failure handling](../concepts/expected-failures.md#choose-strictness) |
 | `xfail_match` | Optional regex | The failure an `xfail`/`xfail_strict` marker expects; a `FAIL` that does not match stays `FAIL`. Requires a marker |
 
 Lint uses the platform-routed `cfg-verible` entry. Model expansion drops `-v`, `-y`, and `+` directives, then applies root and check exclusions. Outputs are `artefacts/<name>/lint.f` and `lint.log`. See the [CLI reference](cli.md) for commands and options.
@@ -1364,13 +1368,13 @@ verifications:
 | `engines` | Default `[smtbmc yices]` | SymbiYosys engine specifications |
 | `params` | Optional map | Top-level parameter overrides, applied to proof, vacuity, and COI elaboration |
 | `reglvl` | Optional | Regression level |
-| `covers` | Optional list | Specification coverage IDs; no proof effect |
+| `covers` | Optional list | [Specification coverage IDs](../concepts/spec-traceability.md#declare-verification-coverage). Proof behavior is independent of these IDs |
 | `tool_overrides` | Optional map | Per-tool `timeout` and `extra_args` |
 | `vacuity` | Default true for bmc/prove, false for cover/live | Derives antecedent reachability covers |
 | `vacuity_engines` | Default: the `smtbmc` entries of `engines`, else `[smtbmc yices]` | SymbiYosys engines for the vacuity cover pass. Cover mode needs a BMC engine, so `abc pdr` cannot run it |
 | `coi` | Default true | Runs cone-of-influence and dead-assume analysis |
 | `frontend` | Default `verilog` | `verilog` or `slang`. Slang requires the configured plugin |
-| `xfail` / `xfail_strict` | Default false | Expected-failure handling |
+| `xfail` / `xfail_strict` | Default false | [Expected-failure handling](../concepts/expected-failures.md#choose-strictness) |
 | `xfail_match` | Optional regex | The failure an `xfail`/`xfail_strict` marker expects; a `FAIL` that does not match stays `FAIL`. Requires a marker |
 
 Design sources, constraints, and properties are read in that order.

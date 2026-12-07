@@ -1,6 +1,6 @@
 ## Test a policy with the mock flow
 
-`rb xplr mock` is a synthetic benchmark with known answers, so you can test an exploration policy without EDA runtime:
+To try a complete experiment without EDA tools, run the synthetic benchmark from a test project. `--register` saves the measurement as an experiment, and `score` compares the recorded results against the benchmark's known answer.
 
 ```bash
 rb --machine xplr mock info --scenario zdt1

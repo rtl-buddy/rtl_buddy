@@ -40,9 +40,7 @@ models:
 rb --machine elab core --profile smoke -c design/models.yaml
 ```
 
-- A profile `top` overrides the model `top`, which overrides the model name.
-- Profile source and include paths resolve from `models.yaml`.
-- `warnings` entries are the text after `-W`. They can suppress warnings but not hard parse, type, or elaboration errors.
+Profile source and include paths resolve from `models.yaml`. See [Elaboration profiles](../reference/yaml.md#elaboration-profiles) for top selection and warning controls.
 
 ## Raise the parser nesting limit
 

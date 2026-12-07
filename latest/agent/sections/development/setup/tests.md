@@ -1,15 +1,14 @@
 ## Tests
 
+Run the test file that covers your change. The first example checks CLI behavior with a fixture project. Use `-k` to select individual cases by name, or run the full suite for shared code and fixtures.
+
 ```bash
-uv run pytest                                # full suite
-uv run pytest tests/test_cli_with_fixture.py # one file
-uv run pytest -k "list"                      # by keyword
-uv run pytest --collect-only -q              # collection and case count
-uv run pytest --durations=25                 # runtime without coverage overhead
-uv run pytest --cov --cov-report=term-missing
+uv run pytest tests/test_cli_with_fixture.py  # one file
+uv run pytest -k "list"                       # by keyword
+uv run pytest                                 # full suite
 ```
 
-Coverage is opt-in; plain `pytest` stays fast. Coverage includes Python subprocesses and enforces a combined statement/branch floor of 87%. CI also checks an 80% floor for each elaboration and Tcl worker, so missing subprocess measurements fail visibly. For a focused coverage investigation, select the affected source with `--cov=rtl_buddy.<module>` and set an appropriate `--cov-fail-under` for that subset; the full-suite floor applies to CI.
+Use `--collect-only -q` to list cases without executing them or `--durations=25` to find slow tests. To measure coverage, run `uv run pytest --cov --cov-report=term-missing`. CI measures Python subprocesses too. It checks a combined statement and branch floor of 87% and an 80% floor for each elaboration and Tcl worker. To investigate a single module, select it with `--cov=rtl_buddy.<module>` and set a `--cov-fail-under` threshold for that subset.
 
 CI uses managed Python 3.12 and the graph extractor extra:
 

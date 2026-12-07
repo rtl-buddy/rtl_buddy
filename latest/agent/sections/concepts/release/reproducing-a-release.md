@@ -1,7 +1,5 @@
 ## Reproducing a release
 
-Verible picks new names on every run, and IEEE-1735 encryption uses a fresh session key every time. So a release cannot be rebuilt byte for byte from its commit alone, but it can be rebuilt exactly from its commit and its archived map:
+Use the archived manifest and map to verify that a release can be built again from its original commit. The map keeps the published names stable. IEEE-1735 encryption uses a fresh session key on each run, so compare the plaintext digests recorded in the manifest.
 
-- the internal manifest (`maps/<version>.json`) records the commit, the tool versions and, for every shipped file, the SHA-256 of its source and of its plaintext before encryption;
-- `rb release --reproduce <manifest>`, run at that commit, re-cuts the release with every name pinned to the archived map and fails unless every file's plaintext matches. It archives nothing;
-- the tarball is written deterministically (sorted entries, the commit time as every timestamp, no owner, no gzip timestamp), so everything except the encrypted payloads is identical between cuts.
+Run `rb release --reproduce <manifest>` at the commit recorded in `maps/<version>.json`. It pins names to the archived map, checks each file's plaintext SHA-256, and leaves the archive alone. The manifest also records source hashes and tool versions.

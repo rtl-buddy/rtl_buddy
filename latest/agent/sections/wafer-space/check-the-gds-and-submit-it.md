@@ -1,6 +1,8 @@
 ## Check the GDS and submit it
 
-Install wafer.space’s precheck alongside the project. The commands below use `jq` to read the LibreLane version selected by the precheck. If you already have this checkout and environment, set `WS_PRECHECK` to the checkout’s absolute path and `WS_PRECHECK_VENV` to the environment if it lives outside `$WS_PRECHECK/.venv`. [Precheck prerequisites](https://github.com/wafer-space/gf180mcu-precheck#prerequisites)
+Put Magic and Netgen on `PATH` alongside KLayout. Check the tools with `uv run rb tool-check --required-for signoff`.
+
+Install wafer.space’s precheck alongside the project. The commands below need Git and `jq`. They read the LibreLane version selected by the precheck and install it in a Python 3.12 environment. If you already have this checkout and environment, set `WS_PRECHECK` to the checkout’s absolute path and set `WS_PRECHECK_VENV` if the environment lives outside `$WS_PRECHECK/.venv`. [Precheck prerequisites](https://github.com/wafer-space/gf180mcu-precheck#prerequisites)
 
 ```bash
 git clone https://github.com/wafer-space/gf180mcu-precheck ../gf180mcu-precheck
@@ -21,8 +23,8 @@ This runs on your machine. For this slot, the precheck can take about 30 minutes
 
 | Result | What to look for |
 | --- | --- |
-| Process rules | KLayout reports zero design-rule, antenna, and density violations. Magic also reports design-rule violations, which are advisory in this flow. If an antenna violation survives routing, inspect `drt_antennas.rpt` beside the GDS. [Tune global routing](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/pnr/#tune-global-routing) |
+| Process rules | KLayout reports zero design-rule, antenna, and density violations. Magic also reports design-rule violations, which are advisory in this flow. If the antenna check fails, look for `VIOLATED` in `drt_antennas.rpt` beside the GDS. [Tune global routing](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/pnr-timing/#tune-global-routing) |
 | Layout versus schematic (LVS) | Magic extracts a circuit from the GDS and Netgen compares it with the routed netlist. A clean match checks connectivity across the whole chip. This is an additional check supplied by the template. |
 | `precheck` and `precheck-cob` | Both run wafer.space’s unmodified checker and should pass. It checks the top cell, die dimensions, and manufacturing rules. Chip-on-board mode also checks the ID and marker locations and the pad openings. |
 
-To submit your chip, put the checked `chip_top.gds` at a URL that wafer.space can download. Enter that URL in your project on the submission platform. **wafer.space runs the acceptance check there and reports the result in your project.** This works independently of GitHub Actions in your repository. [wafer.space submission platform](https://platform.wafer.space/)
+To submit your chip, put the checked `chip_top.gds` at a URL that wafer.space can download. Enter the URL in your project on the submission platform, then check the acceptance result there. [wafer.space submission platform](https://platform.wafer.space/)

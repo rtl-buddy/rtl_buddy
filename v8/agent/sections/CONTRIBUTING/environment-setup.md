@@ -1,3 +1,3 @@
 ## Environment Setup
 
-[Environment Setup](https://rtl-buddy.github.io/rtl_buddy/v8/development/setup/) covers cloning the repository, installing dependencies, and running local checks.
+Follow [Environment Setup](https://rtl-buddy.github.io/rtl_buddy/v8/development/setup/#clone-and-sync) to clone the repository, install dependencies, and confirm the CLI runs from your checkout.

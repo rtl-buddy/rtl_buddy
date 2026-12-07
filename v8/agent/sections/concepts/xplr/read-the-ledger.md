@@ -12,7 +12,7 @@ rb --machine xplr knob-effect fifo_depth
 
 - `list` returns compact experiment summaries.
 - `show` returns the complete record, including the reproducible `config_snapshot`.
-- `frontier` separates non-dominated, dominated, infeasible and excluded experiments. `--metrics name:min,...` overrides directions; `--prefer` sorts the frontier without dropping points.
+- `frontier` shows which feasible experiments are worth comparing. On the Pareto frontier, no other experiment is at least as good on every selected metric and better on at least one. The output also lists dominated, infeasible and excluded experiments. Use `--metrics name:min,...` to override directions or `--prefer` to sort the frontier without dropping points.
 - `diff` compares knob manifests, direction-aware outcome deltas and pinned Git revisions. `--patch` adds the source diff.
 - `knob-effect` reports every declared change to one knob with its metric delta from the parent. An unknown knob returns an empty list plus known names and suggestions.
 

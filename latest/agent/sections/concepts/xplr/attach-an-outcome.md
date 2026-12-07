@@ -19,4 +19,4 @@ The outcome gives terminal status, metrics, their directions and units, and arte
 }
 ```
 
-Metrics are numbers or booleans. Only numeric metrics with a `min` or `max` direction take part in Pareto dominance; undirected ones stay available for reporting and comparison.
+Metrics are numbers or booleans. Give each number you want to optimize a direction in `metric_meta`. In the example, higher slack is better, so `wns_ns` uses `max`. Lower LUT utilization is better, so `lut_pct` uses `min`. The frontier compares only numeric metrics with a direction. Other metrics remain in the record for reporting and comparison.

@@ -1,6 +1,6 @@
 ## Validation
 
-Run the narrowest checks that prove the change:
+Choose the local checks that cover your change.
 
 - Docs only: `uv run python scripts/check_docs_frontmatter.py --check` and `npm run build`.
 - CLI help: regenerate `docs/reference/cli.md` with `uv run python scripts/gen_cli_reference.py`, then check the docs build.

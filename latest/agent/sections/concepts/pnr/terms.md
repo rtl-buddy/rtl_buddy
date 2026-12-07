@@ -22,3 +22,14 @@
 | Abstract | The LEF, Liberty and GDS a hardened block publishes for a parent. |
 | Pad ring | The IO pads around the edge of a chip's die, with corner and fill cells between them. A pad's bond pin is the chip's port. |
 | Seal ring, metal fill | A guard ring of every layer around the die edge, and dummy shapes that bring each layer to the foundry's minimum density. |
+
+<details>
+<summary>Detailed P&R settings</summary>
+
+<a id="read-setup-slack-on-a-design-with-latches"></a>
+
+[Read setup slack on a design with latches](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/pnr-timing/#read-setup-slack-on-a-design-with-latches).
+
+<a id="find-the-critical-path-and-loaded-nets-in-the-rtl"></a>
+
+[Find the critical path and loaded nets in the RTL](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/pnr-timing/#find-the-critical-path-and-loaded-nets-in-the-rtl).

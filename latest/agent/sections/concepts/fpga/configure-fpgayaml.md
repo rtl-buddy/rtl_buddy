@@ -1,6 +1,6 @@
 ## Configure `fpga.yaml`
 
-Each run references a model and either a part or a platform:
+Save this Vivado example as `fpga/demo/fpga.yaml`. It expects an RTL model named `fpga_counter` in `fpga/src/models.yaml` and an XDC constraints file at `fpga/demo/constraints/clocks.xdc`. Use an available part on your Vivado installation or reference a [shared platform](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/fpga/#share-parts-with-platforms).
 
 ```yaml
 rtl-buddy-filetype: fpga_config

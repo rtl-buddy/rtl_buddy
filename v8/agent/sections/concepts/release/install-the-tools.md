@@ -1,3 +1,3 @@
 ## Install the tools
 
-`rb release` needs `verible-verilog-obfuscate` (part of the Verible release) and Synopsys VCS for IEEE-1735 encryption, plus whatever the verification command runs. Check with `rb tool-check --required-for release`. Constraint rewriting needs the `tcl` constraint reader, that is, a Python with `tkinter`; `rb tool-check` reports which reader is active (see [Tool Dependency Check](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/tool-check/)).
+`rb release` needs `verible-verilog-obfuscate` (part of Verible), Synopsys VCS for IEEE-1735 encryption, and the tools your verification command runs. Check with `rb tool-check --required-for release`. If you ship rewritten timing constraints, you also need the `tcl` constraint reader, which uses Python's `tkinter`. Run `rb tool-check` to see which reader is active. [Tool Dependency Check](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/tool-check/)

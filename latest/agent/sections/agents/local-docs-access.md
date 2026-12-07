@@ -1,12 +1,10 @@
 ## Local docs access
 
-`rb docs list` and `rb docs show` work offline and read the documentation shipped with the installed version of RTL Buddy.
+Find commands with `rb --help` and `rb <command> --help`. Use `rb docs list` and `rb docs show` for the guides shipped with the installed version, including offline.
 
 ```bash
 rb docs list
-rb docs show agents
 rb docs show concepts/tests#interpret-results
-rb --machine docs list
 rb --machine docs show reference/yaml
 ```
 

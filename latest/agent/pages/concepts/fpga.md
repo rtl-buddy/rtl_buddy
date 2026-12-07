@@ -4,7 +4,7 @@ description: Configure and run FPGA synthesis, placement, routing, reports, and 
 
 # FPGA Implementation
 
-`rb fpga` implements a model for one FPGA part, writes post-route reports, and returns structured utilization and timing metrics. Add `--bitstream` only when you need a programming file.
+Use `rb fpga` to see whether your design fits an FPGA and meets timing. The run synthesizes, places, and routes the design, then reports its resource use and timing. Add `--bitstream` when you need a file to program the device.
 
 ## Choose and install a backend
 
@@ -13,7 +13,7 @@ Each `fpga.yaml` run selects one backend:
 | Tool | Supports | Required setup |
 | --- | --- | --- |
 | `vivado` (default) | All parts supported by the installed Vivado | Vivado executable and any required license |
-| `openxc7` | Xilinx 7-series parts whose names start with `xc7` | Yosys, nextpnr-xilinx, chip database, and prjxray for bitstreams |
+| [`openxc7`](#set-up-openxc7) | Xilinx 7-series parts whose names start with `xc7` | Yosys, nextpnr-xilinx, chip database, and prjxray for bitstreams |
 
 For Vivado, source the vendor settings, or set an absolute executable in `cfg-fpga-tools` in `root_config.yaml`:
 
@@ -24,29 +24,9 @@ rb tool-check --explain vivado
 
 Vivado generally belongs on local or licensed lab runners, not public CI.
 
-For openXC7, install the [openXC7 toolchain](https://github.com/openXC7/toolchain-installer) and provide its data paths:
-
-```yaml
-runs:
-  - name: counter_a35t
-    tool: openxc7
-    model: fpga_counter
-    model_path: ../src/models.yaml
-    part: xc7a35tcsg324-1
-    xdc: [constraints/arty.xdc]
-    tool_overrides:
-      openxc7:
-        chipdb: /opt/nextpnr-xilinx/xc7a35t.bin
-        prjxray_db: /opt/prjxray/database
-```
-
-`CHIPDB` may instead point to a directory containing `<part>.bin`, and `PRJXRAY_DB_DIR` may supply the prjxray database, which only bitstream generation needs.
-
-A non-7-series part with `tool: openxc7` is a configuration error. Missing tools or databases return SKIP with a `rb tool-check` hint. openXC7 reports utilization, per-clock Fmax, WNS, timing status and failing paths. It reports no power, DRC, methodology, TNS or hold metrics, so machine consumers must treat metrics as optional.
-
 ## Configure `fpga.yaml`
 
-Each run references a model and either a part or a platform:
+Save this Vivado example as `fpga/demo/fpga.yaml`. It expects an RTL model named `fpga_counter` in `fpga/src/models.yaml` and an XDC constraints file at `fpga/demo/constraints/clocks.xdc`. Use an available part on your Vivado installation or reference a [shared platform](#share-parts-with-platforms).
 
 ```yaml
 rtl-buddy-filetype: fpga_config
@@ -66,6 +46,50 @@ runs:
 `model_path` and XDC paths are relative to `fpga.yaml`. The synthesis top is the model's root module (its `top:` in `models.yaml`, defaulting to the model name), and it names the bitstream `<top>.bit`. `part` and `platform` are mutually exclusive; naming both is an exit-2 configuration error. Expected-failure fields follow [Expected Failures](expected-failures.md).
 
 `require-timing-met` defaults to false, so a completed route that misses timing passes while reporting `timing_met: false`, negative slack and failing paths. Set it to true to make timing closure a regression gate; the failing result still carries the timing metrics. A backend that reports no timing result is not failed by this option.
+
+## Run one suite or a regression
+
+From the project root, run the example:
+
+```bash
+rb fpga demo_fpga -c fpga/demo/fpga.yaml -l 1000
+```
+
+Look for `PASS` beside `demo_fpga` in the summary. The `WNS` column shows the worst setup slack. Read the description first if the run fails, then check `fpga/demo/artefacts/demo_fpga/vivado.log` if Vivado started. If Vivado is unavailable, run `rb tool-check --explain vivado`.
+
+Use `rb fpga --list -c fpga/demo/fpga.yaml` to see the suite's runs. Add `--bitstream` to generate a programming file. By default the flow ends with reports and `bitstream: null`. Before programming hardware, check `NSTD-1` and `UCIO-1` in `drc.rpt`. [Known Issues](../known-issues.md#fpga-bitstream-generation-relaxes-two-io-drcs)
+
+To run several suites, create a [regression manifest](../reference/yaml.md#fpga_regressionyaml) such as `ci/fpga_regression.yaml`:
+
+```bash
+rb fpga-regression -c ci/fpga_regression.yaml -l 1000
+```
+
+Runs above `-l/--reg-level` are SKIP. Machine-mode regression results include the originating suite. Selection and output options are in the [CLI reference](../reference/cli.md).
+
+Both backends use the [filelist's include directories and macros](../reference/yaml.md#filelists). Run-level `defines:` override conflicting filelist values and log `fpga.filelist_defines_overridden`. With openXC7, whitespace or `;` in a macro value is a configuration error (exit 2).
+
+## Set up openXC7
+
+Install the [openXC7 toolchain](https://github.com/openXC7/toolchain-installer) and provide its data paths:
+
+```yaml
+runs:
+  - name: counter_a35t
+    tool: openxc7
+    model: fpga_counter
+    model_path: ../src/models.yaml
+    part: xc7a35tcsg324-1
+    xdc: [constraints/arty.xdc]
+    tool_overrides:
+      openxc7:
+        chipdb: /opt/nextpnr-xilinx/xc7a35t.bin
+        prjxray_db: /opt/prjxray/database
+```
+
+`CHIPDB` may instead point to a directory containing `<part>.bin`, and `PRJXRAY_DB_DIR` may supply the prjxray database, which only bitstream generation needs.
+
+A non-7-series part with `tool: openxc7` is a configuration error. Missing tools or databases return SKIP with a `rb tool-check` hint. openXC7 reports utilization, per-clock Fmax, WNS, timing status and failing paths. It reports no power, DRC, methodology, TNS or hold metrics, so machine consumers must treat metrics as optional.
 
 ## Measure a block out of context
 
@@ -91,66 +115,19 @@ Only Vivado has the mode. `out-of-context` with `tool: openxc7`, or a `--bitstre
 
 ## Share parts with platforms
 
-`cfg-fpga-platforms` in `root_config.yaml` holds part and board constraints shared by several runs:
-
-```yaml
-# root_config.yaml
-cfg-fpga-platforms:
-  - name: zu7ev_board
-    part: xczu7ev-ffvc1156-2-e
-    board: my-zu7ev-board
-    xdc: [constraints/board.xdc]
-```
-
-```yaml
-# fpga.yaml
-runs:
-  - name: counter_zu7ev
-    model: fpga_counter
-    model_path: ../src/models.yaml
-    platform: zu7ev_board
-    xdc: [constraints/counter_timing.xdc]
-```
-
-Platform XDC files are read first and run-level XDC files after them, so run-level commands can override platform defaults. Platform paths resolve from `root_config.yaml`; run paths resolve from `fpga.yaml`.
-
-## Run one suite or a regression
-
-```bash
-rb fpga
-rb fpga demo_fpga -c fpga/demo/fpga.yaml
-rb fpga demo_fpga --bitstream
-rb fpga --list
-rb fpga-regression -c ci/fpga_regression.yaml -l 1000
-```
-
-Without `--bitstream`, the flow stops after routing and reports (after synthesis and reports for an out-of-context run), and `bitstream` is `null`. When a bitstream is requested, Vivado downgrades the IP-oriented `NSTD-1` and `UCIO-1` bitgen blockers to warnings just before `write_bitstream`. `drc.rpt` keeps their original severities. Board projects should still constrain every pin.
-
-A regression manifest lists `fpga.yaml` suites:
-
-```yaml
-rtl-buddy-filetype: fpga_reg_config
-
-fpga-configs:
-  - blocks/counter/fpga.yaml
-  - blocks/fifo/fpga.yaml
-```
-
-Runs above `-l/--reg-level` are SKIP. Machine-mode regression results include the originating suite. Selection and output options are in the [CLI reference](../reference/cli.md).
-
-Filelist `+incdir+` entries reach both backends: Vivado's `synth_design` gets them as `-include_dirs` and openXC7's `read_verilog` as `-I`. Each directory resolves against the filelist that declared it.
-
-Filelist `+define+` entries and the run's `defines:` reach both backends too: Vivado's `synth_design` as `-verilog_define` and openXC7's `read_verilog` as `-D`. A run value wins over a filelist entry of the same name and logs `fpga.filelist_defines_overridden` naming both values; among filelist entries the last one wins. Booleans render as `1`/`0`; null defines only the name. A Yosys script line cannot carry whitespace or `;` in a macro value, so openXC7 refuses such a value as an exit-2 configuration error.
+Use [`cfg-fpga-platforms`](../reference/yaml.md#fpga-tools-and-platforms) in `root_config.yaml` to share a part and board constraints. Set `platform:` on each run in `fpga.yaml`. The run's XDC files load after the platform's, so they can override board defaults. Each path resolves from the file that declares it.
 
 ## Read timing and quality results
 
-Use machine mode for automation:
+Use machine mode to inspect the detailed result or read it from automation. Run from the project root:
 
 ```bash
-rb --machine fpga demo_fpga > result.json
+rb --machine fpga demo_fpga -c fpga/demo/fpga.yaml -l 1000 > result.json
 ```
 
 Every passing result carries `design_state`: `routed`, or `synthesized` for an out-of-context run. Vivado results can include LUT, FF, BRAM and DSP utilization; WNS, TNS and hold slack; timing status and failing paths; power; DRC counts; methodology warnings; and the bitstream path. openXC7 emits the smaller set described above.
+
+Start with `wns_ns`, the worst slack in nanoseconds. Slack measures how much time a path has left to meet its constraint. A negative value identifies a timing miss.
 
 To close timing:
 
@@ -193,11 +170,7 @@ Each run writes `<fpga.yaml directory>/artefacts/<run>/`.
 - **Vivado**: `fpga.f`, `flow.tcl`, `vivado.log`, utilization, timing, power, DRC and methodology reports, and optionally `<top>.bit`.
 - **openXC7**: `fpga.f`, `synth.ys`, `yosys.log`, `<top>.json`, `nextpnr.log`, `<top>.fasm`, and optionally prjxray stage logs and `<top>.bit`.
 
-Both backends delete their outputs before each run: reports, netlist, FASM and frames handed between stages, and the bitstream. A run that fails partway therefore leaves absent what it never wrote, not the previous run's copy. Logs are truncated by the stage that writes them.
-
-A run without `--bitstream` removes any previously built `<top>.bit`, so a stale deployable bitstream never sits beside a run that reports none. Rerun with `--bitstream` to regenerate it, or copy the file out first.
-
-A run whose backend tool is not installed deletes nothing. A configuration error is not a skip: an unknown `platform:` or a part the backend cannot build is reported whether or not the toolchain is present, and clears the outputs.
+Both backends clear previous outputs, even `<top>.bit` on a run without `--bitstream`. Copy out anything you want to keep. A skip because the tool is missing leaves outputs intact. A configuration error clears them, including when the tool is missing. Each stage truncates its own log when it starts.
 
 Do not give an FPGA run and a power run the same name within one suite. Both own `artefacts/<name>/power.rpt`, and the second to run overwrites the first. Names shared with a CDC analysis or a simulation test do not clear each other's outputs, but a directory is easier to read when one run owns it.
 

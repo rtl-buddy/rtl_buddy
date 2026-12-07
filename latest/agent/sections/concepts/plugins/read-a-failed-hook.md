@@ -1,6 +1,6 @@
 ## Read a failed hook
 
-If a test reports a hook setup failure, start with the exception and script line in its result. The line is the deepest one in the hook's part of the traceback.
+An exception in either hook fails that test at setup and lets the remaining tests continue. Start with the exception and script line in the result.
 
 ```text
 Setup failed in preproc: KeyError: 'width' at my_preproc.py:12

@@ -1,13 +1,14 @@
 ## Docs
 
+Install Node.js 20 or newer for the documentation site. Check the page descriptions, install the locked Node dependencies, and build the site.
+
 ```bash
 uv run python scripts/check_docs_frontmatter.py --check
 npm ci
 npm run build
-npm run start
 ```
 
-`npm run start` previews the Docusaurus site at <http://localhost:3000/>.
+The site is written to `build/`. To preview your changes in a browser, run `npm run start` and open <http://localhost:3000/>.
 
 The build also writes `llms.txt`, `llms-full.txt`, a JSON page catalog, raw Markdown pages, and section-level Markdown under `build/agent/`. These static resources mirror `rb docs` for networked agents; the CLI remains the offline, installed-version interface.
 

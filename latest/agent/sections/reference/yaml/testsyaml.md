@@ -56,10 +56,6 @@ compile-opts:
 
 The compiling mode takes its own entry, else `default`, else no options. An entry present but empty means no options, not `default`. Each entry is a string or a list, as above. Mode names match exactly. The selected options are part of the compile command and so of that mode's shared-build key; a mode that selects no options builds with the same key as a suite without `compile-opts`. A string or list value applies in every mode.
 
-The suite `compile` block layers field by field over `cfg-dispatch.compile`, which layers over `cfg-dispatch.resources`. A testbench's own `compile` overrides it per build, and omitted fields inherit. It sizes the suite's build jobs and the compile half of a simulation job that compiles for itself.
-
-The suite value is the floor for both the verilate job and the build job of a split suite; `split-verilate: false` runs one build job instead. It is not part of the compile fingerprint, so it never invalidates a shared build stamp.
-
 Testbench fields:
 
 | Field | Requirement | Meaning |
@@ -72,15 +68,19 @@ Testbench fields:
 | `toplevel` | Required for cocotb and SystemC, optional otherwise | Module the compile elaborates from. Not defaulted to `name`. See [Elaboration top](https://rtl-buddy.github.io/rtl_buddy/latest/reference/yaml/#elaboration-top) |
 | `cocotb.module` | Required for cocotb | Python module name or list, passed as `COCOTB_TEST_MODULES` |
 
-A testbench `compile` holds `cpus`, `mem`, quoted `time`, a `verilate` sub-block of the same three fields, and a [`modes`](https://rtl-buddy.github.io/rtl_buddy/latest/reference/yaml/#per-mode-reservations) sub-block.
+### Compile reservations
 
-- It layers field by field over the suite's `compile`, then `cfg-dispatch.compile`. Every field must be greater than zero.
-- `parallel` and `split-verilate` are rejected here and inside any `modes` block, because both are job-wide.
-- The suite's build job aggregates these blocks over the builds its plan runs (largest `cpus`, summed `mem` across overlapping builds, `time` as the makespan of a `parallel`-worker queue) and floors the result at the suite-level value. Each phase of a split build aggregates its own fields the same way. A simulation job that compiles for itself uses its own testbench's value.
+Reservations inherit field by field from `cfg-dispatch.resources`, then `cfg-dispatch.compile`, then the suite's top-level `compile:`. A testbench can override that value for its own builds using `cpus`, `mem`, quoted `time`, `verilate:`, and [`modes:`](https://rtl-buddy.github.io/rtl_buddy/latest/reference/yaml/#per-mode-reservations). A simulation job planned to compile its own inputs takes the greater of its simulation and compile values field by field. A fallback compile after a shared build goes missing uses the original simulation reservation.
 
-See [Set compile resources per suite and testbench](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/dispatch/#set-compile-resources-per-suite-and-testbench) for the aggregation rules.
+For a build job, aggregate only the builds for selected tests and apply the suite's reservation as the floor. Each phase of a split build aggregates separately.
 
-Test fields:
+- **CPU:** largest per-build request times `compile.parallel`, with the multiplier capped at the planned test count. A direct `--cpus-per-task` override removes the CPU floor.
+- **Memory:** sum the largest requests up to `compile.parallel`. If any selected testbench supplies its own memory, treat suite memory as the per-build default. Otherwise suite memory covers the whole job. For example, a 256G build alongside an 8G build needs 264G with two concurrent builds.
+- **Time:** queue builds with per-testbench times in plan order on `compile.parallel` workers and reserve enough time for the last of those builds to finish.
+
+A test whose `preproc` may set plusdefines is planned as a distinct build. Use `preproc-sets-plusdefines: false` if the hook only writes stimulus. Changing reservations leaves the build key unchanged. See [setting compile resources](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/dispatch/#set-compile-resources-per-suite-and-testbench) for when to override the defaults.
+
+### Test fields
 
 | Field | Requirement | Meaning |
 |---|---|---|
@@ -104,7 +104,7 @@ Test fields:
 | `covers` | Optional list | Specification coverage IDs; no simulation effect |
 | `resources` | Optional | Per-test dispatch reservation layered over testbench and root defaults; quote `time`. A [`modes`](https://rtl-buddy.github.io/rtl_buddy/latest/reference/yaml/#per-mode-reservations) sub-block is the most specific such layer |
 | `assertions` | Default false | Enables Verilator `--assert` and user coverage, and counts failed assertions and `$error` reports into the Assertions column. xezim checks SVA without a flag, so only the count applies there. Other builders warn and ignore it |
-| `xfail` / `xfail_strict` | Default false | Expected-failure handling |
+| `xfail` / `xfail_strict` | Default false | [Expected-failure handling](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/expected-failures/#choose-strictness) |
 | `xfail_match` | Optional regex | The failure an `xfail`/`xfail_strict` marker expects; a `FAIL` that does not match stays `FAIL`. Requires a marker |
 | `xfail_stage` | Optional; only `compile` | The expected failure is the compile: a compile failure whose first error line matches `xfail_match` is `XFAIL`, and a compile that succeeds is `XPASS`. Requires a marker and `xfail_match`. See [Expect a compile failure](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/expected-failures/#expect-a-compile-failure) |
 

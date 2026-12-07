@@ -1,10 +1,6 @@
 ## Adjust a check for one run
 
-A run can change what the PDK sets for its own layout:
-
-- `klayout.<deck>.defines` merge over the deck's defines, key by key; `cpus-define` replaces the deck's.
-- `magic.flatglob` patterns are added to the PDK's, for cells whose internal geometry Magic should check flat.
-- `lvs.extract-unique`, `abstract-cells`, `flatten-cells`, `ignore-cells` and `short-resistor` replace the PDK's values.
+Set run-level overrides in `signoff.yaml`. For example, set a deck define or add a pattern for cells that Magic should flatten. See the [YAML reference](https://rtl-buddy.github.io/rtl_buddy/v8/reference/yaml/#signoffyaml) for how each override applies.
 
 ```yaml
     klayout:

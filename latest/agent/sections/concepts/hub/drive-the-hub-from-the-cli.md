@@ -4,12 +4,6 @@ Send an action to a running hub from a terminal or script. Use `state` to inspec
 
 ```bash
 rb hub send state
-rb hub send select demo_top.u_dma
-rb hub send open-source design/dma.sv:84
-rb hub send graph-focus module:dma_engine
-rb hub send cov-focus file:design/dma.sv --line 84
-rb hub send phys-focus module:dma_engine --metric area
-rb hub send wave-add tb.dut.req tb.dut.ready
 rb hub send capture --out schematic.png --format png
 ```
 

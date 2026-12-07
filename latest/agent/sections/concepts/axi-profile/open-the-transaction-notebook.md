@@ -1,13 +1,16 @@
 ## Open the transaction notebook
 
-To inspect individual transfers in marimo, first create the per-test Parquet file with `run --emit-txns-parquet` and install the notebook extra. From the suite directory, open the notebook for that test.
+Install the `parquet` extra to save transactions and the `notebook` extra to open them in marimo. If the profiler is already installed, add `--force` to replace its tool environment.
 
 ```bash
-rb axi-profile notebook my_test
-rb axi-profile notebook my_test --port 2718
-rb axi-profile notebook my_test --headless
+uv tool install 'rtl-buddy-axi-profiler[parquet,notebook]'
 ```
 
-The command needs a `marimo` executable. If the input or executable is missing, it tells you which command or extra provides it.
+From the suite directory, save `artefacts/axi/<test>/axi-txns.parquet` and open the notebook for that test.
 
-The command runs the packaged notebook in the foreground, including when you pass `--daemon`. `--headless` disables the marimo token so the loopback-only hub can open the URL. Use a hub-launched notebook when the caller must return immediately.
+```bash
+rb axi-profile run my_test --emit-txns-parquet
+rb axi-profile notebook my_test
+```
+
+`--emit-txns-parquet-path` writes to an explicit path and also enables export. Keep the default path to open it with `rb axi-profile notebook`. The command runs in the foreground even with `--daemon`. Use a hub-launched notebook when the caller needs to return immediately. `--headless` disables the marimo token for the loopback-only hub.

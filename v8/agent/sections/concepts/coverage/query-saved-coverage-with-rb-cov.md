@@ -1,6 +1,8 @@
 ## Query saved coverage with `rb cov`
 
-Use `rb cov` after a run to find coverage totals and the files or points that need more tests. It reads the saved artefacts without changing them. Set `--cov-dir` to select a run. Otherwise it uses the newest `cov_dir/manifest.json` under the project root.
+Start with the files with the lowest coverage in `rb cov summary`. Use `rb cov module` to see the missed points in one module. For the template example, run `uv run rb cov module demo_tiny_alu --all` from `verif/demo_tiny_alu` to include the points the tests hit.
+
+`rb cov` reads the saved artefacts without changing them. Set `--cov-dir` to select a run. Otherwise it uses the newest `cov_dir/manifest.json` under the project root. Replace `blk` and `verif/blk/cov_dir` in the examples with your module name and coverage directory.
 
 ```bash
 rb cov summary

@@ -11,4 +11,4 @@ uv run rb axi-profile run basic_traffic
 
 Open `artefacts/axi/basic_traffic/axi-perf.json` to compare traffic and latency across the four bundles. If the profiler cannot find a trace, check that the test passed and that `artefacts/basic_traffic/dump.fst` exists.
 
-For your own design, set the model's paths, discover its AXI bundles, and generate the monitor. Add the monitor to the testbench filelist, then run the test with waveform tracing enabled. Discovery and monitor generation take a model name. Profiling and the notebook take a test name.
+For your own design, start by [configuring the model](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/axi-profile/#configure-model-outputs).

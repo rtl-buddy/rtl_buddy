@@ -2,7 +2,7 @@
 
 ### P&R defaults follow OpenROAD and ORFS
 
-Each default `rb pnr` applies is now the OpenROAD command's own default or the setting ORFS uses, and the flow runs the optimisation steps ORFS runs. Two keys that neither has a default for are required, and the rest of the defaults below changed, so a run that relies on them places, routes and times differently. To keep the v7 flow, set the v7 value:
+Before rerunning P&R, set `pin-layers` for the PDK and set `floorplan.utilization` if the run uses automatic sizing. A floorplan with explicit `die-area` and `core-area` already specifies its size. The other defaults now follow OpenROAD or OpenROAD-flow-scripts (ORFS), which can change placement, routing, and timing. Use the last column to keep a v7 setting where you need it.
 
 | Key | v7 default | v8 default | v7 behaviour |
 | --- | --- | --- | --- |

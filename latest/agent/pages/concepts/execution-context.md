@@ -1,29 +1,31 @@
 ---
-description: Resolve RTL Buddy command roots, configuration paths, logs, artefacts, hook paths, and concurrent-run conflicts.
+description: Find the files a run writes, resolve relative paths in YAML and on the command line, and keep concurrent runs in separate directories.
 ---
 
 # Execution Context
 
-Config-driven commands anchor generated work to their primary configuration file, whichever directory you run `rb` from. This page tells you where outputs land, how YAML paths resolve, and how to run the same suite twice at once.
+Look for a test’s results and logs beside its `tests.yaml`, even if you start `rb` from another directory. Other flows use the same rule for their own configuration files. Give concurrent runs different tags so each writes to its own directory.
 
 ## Resolve command paths
 
-RTL Buddy uses three anchors:
-
-| Anchor | Meaning |
-| --- | --- |
-| `invocation_cwd` | The shell directory where `rb` was invoked |
-| `command_root` | The directory containing the command's primary config |
-| `artifact_root` | `<command_root>/artefacts/`, or `<command_root>/artefacts/.runs/<tag>/` under `--run-tag` |
-
-Artefacts, builder scratch and `rtl_buddy.log` use the command root. Explicit CLI input and output paths use normal shell semantics and resolve from `invocation_cwd`.
+For example, run `basic` from `repo/design/block` and point to its suite in `repo/verif/block`.
 
 ```bash
 cd repo/design/block
 rb test basic -c ../../verif/block/tests.yaml
 ```
 
-This runs under `repo/verif/block/artefacts/basic/` and writes `repo/verif/block/rtl_buddy.log`. An explicit output such as `rb filelist model out.f ...` still writes `out.f` in `repo/design/block`.
+Open `repo/verif/block/artefacts/basic/` for the test output and `repo/verif/block/rtl_buddy.log` for the suite log. Relative input and output paths on the command line start from your shell directory. For example, `rb filelist model out.f ...` writes `out.f` in `repo/design/block` when run there.
+
+The path names in this guide identify those directories.
+
+| Anchor | Meaning |
+| --- | --- |
+| `invocation_cwd` | The shell directory where you run `rb` |
+| `command_root` | The directory containing the command's primary configuration, such as `tests.yaml` |
+| `artifact_root` | `<command_root>/artefacts/`, or `<command_root>/artefacts/.runs/<tag>/` under `--run-tag` |
+
+RTL Buddy uses the command root to place artefacts, build scratch files, and `rtl_buddy.log`.
 
 ## Find each command root
 
@@ -40,11 +42,11 @@ This runs under `repo/verif/block/artefacts/basic/` and writes `repo/verif/block
 | `filelist`, `saif` | Config root for reads; shell CWD for explicit output | Explicit output path |
 | `hub` | Project root | `.rtl-buddy/` |
 
-External tools run inside the listed artefact directory. A regression re-anchors each suite's outputs and log to that suite, then writes its final log and merged outputs beside `regression.yaml`.
+External tools run inside the listed artefact directory. Look beside each suite’s config for its results and detailed log. A regression writes its final log and merged outputs beside `regression.yaml`.
 
 ## Resolve config paths
 
-A relative path in YAML resolves from the file that declares it, never from `invocation_cwd`. Absolute paths pass through unchanged.
+A relative path in YAML starts from the directory containing that YAML file. RTL Buddy uses absolute paths as written.
 
 - Regression manifests resolve their suite and flow configs from the manifest directory.
 - `tests.yaml` resolves testbench filelists, hook scripts and suite assets from the suite directory.
@@ -53,18 +55,17 @@ A relative path in YAML resolves from the file that declares it, never from `inv
 
 ## Write hook outputs safely
 
-`sweep` and `preproc` scripts run with the working directory at `invocation_cwd`. Build output paths from the supplied `suite_dir` and `artifact_dir` variables:
+Build input paths from `suite_dir` and output paths from `artifact_dir`. Hooks run in the current process's working directory, which can be the suite directory when a worker runs `preproc`. The supplied paths work from either directory.
 
 ```python
-out = os.path.join(artifact_dir, "gen.sv")  # correct
-out = os.path.join(os.getcwd(), "gen.sv")  # wrong: invocation cwd
+out = os.path.join(artifact_dir, "gen.sv")
 ```
 
 A configured `postproc` script is accepted but not executed; built-in post-processing decides results. See [Hook execution context](plugins.md#handle-hook-execution-context).
 
 ## Namespace concurrent runs
 
-`rb test`, `rb randtest`, `rb regression`, `rb pnr`, `rb pnr-export`, `rb power` and `rb graph results` accept `--run-tag <name>`, which moves that invocation's whole artefact tree under `artefacts/.runs/<tag>/`. Use it to run the same suite twice at once, for example one run per simulator, or one P&R variant per tag (see [P&R](pnr.md#run-several-pr-calls-at-once)):
+To run the same suite twice at once, give each run a different `--run-tag`. The tag puts its outputs under `artefacts/.runs/<tag>/`. The example runs one regression with each simulator. You can also give each P&R variant its own tag. [Concurrent P&R runs](pnr.md#run-several-pr-calls-at-once)
 
 ```bash
 rb -B verilator regression --run-tag verilator &
@@ -73,6 +74,8 @@ wait
 rb graph results --run-tag verilator
 rb graph results --run-tag icarus
 ```
+
+See the [CLI reference](../reference/cli.md) for commands that accept `--run-tag`. [Run-tag caveats](../known-issues.md#--run-tag-covers-the-test-and-pr-flows-not-every-reader) apply when reading outputs from a tagged run.
 
 | Path | Without `--run-tag` | With `--run-tag sim-a` |
 | --- | --- | --- |
@@ -88,24 +91,17 @@ rb graph results --run-tag icarus
 - A tag is one path segment of letters, digits, `.`, `_` and `-`, at most 64 characters. `.`, `..` and anything containing a path separator are rejected before any directory is created.
 - Shared builds stay shared. The build key includes the toolchain executable, so two simulators get separate `obj_dir`s, and two tags compiling the same thing reuse one build.
 - Under a tag the compile runs one directory deeper, so a relative path in a builder mode's `compile-time` opts names a different file. Write project files as `${RTL_BUDDY_PROJECT_ROOT}/design/waive.vlt`; see [Simulator builders](../reference/yaml.md#simulator-builders).
-- Without `--run-tag` the layout is the flat one in the left column.
 
 ## Handle an artefact lock
 
-Every artefact-writing command takes a non-blocking advisory lock on `<artifact_root>/.rtl-buddy.lock`. A second writer to the same tree fails immediately and reports the holder's PID, command, start time and host. It takes the lock before opening its `rtl_buddy.log`, so a refused call leaves the holder's log untouched. Listing commands do not lock, and neither do `rb verible`, `rb filelist` and `rb saif`. They run alongside each other and alongside a run that holds the tree. A `rb filelist`, `rb saif` or `rb verible filelist -o` whose output lies inside the artefact tree does lock, since a run holding the tree may be reading that file.
+Artefact writers lock their whole output tree with `<artifact_root>/.rtl-buddy.lock`. A second writer on the same host reports the holder and stops before touching the log. Wait for the holder or give each run its own [run tag](#namespace-concurrent-runs). Use your own coordination when launching from several hosts that share the same filesystem.
 
-- Wait for the first process to finish, or terminate it if it is stale.
-- The lock is released on a clean exit, a tool failure and `Ctrl-C` (exit 130). The kernel also releases it on crash or kill, so the metadata file never needs removal.
-- A lock naming this host and a dead process, or a PID since reused by another process, is reclaimed by the next run, which logs `artifact_lock.reclaimed`.
-- A lock recorded on another host is never judged by PID. On a shared filesystem, clear a cross-machine lock deliberately.
-- The lock covers the whole artefact tree, so different commands anchored to the same directory contend even when they write different subdirectories. Runs with different artefact roots do not, which is what [`--run-tag`](#namespace-concurrent-runs) provides. Two runs naming the same tag still contend.
-- A tagged `rb pnr` that copies a block abstract or synthesis netlist out of another tree, or runs `--synth` into an untagged tree, holds that tree's lock only for that step, and waits for it rather than failing, logging `artifact_lock.wait`. A tagged command whose own tree another `rb pnr` holds only to copy out of it waits for the copy to end instead of failing. See [P&R](pnr.md#run-several-pr-calls-at-once).
-- The lock is host-local. Do not run the same suite from several machines on a shared filesystem without your own coordination.
+The lock releases when the process exits. The next run can reclaim a record for a dead process on the same host. For a record from another host, confirm that the writer has exited there before clearing it. The metadata file can stay between normal runs.
+
+Read-only commands don't take the lock. `rb filelist`, `rb saif`, and `rb verible filelist -o` take it if you write their output inside the artefact tree. Tagged P&R runs may briefly lock a second tree while reading its inputs or running synthesis. [Concurrent P&R runs](pnr.md#run-several-pr-calls-at-once)
 
 ## Find the log
 
-Read `<command_root>/rtl_buddy.log`: plain text by default, JSON Lines under `--machine`. For a regression, read the suite's log for test detail and the manifest-root log for the final summary.
+Read `<command_root>/rtl_buddy.log` for the most recent run. A regression puts test details in each suite's log and the final summary beside the regression manifest. With `--run-tag`, read the log under the tagged artefact root.
 
-Each run's first open of the log truncates it, so the file holds one run. That is why `--run-tag` moves the log into the tagged artefact root: concurrent runs sharing one file would erase each other's record.
-
-Commands that take no lock attach no file log: `rb phys`, `rb cov`, the `rb graph` read verbs, `rb xplr`, `rb filelist`, `rb saif`, `rb verible` (each writing outside the artefact tree), and `--list` on any flow command. They report on the console and, under `--machine`, in the JSON result. See [Agent Use](../agents.md#know-which-commands-write-a-log).
+Logs are plain text by default and JSON Lines under `--machine`. Read-only and listing commands report to the console. See [which commands write a log](../agents.md#know-which-commands-write-a-log).

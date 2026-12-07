@@ -1,6 +1,6 @@
 ## Dependencies
 
-Classify dependencies as required, integrated, pluggable, or pluggable curated; see [Installation](https://rtl-buddy.github.io/rtl_buddy/v8/install/#dependency-types). Keep required Python dependencies minimal and use optional tools for feature-specific functionality.
+Required Python dependencies install with RTL Buddy. Integrated tools are chosen by a workflow. Projects select pluggable tools through a supported interface. Curated pluggable tools also have tool-specific handling. Keep required Python dependencies minimal and use optional tools for feature-specific functionality.
 
 For every external tool, update `docs/install.md`, `src/rtl_buddy/tool_manifest.py`, and `tests/test_tool_manifest.py` together. Keep `used_by`, optional status, minimum version, detector, install hint, and notes aligned. Document:
 

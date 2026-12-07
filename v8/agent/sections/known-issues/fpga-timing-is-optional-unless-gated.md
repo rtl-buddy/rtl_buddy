@@ -1,3 +1,3 @@
 ## FPGA timing is optional unless gated
 
-A completed routed run reports PASS even with negative slack. Read `timing_met`, `wns_ns` and `failing_paths` for closure work, or set `require-timing-met: true` in `fpga.yaml` to fail the run on a miss. A `timing_met: null` cannot trigger the gate.
+A completed route can report `PASS` with negative slack. Set `require-timing-met: true` to fail it on a timing miss. A missing result (`timing_met: null`) cannot trigger the gate. [Read timing results](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/fpga/#read-timing-and-quality-results)

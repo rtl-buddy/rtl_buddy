@@ -65,8 +65,7 @@ To test a module that rejects a bad parameter at elaboration, build it with the 
 | `vcs` | The first `Error-[...]` or `Fatal-[...]` report, its indented detail lines joined onto the header |
 | `xezim`, other | None, so the test always fails with `xfail: no compile error line found to match` |
 
-- Under dispatch, the build job reads the line from the full transcript and records it in its envelope, so a sim job, or the head when a sim job left no result, grades from the build job's line, including for a test that adopted a same-key sibling's failed compile.
-- The compile key does not include the marker. Tests that share a failing compile are graded each by its own marker, and a failed compile leaves no build stamp, so a later run compiles again.
+- Tests that share a failed compile, including under dispatch, are graded against their own markers using the build's first error line. A later run tries the failed compile again.
 
 ## What the marker covers
 
