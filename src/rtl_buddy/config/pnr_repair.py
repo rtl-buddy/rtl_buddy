@@ -647,6 +647,21 @@ def read_hold_repair_shorthand(where: str, shorthand: bool | None, block):
     return dict(HOLD_REPAIR_SHORTHAND) if shorthand else HOLD_REPAIR_DROPPED
 
 
+#: The most `repair_timing -setup` calls a setup repair makes when neither the platform nor the run sets `setup-repair-calls`.
+DEFAULT_SETUP_REPAIR_CALLS = 3
+
+
+def read_setup_repair_calls(where: str, value) -> int | None:
+    """Return a level's `setup-repair-calls`, a positive integer, or None when unset."""
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise FatalRtlBuddyError(
+            f"{where}: setup-repair-calls must be a positive integer, got {value!r}"
+        )
+    return value
+
+
 def read_mode(where: str, value) -> PnrMode:
     """Return a run's `mode`, default `closure`."""
     if value is None:

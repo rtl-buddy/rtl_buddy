@@ -17,8 +17,11 @@ from rtl_buddy.tools import pnr_abstract, pnr_openroad
 
 _FLAG = " -match_cell_footprint"
 
-#: A Tcl command line that runs a repair, not one that logs it.
-_REPAIR_RE = re.compile(r"^\s*(?:repair_design|repair_timing)\b.*$", re.MULTILINE)
+#: A Tcl command line that runs a repair, not one that logs it, and the command a repeated setup repair runs.
+_REPAIR_RE = re.compile(
+    r"^\s*(?:rb::setup::repair .* \{)?((?:repair_design|repair_timing)\b[^}\n]*)\}?$",
+    re.MULTILINE,
+)
 
 
 def _repairs(text: str) -> list[str]:

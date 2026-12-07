@@ -106,6 +106,13 @@ def test_a_run_without_overrides_keeps_the_platform_itself(tmp_path):
             "get_post_cts_setup_repair",
             False,
         ),
+        ({}, {"setup-repair-calls": 1}, "get_setup_repair_calls", 1),
+        (
+            {"setup_repair_calls": 5},
+            {"setup-repair-calls": 2},
+            "get_setup_repair_calls",
+            2,
+        ),
         (
             {"routing_layer_adjustment": 0.1},
             {"routing-layer-adjustment": 0.3},
@@ -307,6 +314,18 @@ def test_a_run_with_the_shorthand_and_the_block_is_refused(tmp_path):
             "pnr run 'r': port-buffer must be one buffer cell name",
         ),
         ({"tapcell-tcl": ""}, "pnr run 'r': tapcell-tcl must be a path to a Tcl file"),
+        (
+            {"setup-repair-calls": 0},
+            "pnr run 'r': setup-repair-calls must be a positive integer, got 0",
+        ),
+        (
+            {"setup-repair-calls": True},
+            "pnr run 'r': setup-repair-calls must be a positive integer, got True",
+        ),
+        (
+            {"setup-repair-calls": 2.5},
+            "pnr run 'r': setup-repair-calls must be a positive integer, got 2.5",
+        ),
     ],
 )
 def test_a_bad_run_value_is_refused_naming_the_run_and_the_key(tmp_path, keys, message):
@@ -440,9 +459,10 @@ def test_the_routing_and_repair_knobs_render_from_the_run(tmp_path):
     assert "set CLOCK_LAYERS    metal3-metal4\n" in text
     assert "set_global_routing_layer_adjustment $SIGNAL_LAYERS 0.25\n" in text
     assert (
-        "estimate_parasitics -placement\nrepair_timing -setup\nrepair_timing -hold\n"
-        in text
-    )
+        "estimate_parasitics -placement\n"
+        "rb::setup::repair {cts} {} 3 0 {  } {repair_timing -setup}\n"
+        "repair_timing -hold\n"
+    ) in text
     assert 'puts ">>> Post-global-route hold repair"\n' in text
     assert "buffer_ports -inputs -outputs -buffer_cell BUF_X4\n" in text
 
@@ -528,6 +548,7 @@ def _digest_cfg(tmp_path, overrides=PnrRunOverrides(), **kw):
         (PnrRunOverrides(cts_latency_balancing=False), "cts_latency_balancing", False),
         (PnrRunOverrides(cts_repair_clock_nets=True), "cts_repair_clock_nets", True),
         (PnrRunOverrides(post_cts_setup_repair=False), "post_cts_setup_repair", False),
+        (PnrRunOverrides(setup_repair_calls=2), "setup_repair_calls", 2),
         (PnrRunOverrides(routing_layer_adjustment=0.2), "routing", None),
         (PnrRunOverrides(port_buffer="BUF_X4"), "port_buffer", "BUF_X4"),
         (PnrRunOverrides(tapcell_tcl="/elsewhere/tap.tcl"), "tcl_hooks", None),
@@ -549,11 +570,20 @@ def test_unset_overrides_and_platform_defaults_add_nothing_to_the_digest(tmp_pat
     config = pnr_abstract.abstract_config(_digest_cfg(tmp_path), platform)
     for key in ("cts_clock_nets", "cts_latency_balancing", "cts_repair_clock_nets"):
         assert key not in config
+    # The one default that enters it: abstracts hardened with one setup repair call go
+    # stale, and `setup-repair-calls: 1` keeps their digest.
+    assert config["setup_repair_calls"] == 3
+    one = pnr_abstract.abstract_config(
+        _digest_cfg(tmp_path, PnrRunOverrides(setup_repair_calls=1)), platform
+    )
+    assert "setup_repair_calls" not in one
+    assert {k: v for k, v in config.items() if k != "setup_repair_calls"} == one
     # Explicit defaults on the run digest as unset ones do.
     explicit = PnrRunOverrides(
         cts_latency_balancing=True,
         cts_repair_clock_nets=False,
         post_cts_setup_repair=True,
+        setup_repair_calls=3,
     )
     assert pnr_abstract.config_digest(
         pnr_abstract.abstract_config(_digest_cfg(tmp_path, explicit), platform)
