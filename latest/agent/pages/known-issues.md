@@ -279,6 +279,10 @@ A net can violate the extracted slew or capacitance limit and still look good to
 
 A borrowing latch has setup slack of 0, so a positive `setup-margin` counts it as violating even when it has time left to borrow. OpenROAD can then warn `RSZ-0062`. Check `wns_setup_ps` for an actual negative slack and `latch_borrow_margin_ps` for the tightest latch. Set `setup-margin: 0` or omit the margin to avoid the warning. [Latch timing reports](concepts/pnr.md#read-setup-slack-on-a-design-with-latches)
 
+## One setup repair call can stop with endpoints under the margin
+
+On OpenROAD 26Q4, `repair_timing -setup` stops a pass when total negative slack improves too slowly. That measure counts slack below zero, not below the setup margin, and counts work on endpoints that earlier fixes already lifted as no progress, so a call can stop with endpoints left that a further call repairs. ORFS makes one call; `rb pnr` repeats each setup repair up to `setup-repair-calls` times (default 3). Set `setup-repair-calls: 1` for one call. The default returns to 1 once the supported OpenROAD versions finish a margin in one call (rtl-buddy/rtl_buddy#1161). [Repeat setup repair until the margin is met](concepts/pnr-timing.md#repeat-setup-repair-until-the-margin-is-met)
+
 ## Corners share one SDC mode on an OpenROAD without modes
 
 Before OpenROAD 26Q4, P&R warns `pnr.corner_modes_unsupported` and shares one SDC mode across corners. Generated-clock latencies are therefore shared, per-corner `constraints:` fail with `pnr.corner_constraints_unsupported`, and checkpoints lack per-corner SDCs. A shared macro Liberty can log `STA-1140`, which is harmless when separate corner files share a library name. Upgrade OpenROAD or run each corner on its own platform. [Sign off at several corners](concepts/pnr.md#sign-off-at-several-corners)

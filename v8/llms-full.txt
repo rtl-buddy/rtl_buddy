@@ -3922,6 +3922,21 @@ Each output net then ends at a buffer input with a Liberty limit, which placemen
 
 `buffer-ports: true`, the default of a `harden: true` run, buffers every input and output as OpenROAD and ORFS do, without the two options. `inputs` and `outputs` map to `buffer_ports -inputs` and `-outputs` ([YAML Formats](../reference/yaml.md#pnryaml)).
 
+## Repeat setup repair until the margin is met
+
+Each setup repair after CTS, after global route and in each post-route round calls `repair_timing -setup` up to `setup-repair-calls` times (default 3), because one call can stop with endpoints still under its margin ([Known Issues](../known-issues.md#one-setup-repair-call-can-stop-with-endpoints-under-the-margin)). rb calls again while endpoints remain under the setup margin, or under 0 without one, and the call before left fewer of them or raised the worst setup slack by more than 1 ps. Hold repair runs once, after the last setup call. The floorplan's setup repair makes one call.
+
+`pnr.log` shows the count before and after each call and why a repair stopped with endpoints left. [`progress.jsonl`](pnr-runs.md#keep-stage-checkpoints) records each count as a `setup_repair` event, and the last one of a repair carries `stop`:
+
+| `stop` | The repair stopped because |
+|---|---|
+| `margin_met` | no endpoint is under the margin |
+| `no_progress` | the last call lowered neither the count nor the worst setup slack |
+| `max_calls` | it made `setup-repair-calls` calls; raise the value if the count still fell |
+| `not_counted` | the count after the last call failed |
+
+`setup-repair-calls: 1` makes one call per repair, as ORFS does. Above 1 the repair scripts differ and the [config digest](pnr-hierarchy.md#harden-a-block) of a hardened block names the value, so a run or abstract made with one call reads as changed: resume the run with [`--accept-change script`](pnr-runs.md#accept-a-change-on-resume), and harden the block again or pass `--accept-stale`.
+
 ## Repair timing after CTS
 
 After CTS the flow repairs setup (unless `post-cts-setup-repair: false`), then hold, on placement parasitics. `post-cts-repair` sets their margins in ns; the [YAML reference](../reference/yaml.md#synthesis-and-physical-design-tools) says how each is passed.
@@ -7420,6 +7435,10 @@ A net can violate the extracted slew or capacitance limit and still look good to
 ## A setup margin repair reports RSZ-0062 on a design with borrowing latches
 
 A borrowing latch has setup slack of 0, so a positive `setup-margin` counts it as violating even when it has time left to borrow. OpenROAD can then warn `RSZ-0062`. Check `wns_setup_ps` for an actual negative slack and `latch_borrow_margin_ps` for the tightest latch. Set `setup-margin: 0` or omit the margin to avoid the warning. [Latch timing reports](concepts/pnr.md#read-setup-slack-on-a-design-with-latches)
+
+## One setup repair call can stop with endpoints under the margin
+
+On OpenROAD 26Q4, `repair_timing -setup` stops a pass when total negative slack improves too slowly. That measure counts slack below zero, not below the setup margin, and counts work on endpoints that earlier fixes already lifted as no progress, so a call can stop with endpoints left that a further call repairs. ORFS makes one call; `rb pnr` repeats each setup repair up to `setup-repair-calls` times (default 3). Set `setup-repair-calls: 1` for one call. The default returns to 1 once the supported OpenROAD versions finish a margin in one call (rtl-buddy/rtl_buddy#1161). [Repeat setup repair until the margin is met](concepts/pnr-timing.md#repeat-setup-repair-until-the-margin-is-met)
 
 ## Corners share one SDC mode on an OpenROAD without modes
 
@@ -11102,6 +11121,7 @@ P&R keys, all optional. A key set at more than one level takes its value from th
 | `cts-repair-clock-inverters` | platform, run | `true` (default) runs `repair_clock_inverters` before CTS, after the `before-cts` hooks, as ORFS does: each inverter in the clock tree is cloned next to its register loads, so CTS does not buffer an inverted clock. `false` leaves it out |
 | `post-cts-setup-repair` | platform, run | `true` (default) runs `repair_timing -setup` after CTS, before the hold repair, as ORFS repairs both; `false` repairs hold only. Setup repair needs wire RC: with none, OpenROAD stops with `RSZ-0089`. See [Set wire RC](../concepts/pnr.md#set-wire-rc) |
 | `post-cts-repair` | platform, run | Margins of the post-CTS repair: `setup-margin` and `hold-margin`, in ns, at least 0. `setup-margin` goes to `repair_timing -setup`; `hold-margin` and a set `setup-margin` go to `repair_timing -hold`. Unset or 0 passes none. With `post-cts-setup-repair: false`, a `setup-margin` still goes to the hold repair. `max-buffer-percent` (0 to 100) goes to `repair_timing -hold` as `-max_buffer_percent`; unset leaves OpenROAD's default. A run overrides it field by field; `null` clears the margins. See [Repair timing after CTS](../concepts/pnr.md#repair-timing-after-cts) |
+| `setup-repair-calls` | platform, run | Positive integer, default `3`: the most `repair_timing -setup` calls each post-CTS, global-route and post-route setup repair makes. `1` makes one call, as ORFS does. See [Repeat setup repair until the margin is met](../concepts/pnr-timing.md#repeat-setup-repair-until-the-margin-is-met) |
 | `global-route-hold-repair` | platform, run | `true` is `global-route-repair: {hold-margin: 0}`; not with `global-route-repair` at the same level. On a run, `false` drops the hold repair from the platform's block, or from the default block when nothing writes one, and turns the block off when nothing is left. Default `false` |
 | `global-route-repair` | platform, run | Repair after global route; on by default. See below |
 | `global-route-antenna-repair` | platform, run | `true` (default) runs `repair_antennas -iterations 5` after the global-route repair and the `after-global-route-repair` hooks, then `check_antennas` into `grt_antennas.rpt`, as ORFS does. It inserts diodes and legalizes them. `false` leaves it out |
@@ -11842,7 +11862,7 @@ runs:
 | `pdn-config` | PDK's | Tcl that replaces the PDK's `pdn-config` |
 | `pdn` | — | Core grid in YAML; see below |
 | `placement` | Platform's | Any `placement.*` key, overriding the platform for this run |
-| `routing-layers`, `routing-layer-adjustment`, `cts-buffer`, `cts-root-buffer`, `cts-clock-nets`, `cts-latency-balancing`, `cts-repair-clock-nets`, `cts-sink-clustering`, `cts-obstruction-aware`, `cts-dont-use-cells`, `cts-repair-clock-inverters`, `floorplan-setup-repair`, `post-cts-setup-repair`, `global-route-hold-repair`, `global-route-antenna-repair`, `detailed-route-antenna-repair`, `port-buffer`, `keep-sizing-vt`, `tapcell-tcl` | Platform's | Override the platform's value for this run. See [P&R keys](#synthesis-and-physical-design-tools) |
+| `routing-layers`, `routing-layer-adjustment`, `cts-buffer`, `cts-root-buffer`, `cts-clock-nets`, `cts-latency-balancing`, `cts-repair-clock-nets`, `cts-sink-clustering`, `cts-obstruction-aware`, `cts-dont-use-cells`, `cts-repair-clock-inverters`, `floorplan-setup-repair`, `post-cts-setup-repair`, `setup-repair-calls`, `global-route-hold-repair`, `global-route-antenna-repair`, `detailed-route-antenna-repair`, `port-buffer`, `keep-sizing-vt`, `tapcell-tcl` | Platform's | Override the platform's value for this run. See [P&R keys](#synthesis-and-physical-design-tools) |
 | `global-route` | Platform's | Overrides the platform's block field by field. See [P&R keys](#synthesis-and-physical-design-tools) |
 | `post-cts-repair`, `global-route-repair`, `post-route-repair` | Platform's | Overrides the platform's block field by field; `null` turns it off, or for `post-cts-repair` clears its margins. See [Repair timing after routing](../concepts/pnr.md#repair-timing-after-routing) |
 | `mode` | `closure` | `probe` skips timing repair and the antenna repair after global route, and stops after global route. Not with `harden: true`. See [Probe a floorplan](../concepts/pnr.md#probe-a-floorplan) |

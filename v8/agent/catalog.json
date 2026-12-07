@@ -1577,6 +1577,12 @@
           "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/concepts/pnr-timing/check-and-repair-slew-at-output-ports.md"
         },
         {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/concepts/pnr-timing/#repeat-setup-repair-until-the-margin-is-met",
+          "slug": "repeat-setup-repair-until-the-margin-is-met",
+          "title": "Repeat setup repair until the margin is met",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/concepts/pnr-timing/repeat-setup-repair-until-the-margin-is-met.md"
+        },
+        {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/concepts/pnr-timing/#repair-timing-after-cts",
           "slug": "repair-timing-after-cts",
           "title": "Repair timing after CTS",
@@ -3213,6 +3219,12 @@
           "slug": "a-setup-margin-repair-reports-rsz-0062-on-a-design-with-borrowing-latches",
           "title": "A setup margin repair reports RSZ-0062 on a design with borrowing latches",
           "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/known-issues/a-setup-margin-repair-reports-rsz-0062-on-a-design-with-borrowing-latches.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/known-issues/#one-setup-repair-call-can-stop-with-endpoints-under-the-margin",
+          "slug": "one-setup-repair-call-can-stop-with-endpoints-under-the-margin",
+          "title": "One setup repair call can stop with endpoints under the margin",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/v8/agent/sections/known-issues/one-setup-repair-call-can-stop-with-endpoints-under-the-margin.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/v8/known-issues/#corners-share-one-sdc-mode-on-an-openroad-without-modes",
