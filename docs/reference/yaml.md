@@ -91,6 +91,7 @@ Project-local environment defaults belong in [`.rtl-buddy/.env`](../concepts/roo
 | `simulator-family` | Optional | `verilator`, `vcs`, `icarus`, or `xezim`; inferred from the executable when unset |
 | `wave-format` | Optional | `fst-postproc` converts VCD to FST with `vcd2fst` before `rb wave`. A missing `vcd2fst` falls back to VCD |
 | `extra-sim-timeout` | Optional, default 0 | Non-negative seconds added to each test timeout for this builder. CLI `--extra-sim-timeout` overrides it |
+| `relocatable-paths` | Optional, default `false` | Verilator only. Names project files through a link to the project root in the compile directory, so checkouts at different paths generate the same C++. See [Share C++ objects across checkouts](../concepts/tests.md#share-c-objects-across-checkouts) |
 
 `--builder-mode` selects a `builder-opts` key. A missing mode, or a missing compile or run stage, is fatal.
 
