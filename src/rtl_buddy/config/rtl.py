@@ -187,7 +187,7 @@ class RtlBuilderConfigOpts:
 class RtlBuilderConfig:
     """A `cfg-rtl-builder` entry.
 
-    `exe` is an executable name, path or candidate list (see :mod:`rtl_buddy.config.toolpath`). `simv` is the simulation executable's file name. `opts` maps a mode to its options. `simulator_family` selects backend-specific behaviour such as coverage processing. `wave_format` ``fst-postproc`` converts a VCD dump to FST via ``vcd2fst`` for `rb wave`. `extra_sim_timeout` is seconds added to every test's ``sim_timeout``.
+    `exe` is an executable name, path or candidate list (see :mod:`rtl_buddy.config.toolpath`). `simv` is the simulation executable's file name. `opts` maps a mode to its options. `simulator_family` selects backend-specific behaviour such as coverage processing. `wave_format` ``fst-postproc`` converts a VCD dump to FST via ``vcd2fst`` for `rb wave`. `extra_sim_timeout` is seconds added to every test's ``sim_timeout``. `relocatable_paths` makes a Verilator compile name project files through a link to the project root, so checkouts at different paths generate the same C++.
     """
 
     name: str
@@ -199,6 +199,7 @@ class RtlBuilderConfig:
     simulator_family: str | None = field(rename="simulator-family", default=None)
     wave_format: str | None = field(rename="wave-format", default=None)
     extra_sim_timeout: int | None = field(rename="extra-sim-timeout", default=None)
+    relocatable_paths: bool = field(rename="relocatable-paths", default=False)
     #: Anchor for relative ``builder:`` candidates, set by :meth:`set_base_dir`; not a YAML key.
     _base_dir: str | None = field(default=None, skip=True)
 
@@ -224,6 +225,10 @@ class RtlBuilderConfig:
         if exe_base.startswith("xezim"):
             return "xezim"
         return exe_base
+
+    def get_relocatable_paths(self) -> bool:
+        """Whether a Verilator compile names project files through the project link."""
+        return bool(self.relocatable_paths)
 
     def get_wave_format(self) -> str | None:
         """Return the post-sim waveform format for `rb wave` (e.g. ``"fst-postproc"``), or None."""

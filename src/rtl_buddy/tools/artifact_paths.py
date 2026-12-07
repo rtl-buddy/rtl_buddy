@@ -15,6 +15,10 @@ ARTIFACT_DIRNAME = "artefacts"
 #: Holds the compile-key-named shared build directories, under :data:`ARTIFACT_DIRNAME`.
 SHARED_BUILDS_DIRNAME = ".shared-builds"
 
+#: A link to the project root in a compile work dir. Under ``relocatable-paths`` a Verilator
+#: compile names project files through it, so the generated C++ is the same in every checkout.
+PROJECT_LINK_NAME = ".rb-root"
+
 #: Holds one subdirectory per ``--run-tag``, under :data:`ARTIFACT_DIRNAME`. A tagged run's
 #: whole artefact tree moves to ``artefacts/.runs/<tag>/``. It is a dot directory because
 #: readers of the artefact tree skip dot names; a tag beside the per-test directories
@@ -353,6 +357,37 @@ def test_artifact_dir(
     if run_id is not None:
         artifact_dir /= f"run-{run_id:04d}"
     return artifact_dir
+
+
+def link_relative_path(path: str, roots: Iterable[str]) -> str | None:
+    """``path`` spelled through :data:`PROJECT_LINK_NAME`, or None outside every root.
+
+    ``roots`` are spellings of the project root. ``path`` is judged as written, then by
+    its realpath, so a file reached through another spelling of the root still counts.
+    """
+    if not os.path.isabs(path):
+        return None
+    for candidate in (os.path.normpath(path), os.path.realpath(path)):
+        for root in roots:
+            if candidate == root:
+                return PROJECT_LINK_NAME
+            if candidate.startswith(root.rstrip(os.sep) + os.sep):
+                return os.path.join(PROJECT_LINK_NAME, os.path.relpath(candidate, root))
+    return None
+
+
+def delinked_path(spelling: str, project_root: str) -> str:
+    """``spelling`` with a leading :data:`PROJECT_LINK_NAME` replaced by ``project_root``.
+
+    For a path a tool recorded relative to the compile work dir. Any other spelling is
+    returned unchanged.
+    """
+    if spelling == PROJECT_LINK_NAME:
+        return project_root
+    prefix = PROJECT_LINK_NAME + "/"
+    if spelling.startswith(prefix):
+        return os.path.normpath(os.path.join(project_root, spelling[len(prefix) :]))
+    return spelling
 
 
 def test_build_dir_name(test_name: str) -> str:

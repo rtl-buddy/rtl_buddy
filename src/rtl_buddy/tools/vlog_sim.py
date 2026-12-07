@@ -30,7 +30,7 @@ from ..hooks import exec_hook_script, report_hook_failure
 from ..seed_mode import SeedMode
 from ..config.rtl import expand_compile_opts
 
-from .vlog_filelist import VlogFilelist
+from .vlog_filelist import VlogFilelist, quote_filelist_path
 from .vlog_post import VlogPost
 from .vlog_post import UvmVlogPost
 from .vlog_post import describe_sim_exit, grade_sim_exit
@@ -42,10 +42,13 @@ from .artifact_paths import (
     COV_REPORT_DIR_PATTERNS,
     COV_REPORT_FILE_PATTERNS,
     DISPATCH_OUTPUT_PATTERNS,
+    PROJECT_LINK_NAME,
     RESULT_JSON_NAME,
     SHARED_BUILDS_DIRNAME,
     atomic_tmp_name,
     atomic_tmp_patterns,
+    delinked_path,
+    link_relative_path,
     run_artifact_root,
     shared_build_dir,
     shared_build_namespace,
@@ -64,7 +67,7 @@ from ..dispatch.base import (
     BUILD_PHASE_FULL,
     BUILD_PHASE_VERILATE,
 )
-from ..errors import FatalRtlBuddyError
+from ..errors import FatalRtlBuddyError, FilelistError
 from ..logging_utils import (
     DEFAULT_FILE_LOG,
     log_console_event,
@@ -153,6 +156,8 @@ COMPILE_RETRY_TRANSCRIPT_NAME = "compile.retry.log"
 # Names of a test's other artefact outputs. The shared-build stamp uses them to exclude
 # rtl_buddy's own outputs from a directory listing.
 FILELIST_NAME = "run.f"
+# `run.f` with project paths named through the project link, under `relocatable-paths`.
+PORTABLE_FILELIST_NAME = "run.link.f"
 TEST_LOG_NAME = "test.log"
 TEST_ERR_NAME = "test.err"
 TEST_RANDSEED_NAME = "test.randseed"
@@ -649,6 +654,7 @@ VERILATION_RECORD_NAME = ".rb-verilation.json"
 # Each entry comes from the constant its writer uses.
 _MANAGED_OUTPUT_FILE_PATTERNS = (
     FILELIST_NAME,
+    PORTABLE_FILELIST_NAME,
     COMPILE_TRANSCRIPT_NAME,
     COMPILE_RETRY_TRANSCRIPT_NAME,
     TEST_LOG_NAME,
@@ -1001,6 +1007,69 @@ def _relativise_paths(text: str, root: str) -> str:
         return os.curdir
     prefix = root if root.endswith(os.sep) else root + os.sep
     return text.replace(prefix, "")
+
+
+# Compile-line options whose value is an input path, rewritten under `relocatable-paths`.
+_RELOCATABLE_VALUE_OPTIONS = frozenset({"-f", "-F", "-v", "-y"})
+# Bare compile-line inputs whose name Verilator can write into the generated C++.
+_RELOCATABLE_SOURCE_SUFFIXES = (".v", ".sv", ".vh", ".svh", ".vlt")
+
+
+def _relocated_filelist_line(line: str, roots) -> str:
+    """A ``run.f`` line with an in-root path named through the project link.
+
+    Defines, suffix lists, relative paths and paths outside ``roots`` stay as written.
+    """
+    match = _FILELIST_OPTION_RE.match(line)
+    option = (match.group(1) or "") if match else ""
+    if option.startswith(("+define+", "+libext+")):
+        return line
+    entry = match.group(2) if match else line
+    if entry.startswith('"') and entry.endswith('"'):
+        try:
+            parsed = shlex.split(entry)
+        except ValueError:
+            return line
+        if len(parsed) != 1:
+            return line
+        entry = parsed[0]
+    relocated = link_relative_path(entry, roots)
+    if relocated is None:
+        return line
+    return f"{option}{quote_filelist_path(relocated)}"
+
+
+def _relocated_argv(argv, roots, filelist_path, portable_filelist_path):
+    """``argv`` with its in-root input paths named through the project link.
+
+    Rewrites the values of ``-f``/``-F``/``-v``/``-y``, each ``+incdir+`` directory and
+    bare HDL or ``.vlt`` sources, and points ``-f filelist_path`` at the portable copy.
+    Output options (``--Mdir``, ``-o``) and every other token stay as written.
+    """
+    rewritten = []
+    pending = None
+    for token in argv:
+        if pending is not None:
+            if pending == "-f" and token == filelist_path:
+                token = portable_filelist_path
+            elif pending in _RELOCATABLE_VALUE_OPTIONS:
+                token = link_relative_path(token, roots) or token
+            rewritten.append(token)
+            pending = None
+            continue
+        if token in _RELOCATABLE_VALUE_OPTIONS or token in _CMD_OUTPUT_OPTIONS:
+            pending = token
+        elif token.startswith(_INCDIR_OPTION):
+            dirs = token[len(_INCDIR_OPTION) :].split("+")
+            token = _INCDIR_OPTION + "+".join(
+                link_relative_path(d, roots) or d for d in dirs
+            )
+        elif token.endswith(_RELOCATABLE_SOURCE_SUFFIXES) and not token.startswith(
+            ("-", "+")
+        ):
+            token = link_relative_path(token, roots) or token
+        rewritten.append(token)
+    return rewritten
 
 
 # One content hash per (path, size, mtime_ns) per process. Lock-guarded because build
@@ -1758,6 +1827,9 @@ class _CompilePlan:
     top_flags: list = field(default_factory=list)
     plusdefines: list = field(default_factory=list)
     is_verilator: bool = False
+    # `relocatable-paths` applies: the builder reads the portable filelist and names
+    # project files through the project link in the compile work dir.
+    relocatable: bool = False
     # None unless share_build is on and the family supports sharing.
     key_cmd: list | None = None
     fingerprint: dict | None = None
@@ -3304,7 +3376,10 @@ class VlogSim:
         )
         if not depend_files:
             return None
-        filelist_path = os.path.realpath(self._get_filelist_path())
+        own_filelists = {
+            os.path.realpath(self._get_filelist_path()),
+            os.path.realpath(self._portable_filelist_path(compile_cwd)),
+        }
         seen: dict[str, None] = {}
         for depend_file in depend_files:
             try:
@@ -3320,8 +3395,14 @@ class VlogSim:
                 )
                 return None
             for prerequisite in parse_depend_prerequisites(text):
-                declared = os.path.normpath(os.path.join(compile_cwd, prerequisite))
-                if os.path.realpath(declared) != filelist_path:
+                # A name through the project link (`relocatable-paths`) is stored as the
+                # in-root path, as an absolute compile would have named it.
+                declared = os.path.normpath(
+                    os.path.join(
+                        compile_cwd, delinked_path(prerequisite, self._project_root)
+                    )
+                )
+                if os.path.realpath(declared) not in own_filelists:
                     seen.setdefault(declared, None)
         # Sorted by the stored spelling, not the absolute path: in cache mode project
         # paths sort relative and toolchain headers absolute, and the list is compared
@@ -3657,6 +3738,12 @@ class VlogSim:
         self._write_filelist(
             filelist_path
         )  # raises FilelistError on a bad path; caught by TestRunner
+        relocatable = (
+            is_verilator
+            and getattr(rtl_builder_cfg, "get_relocatable_paths", lambda: False)()
+        )
+        if relocatable:
+            self._prepare_project_link(compile_work_dir, filelist_path)
 
         plan = _CompilePlan(
             compile_work_dir=compile_work_dir,
@@ -3668,6 +3755,7 @@ class VlogSim:
             top_flags=top_flags,
             plusdefines=plusdefines,
             is_verilator=is_verilator,
+            relocatable=relocatable,
             # The group is the resolved output path the compile writes: the
             # single-writer resource the pool must not hand to two workers.
             # For verilator/icarus the output is under the per-test compile dir, so
@@ -4130,7 +4218,63 @@ class VlogSim:
             if not quiet and filelist_path != plan.filelist_path:
                 shutil.copyfile(plan.filelist_path, filelist_path)
         run_cmd += ["-f", filelist_path]
+        if plan.relocatable:
+            run_cmd = _relocated_argv(
+                run_cmd,
+                self._project_link_roots(),
+                plan.filelist_path,
+                self._portable_filelist_path(plan.compile_work_dir),
+            )
         return run_cmd
+
+    def _project_link_roots(self):
+        """Spellings of the project root that :func:`link_relative_path` matches."""
+        roots = [self._project_root]
+        get_project_rootdir = getattr(self.root_cfg, "get_project_rootdir", None)
+        try:
+            declared = get_project_rootdir() if get_project_rootdir else None
+        except FatalRtlBuddyError:
+            declared = None
+        if isinstance(declared, str) and declared:
+            declared = os.path.abspath(declared)
+            if declared not in roots:
+                roots.append(declared)
+        return roots
+
+    @staticmethod
+    def _portable_filelist_path(compile_work_dir):
+        return str(Path(compile_work_dir) / PORTABLE_FILELIST_NAME)
+
+    def _prepare_project_link(self, compile_work_dir, filelist_path):
+        """Link the project root into ``compile_work_dir`` and write the portable
+        filelist beside ``filelist_path``.
+
+        Both are replaced atomically, since concurrent array elements share the
+        compile work dir. Raises FilelistError when something other than a link holds
+        the link's name.
+        """
+        link = Path(compile_work_dir) / PROJECT_LINK_NAME
+        target = self._project_root
+        if not (link.is_symlink() and os.readlink(link) == target):
+            if link.exists() and not link.is_symlink():
+                raise FilelistError(
+                    f"{link} is not a link to the project root; remove it to compile "
+                    "with relocatable-paths"
+                )
+            tmp_link = Path(compile_work_dir) / atomic_tmp_name(PROJECT_LINK_NAME)
+            os.symlink(target, tmp_link)
+            os.replace(tmp_link, link)
+        roots = self._project_link_roots()
+        with open(filelist_path) as filelist_fp:
+            lines = [
+                raw
+                if raw.lstrip().startswith("//") or not raw.strip()
+                else _relocated_filelist_line(raw.strip(), roots) + "\n"
+                for raw in filelist_fp
+            ]
+        self._replace_text(
+            self._portable_filelist_path(compile_work_dir), "".join(lines)
+        )
 
     def _compile_argv(self, plan, *, quiet=False):
         """:meth:`_compile_argv_base`, rewritten for this job's phase.
