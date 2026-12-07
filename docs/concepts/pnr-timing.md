@@ -272,41 +272,18 @@ Each output net then ends at a buffer input with a Liberty limit, which placemen
 
 ## Repeat setup repair until the margin is met
 
-Each setup repair after CTS, after global route and in each post-route round makes up to `setup-repair-calls` calls of `repair_timing -setup` (default 3), because one call can stop with endpoints still under its margin that another call repairs ([Known Issues](../known-issues.md#one-setup-repair-call-can-stop-with-endpoints-under-the-margin)).
+Each setup repair after CTS, after global route and in each post-route round calls `repair_timing -setup` up to `setup-repair-calls` times (default 3), because one call can stop with endpoints still under its margin ([Known Issues](../known-issues.md#one-setup-repair-call-can-stop-with-endpoints-under-the-margin)). rb calls again while endpoints remain under the setup margin, or under 0 without one, and the call before left fewer of them or raised the worst setup slack by more than 1 ps. Hold repair runs once, after the last setup call. The floorplan's setup repair makes one call.
 
-1. Before the first call and after each, rb counts the endpoints whose setup slack is under the margin and finds the worst setup slack.
-2. It calls again while endpoints remain under the margin and the call before made progress: it left fewer of them, or raised the worst setup slack by more than 1 ps.
-3. It stops when none remain, when a call made no progress, or after `setup-repair-calls` calls.
-
-- The margin is the block's `setup-margin`, or 0 without one, so a repair without a margin repeats while endpoints with negative slack remain.
-- A repair that meets its margin in one call makes no further call.
-- Hold repair runs once, after the last setup call, and still passes the setup margin.
-- The floorplan's sizing-only setup repair makes one call.
-- With a margin above 0, borrowing latches stay under it ([Known Issues](../known-issues.md#a-setup-margin-repair-reports-rsz-0062-on-a-design-with-borrowing-latches)); they count, and the repeat stops once calls stop making progress.
-
-`pnr.log` shows each count, indented under the repair's step. A repair that stops with endpoints left says why:
-
-```text
->>> Global-route repair: repair_timing -setup -setup_margin 40 (setup margin 0.04 ns in Liberty time unit 1ps)
->>>   Global-route repair: before setup repair: 512 endpoint(s) under the setup margin of 40.000 ps, worst setup slack -180.000 ps
->>>   Global-route repair: after setup repair call 1 of at most 3: 96 endpoint(s) under the setup margin of 40.000 ps, worst setup slack -12.500 ps
->>> Global-route repair: repair_timing -setup -setup_margin 40 (setup repair call 2 of at most 3)
->>>   Global-route repair: after setup repair call 2 of at most 3: 96 endpoint(s) under the setup margin of 40.000 ps, worst setup slack -12.500 ps
->>>   Global-route repair: setup repair stops: call 2 lowered neither the count nor the worst setup slack
-```
-
-A run that writes [`progress.jsonl`](pnr-runs.md#keep-stage-checkpoints) records each count as a `setup_repair` event with `stage`, `round` (post-route rounds only), `call` (0 before the first call), `calls`, `margin_ps`, `endpoints_under_margin`, `wns_setup_ps` and, on the last one, `stop`:
+`pnr.log` shows the count before and after each call and why a repair stopped with endpoints left. [`progress.jsonl`](pnr-runs.md#keep-stage-checkpoints) records each count as a `setup_repair` event, and the last one of a repair carries `stop`:
 
 | `stop` | The repair stopped because |
 |---|---|
 | `margin_met` | no endpoint is under the margin |
 | `no_progress` | the last call lowered neither the count nor the worst setup slack |
 | `max_calls` | it made `setup-repair-calls` calls; raise the value if the count still fell |
-| `not_counted` | the count after the last call failed; `endpoints_under_margin` and `wns_setup_ps` are `null` |
+| `not_counted` | the count after the last call failed |
 
-Set `setup-repair-calls: 1` on the platform or run for one call per repair, as ORFS makes.
-
-Above 1, the post-CTS, global-route and post-route repair scripts differ from those of one call, and the [config digest](pnr-hierarchy.md#harden-a-block) of a hardened block names the value. A run or abstract made with one call then reads as changed: a resume is refused and the abstract is stale. Set `setup-repair-calls: 1` to keep them, or pass [`--accept-change script`](pnr-runs.md#accept-a-change-on-resume) to resume the run and `--accept-stale` to use the abstract as it is.
+`setup-repair-calls: 1` makes one call per repair, as ORFS does. Above 1 the repair scripts differ and the [config digest](pnr-hierarchy.md#harden-a-block) of a hardened block names the value, so a run or abstract made with one call reads as changed: resume the run with [`--accept-change script`](pnr-runs.md#accept-a-change-on-resume), and harden the block again or pass `--accept-stale`.
 
 ## Repair timing after CTS
 

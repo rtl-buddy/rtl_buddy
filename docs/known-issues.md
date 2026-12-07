@@ -281,12 +281,7 @@ A borrowing latch has setup slack of 0, so a positive `setup-margin` counts it a
 
 ## One setup repair call can stop with endpoints under the margin
 
-On OpenROAD 26Q4, `repair_timing -setup` ends a pass after its first 1,000 iterations when two checks 100 iterations apart each show total negative slack improving by less than 0.01 % of the pass's starting value. Total negative slack counts slack below zero, not below the setup margin, so:
-
-- once it reaches zero, the call stops with endpoints between zero and the margin left;
-- before that, iterations on endpoints that earlier fixes already lifted above zero count as no progress, and the call can stop with negative endpoints left.
-
-A further call starts its count again and repairs them. ORFS makes one call; `rb pnr` repeats each setup repair while endpoints remain under the margin and the call made progress, up to `setup-repair-calls` (default 3). See [Repeat setup repair until the margin is met](concepts/pnr-timing.md#repeat-setup-repair-until-the-margin-is-met). The default returns to one call once the supported OpenROAD versions finish a margin in one call (rtl-buddy/rtl_buddy#1161).
+On OpenROAD 26Q4, `repair_timing -setup` stops a pass when total negative slack improves too slowly. That measure counts slack below zero, not below the setup margin, and counts work on endpoints that earlier fixes already lifted as no progress, so a call can stop with endpoints left that a further call repairs. ORFS makes one call; `rb pnr` repeats each setup repair up to `setup-repair-calls` times (default 3). Set `setup-repair-calls: 1` for one call. The default returns to 1 once the supported OpenROAD versions finish a margin in one call (rtl-buddy/rtl_buddy#1161). [Repeat setup repair until the margin is met](concepts/pnr-timing.md#repeat-setup-repair-until-the-margin-is-met)
 
 ## Corners share one SDC mode on an OpenROAD without modes
 
