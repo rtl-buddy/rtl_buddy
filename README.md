@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/rtl-buddy/rtl_buddy/docs/readme-hero/src/rtl_buddy/hub/assets/rtl-buddy-mascot-240.png" width="180" alt="RTL Buddy mascot: a robot climbing a trail of passing checks">
+  <img src="https://raw.githubusercontent.com/rtl-buddy/rtl_buddy/main/src/rtl_buddy/hub/assets/rtl-buddy-mascot-240.png" width="180" alt="RTL Buddy mascot: a robot climbing a trail of passing checks">
 </p>
 
 <h1 align="center">RTL Buddy</h1>
@@ -27,7 +27,7 @@
 RTL Buddy is one command-line tool for the whole journey of a Verilog or SystemVerilog design. Describe your tests, tools and build settings in YAML and keep them in version control beside your RTL. Every run is repeatable, on your laptop or in CI. Your coding agent uses the same commands and reads the same results, so it can do the legwork while you review the changes. RTL Buddy works with open-source tools such as Verilator, Yosys and OpenROAD, and with VCS.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/rtl-buddy/rtl_buddy/docs/readme-hero/static/img/readme/coverage.svg" width="100%" alt="RTL Buddy takes a design from architecture through verification and implementation to GDS, driven by you or your coding agent through YAML configs and the rb CLI.">
+  <img src="https://raw.githubusercontent.com/rtl-buddy/rtl_buddy/main/static/img/readme/coverage.svg" width="100%" alt="RTL Buddy takes a design from architecture through verification and implementation to GDS, driven by you or your coding agent through YAML configs and the rb CLI.">
 </p>
 
 ## What you can do
