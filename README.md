@@ -32,26 +32,24 @@ RTL Buddy is one command-line tool for the whole journey of a Verilog or SystemV
 
 ## What you can do
 
-**Architect.** Link each item in your specification to the design and to the tests and proofs that cover it. Record design-space experiments so you can compare results and rerun the settings behind them. [Spec traceability](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/spec-traceability/) · [Design-space exploration](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/xplr/)
+**Architect.** [Trace each item in your specification](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/spec-traceability/) to the design and to the tests and proofs that cover it. [Record design-space experiments](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/xplr/) so you can compare results and rerun the settings behind them.
 
-**Verify.** Run one test or a randomized regression on Verilator, Icarus Verilog or VCS, with cocotb tests in the same flow. Merge coverage, prove properties with SymbiYosys, lint clock-domain crossings, and score your test suite with mutation testing. [Tests](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/tests/) · [Regressions](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/regressions/) · [Formal](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/fpv/)
+**Verify.** Run [one test](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/tests/) or a [randomized regression](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/regressions/) on Verilator, Icarus Verilog or VCS, with [cocotb tests](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/cocotb/) in the same flow. [Merge coverage](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/coverage/), [prove properties](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/fpv/) with SymbiYosys, lint clock-domain crossings, and score your test suite with [mutation testing](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/mut/).
 
-**Implement.** Synthesize with Yosys, place and route with OpenROAD, analyze power, and run DRC and LVS sign-off with KLayout, Magic and Netgen. Or build for an FPGA. [Synthesis](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/synthesis/) · [Place-and-route](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/pnr/) · [Sign-off](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/signoff/)
+**Implement.** [Synthesize](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/synthesis/) with Yosys, [place and route](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/pnr/) with OpenROAD, [analyze power](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/power/), and run [DRC and LVS sign-off](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/signoff/) with KLayout, Magic and Netgen. Or [build for an FPGA](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/fpga/).
 
-**See it.** Open waveforms in Surfer and see live signal values in your editor. Browse hierarchy diagrams, the design graph, coverage and physical metrics, and profile AXI traffic. [GUI features](https://rtl-buddy.github.io/rtl_buddy/latest/gui-features/)
+**See it.** Open [waveforms](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/wave/) in Surfer and see live signal values in your editor. Browse [hierarchy diagrams](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/hier/) and the [design graph](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/graph/), and [profile AXI traffic](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/axi-profile/). The [GUI features](https://rtl-buddy.github.io/rtl_buddy/latest/gui-features/) page shows them all.
 
-**Tape out.** Follow an example chip from RTL through every check it needs before you submit it to a wafer.space shuttle. [Tape out on wafer.space](https://rtl-buddy.github.io/rtl_buddy/latest/wafer-space/)
+**Tape out.** Follow an example chip from RTL through every check it needs before you [submit it to a wafer.space shuttle](https://rtl-buddy.github.io/rtl_buddy/latest/wafer-space/).
 
 ## Built for agents
 
-Give your coding agent a design brief and let it work through RTL, tests, synthesis, place-and-route and sign-off. RTL Buddy gives it what it needs to stay on the road:
+Give your coding agent a [design brief](https://rtl-buddy.github.io/rtl_buddy/latest/agents/#start-from-a-design-brief) and let it work through RTL, tests, synthesis, place-and-route and sign-off. RTL Buddy gives it what it needs to stay on the road:
 
-- **Bundled skills** for Claude Code and Codex, matched to your installed version: `rb skill install`.
-- **Machine-readable results**: pass `--machine` for JSON results and JSONL logs.
-- **Docs offline**: `rb docs list` and `rb docs show`, plus an [`llms.txt`](https://rtl-buddy.github.io/rtl_buddy/llms.txt) index for each release.
-- **Tool readiness**: `rb tool-check` reports which commands are ready and which tools are missing.
-
-[Agent workflows](https://rtl-buddy.github.io/rtl_buddy/latest/agents/)
+- [Bundled skills](https://rtl-buddy.github.io/rtl_buddy/latest/agents/#bundled-agent-skills) for Claude Code and Codex, matched to your installed version.
+- [Machine-readable results](https://rtl-buddy.github.io/rtl_buddy/latest/agents/#machine-mode): JSON results and JSONL logs with `--machine`.
+- [Docs for the installed version](https://rtl-buddy.github.io/rtl_buddy/latest/agents/#local-docs-access) through `rb docs`, plus an [`llms.txt`](https://rtl-buddy.github.io/rtl_buddy/llms.txt) index for each release.
+- A [tool check](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/tool-check/) that reports which commands are ready and which tools are missing.
 
 ## Install
 
