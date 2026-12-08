@@ -1,95 +1,76 @@
-# `rtl_buddy`
+<p align="center">
+  <img src="https://raw.githubusercontent.com/rtl-buddy/rtl_buddy/docs/readme-hero/src/rtl_buddy/hub/assets/rtl-buddy-mascot-240.png" width="180" alt="RTL Buddy mascot: a robot climbing a trail of passing checks">
+</p>
 
-[![PyPI](https://img.shields.io/pypi/v/rtl_buddy)](https://pypi.org/project/rtl_buddy/)
-[![Python](https://img.shields.io/pypi/pyversions/rtl_buddy)](https://pypi.org/project/rtl_buddy/)
-[![License](https://img.shields.io/badge/license-BSD--3--Clause-blue)](LICENSE)
-[![Docs](https://img.shields.io/badge/docs-rtl--buddy.github.io-blue)](https://rtl-buddy.github.io/rtl_buddy/)
+<h1 align="center">RTL Buddy</h1>
 
-`rtl_buddy` is a Python CLI for Verilog and SystemVerilog RTL design and verification. It drives the tools your project already uses from YAML configuration, with a consistent interface for humans, CI, and AI agents.
+<p align="center">
+  <b>The paved road for agent-driven digital design.</b><br>
+  From architecture to GDS.
+</p>
 
-It covers simulation and randomized regressions, filelist generation, synthesis, place-and-route, sign-off, power analysis, formal property verification, mutation testing, waveform viewing, hierarchy rendering, AXI profiling, and spec traceability.
+<p align="center">
+  <a href="https://pypi.org/project/rtl_buddy/"><img src="https://img.shields.io/pypi/v/rtl_buddy" alt="PyPI"></a>
+  <a href="https://pypi.org/project/rtl_buddy/"><img src="https://img.shields.io/pypi/pyversions/rtl_buddy" alt="Python"></a>
+  <a href="https://github.com/rtl-buddy/rtl_buddy/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-BSD--3--Clause-blue" alt="License"></a>
+  <a href="https://rtl-buddy.github.io/rtl_buddy/"><img src="https://img.shields.io/badge/docs-rtl--buddy.github.io-blue" alt="Docs"></a>
+</p>
 
-To see what each of those produces before installing anything, take the **[Tour](https://rtl-buddy.github.io/rtl_buddy/latest/tour/)**: every command on it ran unchanged against the [project template](https://github.com/rtl-buddy/rtl-buddy-project-template), and every table and image is that run's real output.
+<p align="center">
+  <a href="https://rtl-buddy.github.io/rtl_buddy/"><b>Docs</b></a> ·
+  <a href="https://rtl-buddy.github.io/rtl_buddy/latest/tour/"><b>Tour</b></a> ·
+  <a href="https://rtl-buddy.github.io/rtl_buddy/latest/quickstart/"><b>Quick Start</b></a> ·
+  <a href="https://github.com/rtl-buddy/rtl-buddy-project-template"><b>Project Template</b></a> ·
+  <a href="https://rtl-buddy.github.io/rtl_buddy/latest/wafer-space/"><b>wafer.space example</b></a>
+</p>
 
-```bash
-uv run rb test basic
-uv run rb test smoke --repeat 20
-uv run rb regression
-uv run rb regression --coverage-merge
-uv run rb synth -c synth/sandbox/synth.yaml
-uv run rb fpv -c fpv/sandbox/fpv.yaml
-uv run rb wave basic
-uv run rb axi-profile run basic
-uv run rb tool-check
-```
+RTL Buddy is one command-line tool for the whole journey of a Verilog or SystemVerilog design. Describe your tests, tools and build settings in YAML and keep them in version control beside your RTL. Every run is repeatable, on your laptop or in CI. Your coding agent uses the same commands and reads the same results, so it can do the legwork while you review the changes. RTL Buddy works with open-source tools such as Verilator, Yosys and OpenROAD, and with VCS.
 
-## Why `rtl_buddy`
+<p align="center">
+  <img src="https://raw.githubusercontent.com/rtl-buddy/rtl_buddy/docs/readme-hero/static/img/readme/coverage.svg" width="100%" alt="RTL Buddy takes a design from architecture through verification and implementation to GDS, driven by you or your coding agent through YAML configs and the rb CLI.">
+</p>
 
-- Run one test or a full regression from YAML instead of ad hoc shell scripts.
-- Keep simulator invocation, seeds, logs, and result handling consistent across runs.
-- Define filelists once in project models.
-- Add sweep and preprocessing hooks without rewriting the main flow.
-- Export JSONL logs and JSON results for CI and agent workflows.
+## What you can do
 
-## Features
+**Architect.** Link each item in your specification to the design and to the tests and proofs that cover it. Record design-space experiments so you can compare results and rerun the settings behind them. [Spec traceability](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/spec-traceability/) · [Design-space exploration](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/xplr/)
 
-- **Tests and regressions** (`rb test`, `rb randtest`, `rb regression`): one CLI across Verilator, Icarus Verilog, and VCS, with new-seed, repeat, and replay support. cocotb tests run through the same flow.
-- **Configuration**: suites, regressions, platforms, builders, and models in YAML. `rb filelist` generates simulator-ready filelists from `models.yaml`.
-- **Elaboration** (`rb elab`, `rb elab-regression`): parse, type-check, and elaborate `models.yaml` filelists with pyslang, without building a simulator.
-- **Synthesis** (`rb synth`): Yosys from `synth.yaml`, with optional Liberty mapping, effort levels, synthesis regressions, and the yosys-slang frontend. OpenROAD is an alternative backend.
-- **Place-and-route** (`rb pnr`): OpenROAD flow from the post-synthesis netlist to routed DEF, netlist, SDC, and timing/DRC reports, with pad rings and GDS stream-out with seal ring and metal fill.
-- **Sign-off** (`rb signoff`): KLayout DRC, antenna and density decks, Magic DRC, Magic-and-Netgen LVS, and external acceptance checks on a routed layout.
-- **Power analysis** (`rb power`, `rb power-regression`): OpenROAD `report_power` with static, synthetic, or SAIF/VCD activity. `rb saif` converts FST/VCD to SAIF.
-- **Formal verification** (`rb fpv`, `rb fpv-regression`): SymbiYosys proofs with pinned solvers. `rb wave-fpv` opens a failed proof's counterexample.
-- **Mutation testing** (`rb mut`): scores a verification suite by mutating a design and checking whether an FPV proof or simulation oracle kills each mutant. Uses the optional [rtl-buddy-xeno](https://github.com/rtl-buddy/rtl-buddy-xeno) engine.
-- **Waveforms** (`rb wave`): opens [Surfer](https://surfer-project.org/) with live signal values annotated in your editor over WCP.
-- **Hierarchy** (`rb hier`, `rb hier-query`, `rb hier-regression`): module hierarchy diagrams and queries through [rtl-buddy-view](https://github.com/rtl-buddy/rtl-buddy-view), with optional clock-domain annotations.
-- **AXI profiling** (`rb axi-profile`): discover AXI bundles, emit a bind-style monitor, turn a test's FST into `axi-perf.json` and per-transaction Parquet, and open a marimo notebook.
-- **Coordination hub** (`rb hub`): a broker between the rtl-buddy-view SPA, Surfer, and editor adapters. Serves graph (`/gph`), coverage (`/cov`), and physical-metrics (`/phy`) panes.
-- **Physical metrics** (`rb phys`): per-module gate count and area, per-instance power, and a run listing from the merged synthesis and power model.
-- **Spec traceability** (`rb spec`): trace `specs.yaml` items to models and tests.
-- **Tool check** (`rb tool-check`): reports which `rb` subcommands are ready and which are blocked on missing or out-of-version tools.
-- **Coverage**: collect, merge, summarize, and export Verilator coverage.
-- **Hooks**: sweep generation and test preprocessing scripts.
-- **Verible** (`rb verible`): lint, syntax, format, and preprocessor commands, plus `verible.filelist` generation.
-- **Output for humans and machines**: Rich console output, and JSONL logs plus JSON results with `--machine`.
+**Verify.** Run one test or a randomized regression on Verilator, Icarus Verilog or VCS, with cocotb tests in the same flow. Merge coverage, prove properties with SymbiYosys, lint clock-domain crossings, and score your test suite with mutation testing. [Tests](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/tests/) · [Regressions](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/regressions/) · [Formal](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/fpv/)
 
-## Installation
+**Implement.** Synthesize with Yosys, place and route with OpenROAD, analyze power, and run DRC and LVS sign-off with KLayout, Magic and Netgen. Or build for an FPGA. [Synthesis](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/synthesis/) · [Place-and-route](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/pnr/) · [Sign-off](https://rtl-buddy.github.io/rtl_buddy/latest/concepts/signoff/)
 
-`rtl_buddy` is on [PyPI](https://pypi.org/project/rtl_buddy/). It needs Python 3.11 or newer and `uv`:
+**See it.** Open waveforms in Surfer and see live signal values in your editor. Browse hierarchy diagrams, the design graph, coverage and physical metrics, and profile AXI traffic. [GUI features](https://rtl-buddy.github.io/rtl_buddy/latest/gui-features/)
+
+**Tape out.** Follow an example chip from RTL through every check it needs before you submit it to a wafer.space shuttle. [Tape out on wafer.space](https://rtl-buddy.github.io/rtl_buddy/latest/wafer-space/)
+
+## Built for agents
+
+Give your coding agent a design brief and let it work through RTL, tests, synthesis, place-and-route and sign-off. RTL Buddy gives it what it needs to stay on the road:
+
+- **Bundled skills** for Claude Code and Codex, matched to your installed version: `rb skill install`.
+- **Machine-readable results**: pass `--machine` for JSON results and JSONL logs.
+- **Docs offline**: `rb docs list` and `rb docs show`, plus an [`llms.txt`](https://rtl-buddy.github.io/rtl_buddy/llms.txt) index for each release.
+- **Tool readiness**: `rb tool-check` reports which commands are ready and which tools are missing.
+
+[Agent workflows](https://rtl-buddy.github.io/rtl_buddy/latest/agents/)
+
+## Install
+
+RTL Buddy needs Python 3.11 or newer and [uv](https://docs.astral.sh/uv/):
 
 ```bash
 uv add rtl_buddy
 ```
 
-External tools depend on the commands you use. `rb test` needs a simulator, `rb synth` needs the [rtl-buddy/yosys fork](https://github.com/rtl-buddy/yosys), `rb pnr` and `rb power` need OpenROAD, `rb signoff` needs KLayout, Magic and Netgen, `rb fpv` needs [SymbiYosys](https://github.com/YosysHQ/sby) and an SMT solver, `rb hier` needs [rtl-buddy-view](https://github.com/rtl-buddy/rtl-buddy-view), and `rb wave` needs the [rtl-buddy/surfer fork](https://github.com/rtl-buddy/surfer). The [installation page](https://rtl-buddy.github.io/rtl_buddy/latest/install/) has the full feature-to-tool matrix.
-
-To develop `rtl_buddy` itself, install the `dev` group:
-
-```bash
-uv sync --group dev
-npm ci                    # documentation builds only
-uv run ruff check
-uv run ruff format --check
-uv run pytest
-```
-
-## Quick start
-
-The [rtl-buddy project template](https://github.com/rtl-buddy/rtl-buddy-project-template) is a ready-to-run project with example designs, tests, and `rtl_buddy` integration. In a project:
-
-```bash
-uv run rb test basic      # run a single test
-uv run rb regression      # run the full regression
-uv run rb synth -c synth/sandbox/synth.yaml
-```
-
-See the [Quick Start guide](https://rtl-buddy.github.io/rtl_buddy/latest/quickstart/).
-
-Artefacts go under `artefacts/{sanitized_test_name}/`. A single run writes `test.log`, `test.err`, `test.randseed`, and `coverage.dat` there. Repeated runs write to `artefacts/{sanitized_test_name}/run-0001/` and so on, and the three top-level `test.*` files are symlinks to the latest run.
+Install the external tools for the workflows you use, when you need them. The [installation page](https://rtl-buddy.github.io/rtl_buddy/latest/install/) lists the tools each workflow needs. To start a new design, follow the [Quick Start](https://rtl-buddy.github.io/rtl_buddy/latest/quickstart/) to create a project from the [Project Template](https://github.com/rtl-buddy/rtl-buddy-project-template).
 
 ## Documentation
 
-Full documentation: **[rtl-buddy.github.io/rtl_buddy](https://rtl-buddy.github.io/rtl_buddy/)**. Start with the [Tour](https://rtl-buddy.github.io/rtl_buddy/latest/tour/) for real output of every workflow, then [Installation](https://rtl-buddy.github.io/rtl_buddy/latest/install/) and the [Quick Start](https://rtl-buddy.github.io/rtl_buddy/latest/quickstart/). The [agent index](https://rtl-buddy.github.io/rtl_buddy/llms.txt) links to the latest release’s Markdown pages and JSON catalog. Each numbered version also publishes its own `llms.txt` and `agent/catalog.json`. Offline, use `rb docs list` and `rb docs show`.
+The full documentation is at **[rtl-buddy.github.io/rtl_buddy](https://rtl-buddy.github.io/rtl_buddy/)**. Start with the [Tour](https://rtl-buddy.github.io/rtl_buddy/latest/tour/) to see real output from every workflow. Known limitations are on the [known issues page](https://rtl-buddy.github.io/rtl_buddy/latest/known-issues/).
 
-Known limitations are on the [known issues page](https://rtl-buddy.github.io/rtl_buddy/latest/known-issues/).
+## Contributing
+
+See [Contributing](https://rtl-buddy.github.io/rtl_buddy/latest/CONTRIBUTING/) for setup, guidelines and the checks to run.
+
+## License
+
+RTL Buddy is released under the [BSD 3-Clause License](https://github.com/rtl-buddy/rtl_buddy/blob/main/LICENSE).
