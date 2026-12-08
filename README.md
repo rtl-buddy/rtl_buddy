@@ -61,7 +61,45 @@ RTL Buddy needs Python 3.11 or newer and [uv](https://docs.astral.sh/uv/):
 uv add rtl_buddy
 ```
 
-Install the external tools for the workflows you use, when you need them. The [installation page](https://rtl-buddy.github.io/rtl_buddy/latest/install/) lists the tools each workflow needs. To start a new design, follow the [Quick Start](https://rtl-buddy.github.io/rtl_buddy/latest/quickstart/) to create a project from the [Project Template](https://github.com/rtl-buddy/rtl-buddy-project-template).
+Install the external tools for the workflows you use, when you need them. The [installation page](https://rtl-buddy.github.io/rtl_buddy/latest/install/) lists the tools each workflow needs.
+
+## Example
+
+**Declare a test.** Add an entry to a suite's `tests.yaml`. It names the design model, the testbench and the arguments to pass to the simulation:
+
+```yaml
+tests:
+  - name: basic
+    desc: exercise each opcode once
+    model: demo_tiny_alu
+    model_path: ../../design/demo_tiny_alu/models.yaml
+    testbench: tb_top
+    plusargs:
+      TEST: basic
+```
+
+**Run it.** From the suite directory:
+
+```bash
+uv run rb test basic
+```
+
+**See the result.** RTL Buddy builds the simulation, runs it, and reports the verdict:
+
+```text
+Compiling basic
+Running simulation basic
+      Test Results Summary
+┏━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━┓
+┃ Test  ┃ Result ┃ Description ┃
+┡━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━┩
+│ basic │ PASS   │ (nwrn=  0)  │
+└───────┴────────┴─────────────┘
+       Builder: verilator
+   Results: 1 PASS (1 total)
+```
+
+The log, the seed and the waveform are in `artefacts/basic/`. This test comes from the [Project Template](https://github.com/rtl-buddy/rtl-buddy-project-template); the [Quick Start](https://rtl-buddy.github.io/rtl_buddy/latest/quickstart/) runs it on your machine and sets up a project of your own.
 
 ## Documentation
 
