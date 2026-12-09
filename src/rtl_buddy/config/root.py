@@ -68,13 +68,21 @@ def _search_root_cfg(start: str, max_levels: int) -> tuple[str | None, str, int]
     return os.path.join(path, "root_config.yaml"), path, level
 
 
-def _discover_root_cfg(max_levels=8, start_dir: str | Path | None = None) -> str:
-    """Find ``root_config.yaml`` by walking up from ``start_dir`` (default: cwd); None if not found."""
+def _discover_root_cfg(
+    max_levels=8, start_dir: str | Path | None = None, log_missing: bool = True
+) -> str:
+    """Find ``root_config.yaml`` by walking up from ``start_dir`` (default: cwd); None if not found.
+
+    Pass ``log_missing=False`` when the caller handles a miss itself, as
+    ``discover_project_root`` does by falling back to ``.git``.
+    """
     start = os.path.abspath(str(start_dir)) if start_dir is not None else os.getcwd()
     filepath, searched_to, levels = _search_root_cfg(start, max_levels)
     if filepath is not None:
         log_event(logger, logging.DEBUG, "root_config.discovered", path=filepath)
         return filepath
+    if not log_missing:
+        return None
     log_event(
         logger,
         logging.ERROR,
@@ -122,7 +130,8 @@ def discover_project_root(
     Order: the directory with root_config.yaml, then the one with .git, then ``start_dir`` itself if ``fallback_cwd=True``; otherwise raises :class:`FatalRtlBuddyError`.
     """
     start = Path(start_dir).resolve() if start_dir is not None else Path.cwd()
-    cfg_path = _discover_root_cfg(start_dir=start)
+    # A miss falls through to the .git search and the error below, so it is not logged here.
+    cfg_path = _discover_root_cfg(start_dir=start, log_missing=False)
     if cfg_path is not None:
         return Path(cfg_path).parent
     for candidate in [start, *start.parents]:

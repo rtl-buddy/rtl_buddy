@@ -30,7 +30,7 @@ Look for `PASS` beside `basic` in the results table. If it fails, start with the
 
 ## Run a regression
 
-A regression runs tests from several suites and puts their results in one table. This example runs the template’s basic checks. The `basic_sc` test also needs [a SystemC installation and Verilator with SystemC support](https://github.com/rtl-buddy/rtl-buddy-project-template/tree/main/verif/demo_tiny_alu_sc#prerequisites).
+A regression runs tests from several suites and puts their results in one table. This example runs the template’s basic checks. The `basic_sc` test also needs [a SystemC installation and Verilator with SystemC support](https://github.com/rtl-buddy/rtl-buddy-project-template/tree/main/verif/demo_tiny_alu_sc#prerequisites). Set `SYSTEMC_HOME` to that installation before you run the regression. Without it the run stops at `basic_sc` with a `could not resolve home` error and prints no results table.
 
 ```bash
 uv run rb regression -c regression.yaml
@@ -66,17 +66,17 @@ Start with the line-coverage column. In this run the tests exercised all 10 line
 
 ## Lint clock-domain crossings
 
-The larger example puts the processor interface and the ALU on separate clocks. Use clock-domain crossing (CDC) lint to see where signals cross between those clocks and which crossings break the rules. The template installs the CDC checker when you sync the environment.
+The larger example puts the processor interface and the ALU on separate clocks. Use clock-domain crossing (CDC) lint to see where signals cross between those clocks and which crossings break the rules. The template installs the CDC checker when you sync the environment. One analysis, `demo_cdc_mem_macro_lint`, treats a memory as a blackbox and needs the template’s [Yosys slang plugin](https://github.com/rtl-buddy/rtl-buddy-project-template/tree/main/tools/yosys-slang). Without the plugin that row reports `FAIL` and the other four still run.
 
 ```bash
 uv run rb cdc-regression -c lint/cdc/cdc_regression.yaml
 ```
 
-The `demo_tiny_alu_subsys_lint` row reports ten crossings, zero violations, and two findings suppressed by the project’s waivers. Open that run’s `cdc.json` to see where each crossing starts and ends. A [block diagram](gui-features.md#draw-the-hierarchy) shows the paths between the two clock domains.
+The `demo_tiny_alu_subsys_lint` row reports eleven crossings, zero violations, and two findings suppressed by the project’s waivers. Open that run’s `cdc.json` to see where each crossing starts and ends. A [block diagram](gui-features.md#draw-the-hierarchy) shows the paths between the two clock domains. [Clock-domain crossing lint](concepts/cdc.md)
 
 ## Prove properties
 
-Use formal verification to check rules such as whether a counter clears on reset. Install [the formal tools](concepts/fpv.md#install-the-formal-toolchain) and the template’s [Yosys slang plugin](https://github.com/rtl-buddy/rtl-buddy-project-template/tree/main/tools/yosys-slang) for these assertions.
+Use formal verification to check rules such as whether a counter clears on reset. Install [the formal tools](concepts/fpv.md#install-the-formal-toolchain) and the template’s [Yosys slang plugin](https://github.com/rtl-buddy/rtl-buddy-project-template/tree/main/tools/yosys-slang) for these assertions. Set `RTL_BUDDY_SLANG_PLUGIN` to the built `slang.so`; without it `rb fpv` stops with a `frontend=slang requires` error.
 
 ```bash
 (cd fpv/demo_abv/demo_abv_features && uv run rb fpv)
@@ -113,7 +113,7 @@ Use the netlist you just built to make a layout. [OpenROAD](install.md#external-
 uv run rb pnr demo_tiny_alu_subsys_pnr_nangate45 -c pnr/demo_tiny_alu_subsys/pnr.yaml -l 1000
 ```
 
-The example passed with zero routing design-rule violations and positive setup and hold slack, so the reported timing met its constraints. The same row still reported one slew violation and 50 capacitance violations. Read the description as well as the verdict to see which checks still need attention. You can also [look at the routed layout](gui-features.md#look-at-the-routed-layout).
+The example passed with zero routing design-rule violations and positive setup and hold slack, so the reported timing met its constraints. The same row still reported one slew violation. Read the description as well as the verdict to see which checks still need attention. You can also [look at the routed layout](gui-features.md#look-at-the-routed-layout).
 
 ## Analyze power
 
@@ -126,7 +126,7 @@ uv run rb saif verif/demo_tiny_alu_subsys/artefacts/csr_smoke/dump.fst \
 uv run rb power -c power/demo_tiny_alu_subsys/power.yaml -l 1000
 ```
 
-Look for the row ending in `power_postpnr` to see the estimate using the routed layout and activity from the simulation. This run estimated 2.81 mW total. Other rows use the synthesized netlist and different activity inputs. [Power Analysis](concepts/power.md)
+Look for the row ending in `power_postpnr` to see the estimate using the routed layout and activity from the simulation. This run estimated 3.05 mW total. Other rows use the synthesized netlist and different activity inputs. [Power Analysis](concepts/power.md)
 
 ## Sign off a chip layout
 
