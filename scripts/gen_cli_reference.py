@@ -39,6 +39,8 @@ SUBCOMMANDS = [
     "saif",
     "lint",
     "lint-regression",
+    "cdc",
+    "cdc-regression",
     "fpv",
     "fpv-regression",
     "tool-check",
@@ -54,8 +56,6 @@ SUBCOMMANDS = [
     "spec",
     "xplr",
 ]
-
-EXCLUDED_COMMANDS = {"cdc", "cdc-regression"}
 
 HEADER = """\
 ---
@@ -101,28 +101,6 @@ def extract_subcommands(help_text):
     return cmds
 
 
-def scrub_help_text(help_text):
-    """Remove the cdc commands and options, which the reference omits."""
-    lines = []
-    skip_wrapped = False
-    for line in help_text.splitlines():
-        command_row = re.match(r"^[│|] (cdc|cdc-regression)\s", line)
-        cdc_option = "--cdc-annotations" in line
-        if command_row or cdc_option:
-            skip_wrapped = cdc_option
-            continue
-
-        if skip_wrapped:
-            next_option = re.match(r"^[│|] --", line)
-            panel_end = "╰" in line or "└" in line
-            if not next_option and not panel_end:
-                continue
-            skip_wrapped = False
-
-        lines.append(line.replace("rtl-buddy-cdc", "analysis-tool"))
-    return "\n".join(lines)
-
-
 def emit_command(path, parts):
     """Render ``path`` (a list of command words) and recurse into its subcommands.
 
@@ -135,16 +113,13 @@ def emit_command(path, parts):
             raise
         print(f"Warning: skipping `{' '.join(path)}` ({e})", file=sys.stderr)
         return
-    help_text = scrub_help_text(help_text)
     parts.append(f"## {' '.join(path)}\n\n```text\n{help_text}\n```")
     for child in extract_subcommands(help_text):
-        if child in EXCLUDED_COMMANDS:
-            continue
         emit_command(path + [child], parts)
 
 
 def generate():
-    parts = [HEADER, f"## rtl-buddy\n\n```text\n{scrub_help_text(run_help())}\n```"]
+    parts = [HEADER, f"## rtl-buddy\n\n```text\n{run_help()}\n```"]
     for sub in SUBCOMMANDS:
         emit_command([sub], parts)
     return "\n\n".join(parts) + "\n"

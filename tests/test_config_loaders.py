@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 
 import pytest
@@ -961,6 +962,26 @@ def test_a_missing_root_config_stops_after_the_level_limit(tmp_path, monkeypatch
         f"directories up to {deep.parent.parent}"
     )
     assert _discover_root_cfg(max_levels=2) is None
+
+
+def test_project_root_git_fallback_does_not_log_a_root_config_error(
+    tmp_path, monkeypatch, caplog
+):
+    """A directory deeper than the root-config search still resolves through .git, without an error."""
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    (repo / "root_config.yaml").write_text("rtl-buddy-filetype: project_root_config\n")
+    deep = repo.joinpath(*[f"d{i}" for i in range(9)])
+    deep.mkdir(parents=True)
+    monkeypatch.chdir(tmp_path)
+
+    with caplog.at_level(logging.DEBUG):
+        assert discover_project_root(start_dir=deep) == repo
+    assert "root_config.yaml not found" not in caplog.text
+
+    with caplog.at_level(logging.DEBUG):
+        assert _discover_root_cfg(start_dir=deep) is None
+    assert "root_config.yaml not found" in caplog.text
 
 
 def test_discover_project_root_falls_back_to_git(tmp_path, monkeypatch):

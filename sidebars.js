@@ -37,6 +37,7 @@ const sidebars = {
         'concepts/signoff',
         'concepts/phys',
         'concepts/fpga',
+        'concepts/cdc',
         'concepts/fpv',
         'concepts/release',
         'concepts/abv-simulation',
