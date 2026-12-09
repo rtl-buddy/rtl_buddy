@@ -24,7 +24,9 @@ Usage: rtl-buddy hier [OPTIONS] NAME
 │                                  [default: tree]                                     │
 │ --output           -o      TEXT  write renderer output to file instead of stdout     │
 │ --frontend                 TEXT  parser frontend (verible|slang|kythe)               │
-│ --rdc-annotations          TEXT  reset-domain map JSON from `analysis-tool           │
+│ --cdc-annotations          TEXT  clock-domain map JSON from `rtl-buddy-cdc           │
+│                                  --emit-domain-map`                                  │
+│ --rdc-annotations          TEXT  reset-domain map JSON from `rtl-buddy-cdc           │
 │                                  --emit-reset-domain-map`                            │
 │ --clock-legend                   dot format only: emit a side legend of clock colors │
 │ --block-diagram                  dot format only: render sibling dataflow as a block │

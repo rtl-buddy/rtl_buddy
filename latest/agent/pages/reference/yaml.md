@@ -1233,7 +1233,7 @@ analyses:
 | `xfail` / `xfail_strict` | Default false | [Expected-failure handling](../concepts/expected-failures.md#choose-strictness) |
 | `xfail_match` | Optional regex | The failure an `xfail`/`xfail_strict` marker expects; a `FAIL` that does not match stays `FAIL`. Requires a marker |
 
-`rb cdc` produces text and JSON analyzer outputs. See the [CLI reference](cli.md) for commands and options.
+`rb cdc` produces text and JSON analyzer outputs. See [Clock-domain crossing lint](../concepts/cdc.md) for the workflow and the [CLI reference](cli.md#cdc) for commands and options.
 
 ## cdc_regression.yaml
 

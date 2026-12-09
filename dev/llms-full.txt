@@ -390,6 +390,131 @@ Use `axi-perf.json` to show performance badges on the schematic and link its AXI
 
 ---
 
+<!-- source: concepts/cdc -->
+
+---
+description: Configure and run clock-domain crossing (CDC) lint with rtl-buddy-cdc, read the crossing report, waive a reviewed finding, and run every analysis as a regression.
+---
+
+# Clock-domain crossing lint
+
+Use `rb cdc` to find where signals cross between clocks in your design and which crossings break the rules, such as a crossing with no synchronizer or with logic in front of one. You supply the design and an SDC file that names its clocks. [rtl-buddy-cdc](https://github.com/rtl-buddy/rtl-buddy-cdc) traces the crossings and RTL Buddy reports one verdict per analysis.
+
+## Install the analyzer
+
+Add `rtl-buddy-cdc` to your project. The project template installs it when you sync the environment.
+
+```bash
+uv add "rtl-buddy-cdc[slang]"
+uv run rb tool-check --explain rtl-buddy-cdc
+```
+
+The default frontend reads the design with Yosys, so put the [rtl-buddy Yosys](synthesis.md#install-the-tools) on `PATH`. The `slang` extra adds the frontend used by `frontend: slang`. An analysis with a `blackbox` list also needs the `yosys-slang` plugin: set `RTL_BUDDY_SLANG_PLUGIN` to the built `slang.so`.
+
+## Configure `cdc.yaml`
+
+Put one entry in `cdc.yaml` for each design you want to analyze. This entry from the template checks a subsystem whose processor interface and ALU run on separate clocks.
+
+```yaml
+rtl-buddy-filetype: cdc_config
+
+analyses:
+  - name: demo_tiny_alu_subsys_lint
+    desc: CDC lint of the multi-clock ALU accelerator
+    model: demo_tiny_alu_subsys_top
+    model_path: ../../design/demo_tiny_alu_subsys/models.yaml
+    tool: rtl-buddy-cdc
+    constraints: demo_tiny_alu_subsys.sdc
+    waivers: demo_tiny_alu_subsys.waivers
+    frontend: slang
+```
+
+Paths resolve from `cdc.yaml`. `tool` names an entry under `cfg-cdc-tools` in `root_config.yaml`, where you set project-wide options such as the synchronizer depth. Use `frontend: slang` when the top module has a SystemVerilog interface port or when you need the synchronizer instance hierarchy kept. See [CDC fields and defaults](../reference/yaml.md#cdcyaml) for every field.
+
+## Name the clocks in the SDC
+
+The analyzer learns the clock domains from the SDC file in `constraints`. Create each clock and say which clocks are asynchronous to each other.
+
+```tcl
+create_clock -name apb_clk -period 10.0 [get_ports apb_clk]
+create_clock -name cclk    -period 6.0  [get_ports cclk]
+set_clock_groups -asynchronous -group {apb_clk} -group {cclk}
+```
+
+Give a synchronously sampled reset an input delay on its clock, as you would a data input. Without it the analyzer cannot place the reset in a domain and reports the omission.
+
+## Run an analysis
+
+From the template root, run one analysis by name. Omit the name to run every analysis in the file, or pass `--list` to see their names.
+
+```bash
+uv run rb cdc demo_tiny_alu_subsys_lint -c lint/cdc/cdc.yaml
+```
+
+Look for `PASS` beside the analysis. The row also counts violations, suppressed findings, and crossings. The template’s example reports eleven crossings, zero violations, and two suppressed findings. `FAIL` means at least one rule violation, or that the analyzer could not run. In the second case the description names the analyzer’s exit code and the log to open.
+
+## Read the crossing report
+
+Each analysis writes its outputs to `artefacts/<name>/` beside `cdc.yaml`.
+
+| File | Contents |
+| --- | --- |
+| `cdc.txt` | The report to read first: a design summary, each violation with its rule and message, and the findings suppressed by waivers |
+| `cdc.json` | The same results for scripts and agents: `summary`, `crossings`, `violations`, and `suppressed` |
+| `cdc.log` | The analyzer command lines and their output. Open this when the analysis fails to run |
+| `cdc.f` | The filelist the analyzer read |
+
+Each entry in `crossings` names the source and destination clock, the source and destination flop, and the width. Each violation carries a rule identifier such as `CDC-003`. The [rtl-buddy-cdc rule set](https://github.com/rtl-buddy/rtl-buddy-cdc) explains each rule and how to fix what it finds.
+
+## Waive a reviewed finding
+
+When you have reviewed a finding and decided to accept it, add a line to the waiver file named by `waivers`. Each line gives a rule identifier or `*`, a regular expression that matches the instance path, and the reason.
+
+```text
+waive CDC-003 .*u_sync_empty\..*  FIFO empty comparator feeds the status synchronizer; see design note
+```
+
+A waived finding moves from `violations` to `suppressed` in `cdc.json` and still appears in the results row, so a reviewer can see what was accepted and why. Keep the waiver file under version control beside the SDC.
+
+## Abstract a macro or name a custom synchronizer
+
+Two fields handle cells the analyzer should not look inside.
+
+- `blackbox` lists modules to treat as opaque, such as a memory macro. The crossings into and out of the module are still checked.
+- `recognized-syncs` lists instance-path regular expressions for synchronizers the analyzer does not recognize on its own.
+
+```yaml
+    blackbox: [sram_sp]
+```
+
+Use these only for cells you have checked separately, because the analyzer trusts what you tell it.
+
+## Run every analysis as a regression
+
+A CDC regression runs the analyses from several `cdc.yaml` files and puts their results in one table. List the files in `cdc_regression.yaml`.
+
+```yaml
+rtl-buddy-filetype: cdc_reg_config
+cdc-configs: [cdc.yaml]
+```
+
+```bash
+uv run rb cdc-regression -c lint/cdc/cdc_regression.yaml
+```
+
+The command exits nonzero when any analysis fails, so you can run it in CI. Give an analysis a `reglvl` to keep a slow one out of the default run and include it with `--reg-level`. To keep running an analysis whose failure you understand, mark it as an [expected failure](expected-failures.md).
+
+## Use the results elsewhere
+
+- Generate timing exceptions for the analyzed crossings, or audit an existing XDC against them. [Generate or audit CDC constraints](fpga.md#generate-or-audit-cdc-constraints)
+- Colour the schematic by clock domain in the hub. Point the model’s `cdc` field in [`models.yaml`](../reference/yaml.md#modelsyaml) at the analysis.
+- Check version requirements for XPM macros and filelist include directories. [Known issues](../known-issues.md#xpm-cdc-macros-require-rtl-buddy-cdc-04-or-later)
+
+For every option, see `cdc` and `cdc-regression` in the [CLI reference](../reference/cli.md#cdc).
+
+
+---
+
 <!-- source: concepts/cocotb -->
 
 ---
@@ -7045,6 +7170,7 @@ RTL Buddy runs the tools you use to test and build a Verilog or SystemVerilog de
 - Run one simulation or gather results from several test suites. [Tests](concepts/tests.md) and [Regressions](concepts/regressions.md)
 - Find out which parts of your design the tests exercise. [Coverage](concepts/coverage.md)
 - Check rules about how your design behaves. [Formal Property Verification](concepts/fpv.md)
+- Find signals that cross between clocks without a safe synchronizer. [Clock-domain crossing lint](concepts/cdc.md)
 - Turn an RTL design into gates, lay them out, and check the resulting layout. [Synthesis](concepts/synthesis.md), [Place-and-Route](concepts/pnr.md), and [Sign-off](concepts/signoff.md)
 - Follow an example chip from RTL through the checks it needs before you submit it to wafer.space. [Tape Out on wafer.space](wafer-space.md)
 
@@ -7101,6 +7227,7 @@ To check whether RTL Buddy can find a tool and see its installation instructions
 | `pnr`, `power` | OpenROAD 25Q1 or newer | KLayout is optional for P&R GDS and PNG output. |
 | `signoff` | KLayout for `klayout-*` checks, Magic for `magic-drc`, Magic and Netgen for `lvs` | Install the tools for the checks you select. See [Sign-off](concepts/signoff.md#install-the-sign-off-tools). |
 | `phys` | None | Reads the `phys-model.json` and `phys-manifest.json` written by `rb synth` and `rb power`. See [Physical Metrics](concepts/phys.md). |
+| `cdc`, `cdc-regression` | `uv add "rtl-buddy-cdc[slang]"` and the [rtl-buddy Yosys fork](https://github.com/rtl-buddy/yosys) | An analysis with a `blackbox` list also needs yosys-slang. See [Clock-domain crossing lint](concepts/cdc.md#install-the-analyzer). |
 | `fpv`, `fpv-regression` | SymbiYosys 0.40 or newer and at least one SMT solver | Yosys supports cone-of-influence analysis. Some project configurations also need yosys-slang. |
 | `wave` | Surfer | Use the [rtl-buddy fork of Surfer](https://github.com/rtl-buddy/surfer/tree/rtl-buddy) to see live signal values in your editor. `rb nvim-install` needs Git and network access. |
 | `hier`, `hier-query`, `hier-regression` | `uv tool install rtl-buddy-sch` | Add Graphviz to render DOT files, pyslang for the slang frontend, or `verible-verilog-kythe-extractor` for cross-reference queries. |
@@ -7936,6 +8063,8 @@ Usage: rtl-buddy [OPTIONS] COMMAND [ARGS]...
 │ fpga               run FPGA implementation (synth + place + route)                   │
 │ fpga-regression    run FPGA implementation regression                                │
 │ saif               convert FST/VCD trace to SAIF v2.0                                │
+│ cdc                run CDC lint                                                      │
+│ cdc-regression     run CDC lint regression                                           │
 │ lint               run style lint (verible)                                          │
 │ lint-regression    run style lint regression                                         │
 │ fpv                run formal property verification                                  │
@@ -8344,7 +8473,9 @@ Usage: rtl-buddy hier [OPTIONS] NAME
 │                                  [default: tree]                                     │
 │ --output           -o      TEXT  write renderer output to file instead of stdout     │
 │ --frontend                 TEXT  parser frontend (verible|slang|kythe)               │
-│ --rdc-annotations          TEXT  reset-domain map JSON from `analysis-tool           │
+│ --cdc-annotations          TEXT  clock-domain map JSON from `rtl-buddy-cdc           │
+│                                  --emit-domain-map`                                  │
+│ --rdc-annotations          TEXT  reset-domain map JSON from `rtl-buddy-cdc           │
 │                                  --emit-reset-domain-map`                            │
 │ --clock-legend                   dot format only: emit a side legend of clock colors │
 │ --block-diagram                  dot format only: render sibling dataflow as a block │
@@ -8866,6 +8997,55 @@ Usage: rtl-buddy lint-regression [OPTIONS]
 │                                [default: (Use ./lint_regression.yaml if present,     │
 │                                otherwise root_config.yaml lint-reg-cfg-path)]        │
 │ --reg-level   -l      INTEGER  lint regression level to stop at [default: 0]         │
+│ --help                         Show this message and exit.                           │
+╰──────────────────────────────────────────────────────────────────────────────────────╯
+```
+
+## cdc
+
+```text
+Usage: rtl-buddy cdc [OPTIONS] [CDC_NAME]
+
+ run CDC lint
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────╮
+│   cdc_name      [CDC_NAME]  name of CDC analysis to run                              │
+│                             [default: (run all analyses)]                            │
+╰──────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────╮
+│ --cdc-config        -c      TEXT       cdc.yaml to use [default: cdc.yaml]           │
+│ --list                                 list analyses in the selected config and exit │
+│ --emit-constraints                     generate scoped CDC timing exceptions from    │
+│                                        the verified crossing set instead of linting  │
+│ --format                    [sdc|xdc]  constraint dialect for --emit-constraints     │
+│                                        [default: xdc]                                │
+│ --scoped                               --emit-constraints: emit IP-relative          │
+│                                        (SCOPED_TO_REF) constraints, omitting         │
+│                                        top-level clock defs/groups                   │
+│ --output            -o      TEXT       --emit-constraints: write to this file        │
+│                                        (default: stdout)                             │
+│ --check-xdc                 FILE       audit a Vivado XDC's CDC exceptions against   │
+│                                        the verified crossing set instead of linting  │
+│ --recognize-sync            REGEX      --check-xdc: instance-path regex for a        │
+│                                        synchronizer the analyzer did not recognize   │
+│                                        (e.g. a blackboxed xpm_cdc_*); repeatable.    │
+│                                        Adds to cdc.yaml's recognized-syncs           │
+│ --help                                 Show this message and exit.                   │
+╰──────────────────────────────────────────────────────────────────────────────────────╯
+```
+
+## cdc-regression
+
+```text
+Usage: rtl-buddy cdc-regression [OPTIONS]
+
+ run CDC lint regression
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────╮
+│ --reg-config  -c      TEXT     path to cdc_regression.yaml                           │
+│                                [default: (Use ./cdc_regression.yaml if present,      │
+│                                otherwise root_config.yaml cdc-reg-cfg-path)]         │
+│ --reg-level   -l      INTEGER  CDC regression level to stop at [default: 0]          │
 │ --help                         Show this message and exit.                           │
 ╰──────────────────────────────────────────────────────────────────────────────────────╯
 ```
@@ -10034,7 +10214,7 @@ Usage: rtl-buddy hub send diagnose [OPTIONS] SOURCE [ITEMS]...
  file-and-line resolution.
 
 ╭─ Arguments ──────────────────────────────────────────────────────────────────────────╮
-│ *    source      TEXT        producer key, e.g. 'analysis-tool'; a new push replaces │
+│ *    source      TEXT        producer key, e.g. 'rtl-buddy-cdc'; a new push replaces │
 │                              the previous one for the same key                       │
 │                              [required]                                              │
 │      items       [ITEMS]...  <file>:<line>:<sev>:<code>:<msg> ...                    │
@@ -12125,7 +12305,7 @@ analyses:
 | `xfail` / `xfail_strict` | Default false | [Expected-failure handling](../concepts/expected-failures.md#choose-strictness) |
 | `xfail_match` | Optional regex | The failure an `xfail`/`xfail_strict` marker expects; a `FAIL` that does not match stays `FAIL`. Requires a marker |
 
-`rb cdc` produces text and JSON analyzer outputs. See the [CLI reference](cli.md) for commands and options.
+`rb cdc` produces text and JSON analyzer outputs. See [Clock-domain crossing lint](../concepts/cdc.md) for the workflow and the [CLI reference](cli.md#cdc) for commands and options.
 
 ## cdc_regression.yaml
 
@@ -12500,7 +12680,7 @@ Look for `PASS` beside `basic` in the results table. If it fails, start with the
 
 ## Run a regression
 
-A regression runs tests from several suites and puts their results in one table. This example runs the template’s basic checks. The `basic_sc` test also needs [a SystemC installation and Verilator with SystemC support](https://github.com/rtl-buddy/rtl-buddy-project-template/tree/main/verif/demo_tiny_alu_sc#prerequisites).
+A regression runs tests from several suites and puts their results in one table. This example runs the template’s basic checks. The `basic_sc` test also needs [a SystemC installation and Verilator with SystemC support](https://github.com/rtl-buddy/rtl-buddy-project-template/tree/main/verif/demo_tiny_alu_sc#prerequisites). Set `SYSTEMC_HOME` to that installation before you run the regression. Without it the run stops at `basic_sc` with a `could not resolve home` error and prints no results table.
 
 ```bash
 uv run rb regression -c regression.yaml
@@ -12536,17 +12716,17 @@ Start with the line-coverage column. In this run the tests exercised all 10 line
 
 ## Lint clock-domain crossings
 
-The larger example puts the processor interface and the ALU on separate clocks. Use clock-domain crossing (CDC) lint to see where signals cross between those clocks and which crossings break the rules. The template installs the CDC checker when you sync the environment.
+The larger example puts the processor interface and the ALU on separate clocks. Use clock-domain crossing (CDC) lint to see where signals cross between those clocks and which crossings break the rules. The template installs the CDC checker when you sync the environment. One analysis, `demo_cdc_mem_macro_lint`, treats a memory as a blackbox and needs the template’s [Yosys slang plugin](https://github.com/rtl-buddy/rtl-buddy-project-template/tree/main/tools/yosys-slang). Without the plugin that row reports `FAIL` and the other four still run.
 
 ```bash
 uv run rb cdc-regression -c lint/cdc/cdc_regression.yaml
 ```
 
-The `demo_tiny_alu_subsys_lint` row reports ten crossings, zero violations, and two findings suppressed by the project’s waivers. Open that run’s `cdc.json` to see where each crossing starts and ends. A [block diagram](gui-features.md#draw-the-hierarchy) shows the paths between the two clock domains.
+The `demo_tiny_alu_subsys_lint` row reports eleven crossings, zero violations, and two findings suppressed by the project’s waivers. Open that run’s `cdc.json` to see where each crossing starts and ends. A [block diagram](gui-features.md#draw-the-hierarchy) shows the paths between the two clock domains. [Clock-domain crossing lint](concepts/cdc.md)
 
 ## Prove properties
 
-Use formal verification to check rules such as whether a counter clears on reset. Install [the formal tools](concepts/fpv.md#install-the-formal-toolchain) and the template’s [Yosys slang plugin](https://github.com/rtl-buddy/rtl-buddy-project-template/tree/main/tools/yosys-slang) for these assertions.
+Use formal verification to check rules such as whether a counter clears on reset. Install [the formal tools](concepts/fpv.md#install-the-formal-toolchain) and the template’s [Yosys slang plugin](https://github.com/rtl-buddy/rtl-buddy-project-template/tree/main/tools/yosys-slang) for these assertions. Set `RTL_BUDDY_SLANG_PLUGIN` to the built `slang.so`; without it `rb fpv` stops with a `frontend=slang requires` error.
 
 ```bash
 (cd fpv/demo_abv/demo_abv_features && uv run rb fpv)
@@ -12562,7 +12742,7 @@ Mutation testing makes small changes to the design and checks whether your verif
 (cd fpv/demo_abv/demo_abv_basic && uv run rb mut run)
 ```
 
-The run caught 7 of 12 changes. Look at the surviving changes in `mut_report.json` to see what your checks missed. For example, `m0007_assign_drop` changed a signal the properties can observe and still went undetected. [Mutation testing](concepts/mut.md)
+The run caught 4 of the 9 scored changes, a mutation score of 44.4%. Three more changes break the counter's asynchronous reset, so the formal tools reject them before proving anything. The report marks them `ERRORED` and leaves them out of the score. Look at the surviving changes in `mut_report.json` to see what your checks missed. For example, `m0007_assign_drop` changed a signal the properties can observe and still went undetected. [Mutation testing](concepts/mut.md)
 
 ## Synthesize
 
@@ -12583,7 +12763,7 @@ Use the netlist you just built to make a layout. [OpenROAD](install.md#external-
 uv run rb pnr demo_tiny_alu_subsys_pnr_nangate45 -c pnr/demo_tiny_alu_subsys/pnr.yaml -l 1000
 ```
 
-The example passed with zero routing design-rule violations and positive setup and hold slack, so the reported timing met its constraints. The same row still reported one slew violation and 50 capacitance violations. Read the description as well as the verdict to see which checks still need attention. You can also [look at the routed layout](gui-features.md#look-at-the-routed-layout).
+The example passed with zero routing design-rule violations and positive setup and hold slack, so the reported timing met its constraints. The same row still reported one slew violation. Read the description as well as the verdict to see which checks still need attention. You can also [look at the routed layout](gui-features.md#look-at-the-routed-layout).
 
 ## Analyze power
 
@@ -12596,7 +12776,7 @@ uv run rb saif verif/demo_tiny_alu_subsys/artefacts/csr_smoke/dump.fst \
 uv run rb power -c power/demo_tiny_alu_subsys/power.yaml -l 1000
 ```
 
-Look for the row ending in `power_postpnr` to see the estimate using the routed layout and activity from the simulation. This run estimated 2.81 mW total. Other rows use the synthesized netlist and different activity inputs. [Power Analysis](concepts/power.md)
+Look for the row ending in `power_postpnr` to see the estimate using the routed layout and activity from the simulation. This run estimated 3.05 mW total. Other rows use the synthesized netlist and different activity inputs. [Power Analysis](concepts/power.md)
 
 ## Sign off a chip layout
 

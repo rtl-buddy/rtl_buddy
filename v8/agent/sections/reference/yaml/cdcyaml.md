@@ -34,4 +34,4 @@ analyses:
 | `xfail` / `xfail_strict` | Default false | [Expected-failure handling](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/expected-failures/#choose-strictness) |
 | `xfail_match` | Optional regex | The failure an `xfail`/`xfail_strict` marker expects; a `FAIL` that does not match stays `FAIL`. Requires a marker |
 
-`rb cdc` produces text and JSON analyzer outputs. See the [CLI reference](https://rtl-buddy.github.io/rtl_buddy/v8/reference/cli/) for commands and options.
+`rb cdc` produces text and JSON analyzer outputs. See [Clock-domain crossing lint](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/cdc/) for the workflow and the [CLI reference](https://rtl-buddy.github.io/rtl_buddy/v8/reference/cli/#cdc) for commands and options.

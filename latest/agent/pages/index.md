@@ -18,6 +18,7 @@ RTL Buddy runs the tools you use to test and build a Verilog or SystemVerilog de
 - Run one simulation or gather results from several test suites. [Tests](concepts/tests.md) and [Regressions](concepts/regressions.md)
 - Find out which parts of your design the tests exercise. [Coverage](concepts/coverage.md)
 - Check rules about how your design behaves. [Formal Property Verification](concepts/fpv.md)
+- Find signals that cross between clocks without a safe synchronizer. [Clock-domain crossing lint](concepts/cdc.md)
 - Turn an RTL design into gates, lay them out, and check the resulting layout. [Synthesis](concepts/synthesis.md), [Place-and-Route](concepts/pnr.md), and [Sign-off](concepts/signoff.md)
 - Follow an example chip from RTL through the checks it needs before you submit it to wafer.space. [Tape Out on wafer.space](wafer-space.md)
 

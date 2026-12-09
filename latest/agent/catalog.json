@@ -187,6 +187,69 @@
       "url": "https://rtl-buddy.github.io/rtl_buddy/latest/agent/pages/concepts/axi-profile.md"
     },
     {
+      "description": "Configure and run clock-domain crossing (CDC) lint with rtl-buddy-cdc, read the crossing report, waive a reviewed finding, and run every analysis as a regression.",
+      "human_url": "https://rtl-buddy.github.io/rtl_buddy/latest/concepts/cdc/",
+      "sections": [
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/latest/concepts/cdc/#install-the-analyzer",
+          "slug": "install-the-analyzer",
+          "title": "Install the analyzer",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/latest/agent/sections/concepts/cdc/install-the-analyzer.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/latest/concepts/cdc/#configure-cdcyaml",
+          "slug": "configure-cdcyaml",
+          "title": "Configure `cdc.yaml`",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/latest/agent/sections/concepts/cdc/configure-cdcyaml.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/latest/concepts/cdc/#name-the-clocks-in-the-sdc",
+          "slug": "name-the-clocks-in-the-sdc",
+          "title": "Name the clocks in the SDC",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/latest/agent/sections/concepts/cdc/name-the-clocks-in-the-sdc.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/latest/concepts/cdc/#run-an-analysis",
+          "slug": "run-an-analysis",
+          "title": "Run an analysis",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/latest/agent/sections/concepts/cdc/run-an-analysis.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/latest/concepts/cdc/#read-the-crossing-report",
+          "slug": "read-the-crossing-report",
+          "title": "Read the crossing report",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/latest/agent/sections/concepts/cdc/read-the-crossing-report.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/latest/concepts/cdc/#waive-a-reviewed-finding",
+          "slug": "waive-a-reviewed-finding",
+          "title": "Waive a reviewed finding",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/latest/agent/sections/concepts/cdc/waive-a-reviewed-finding.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/latest/concepts/cdc/#abstract-a-macro-or-name-a-custom-synchronizer",
+          "slug": "abstract-a-macro-or-name-a-custom-synchronizer",
+          "title": "Abstract a macro or name a custom synchronizer",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/latest/agent/sections/concepts/cdc/abstract-a-macro-or-name-a-custom-synchronizer.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/latest/concepts/cdc/#run-every-analysis-as-a-regression",
+          "slug": "run-every-analysis-as-a-regression",
+          "title": "Run every analysis as a regression",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/latest/agent/sections/concepts/cdc/run-every-analysis-as-a-regression.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/latest/concepts/cdc/#use-the-results-elsewhere",
+          "slug": "use-the-results-elsewhere",
+          "title": "Use the results elsewhere",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/latest/agent/sections/concepts/cdc/use-the-results-elsewhere.md"
+        }
+      ],
+      "slug": "concepts/cdc",
+      "title": "Clock-domain crossing lint",
+      "url": "https://rtl-buddy.github.io/rtl_buddy/latest/agent/pages/concepts/cdc.md"
+    },
+    {
       "description": "Configure cocotb testbenches for Verilator, Icarus Verilog, xezim, or VCS and interpret their results.",
       "human_url": "https://rtl-buddy.github.io/rtl_buddy/latest/concepts/cocotb/",
       "sections": [
@@ -3618,6 +3681,18 @@
           "slug": "lint-regression",
           "title": "lint-regression",
           "url": "https://rtl-buddy.github.io/rtl_buddy/latest/agent/sections/reference/cli/lint-regression.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/latest/reference/cli/#cdc",
+          "slug": "cdc",
+          "title": "cdc",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/latest/agent/sections/reference/cli/cdc.md"
+        },
+        {
+          "human_url": "https://rtl-buddy.github.io/rtl_buddy/latest/reference/cli/#cdc-regression",
+          "slug": "cdc-regression",
+          "title": "cdc-regression",
+          "url": "https://rtl-buddy.github.io/rtl_buddy/latest/agent/sections/reference/cli/cdc-regression.md"
         },
         {
           "human_url": "https://rtl-buddy.github.io/rtl_buddy/latest/reference/cli/#fpv",

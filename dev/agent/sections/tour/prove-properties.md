@@ -1,6 +1,6 @@
 ## Prove properties
 
-Use formal verification to check rules such as whether a counter clears on reset. Install [the formal tools](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/fpv/#install-the-formal-toolchain) and the template’s [Yosys slang plugin](https://github.com/rtl-buddy/rtl-buddy-project-template/tree/main/tools/yosys-slang) for these assertions.
+Use formal verification to check rules such as whether a counter clears on reset. Install [the formal tools](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/fpv/#install-the-formal-toolchain) and the template’s [Yosys slang plugin](https://github.com/rtl-buddy/rtl-buddy-project-template/tree/main/tools/yosys-slang) for these assertions. Set `RTL_BUDDY_SLANG_PLUGIN` to the built `slang.so`; without it `rb fpv` stops with a `frontend=slang requires` error.
 
 ```bash
 (cd fpv/demo_abv/demo_abv_features && uv run rb fpv)

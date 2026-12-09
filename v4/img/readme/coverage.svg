@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 510" width="1200" height="510" role="img" aria-label="You or your coding agent drive RTL Buddy, which takes a design from architecture through verification and implementation to GDS.">
+  <g font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+
+    <rect x="470" y="4" width="260" height="50" rx="25" fill="#ffffff" stroke="#c7d0ea" stroke-width="1.5"/>
+    <text x="600" y="36" font-size="19" font-weight="600" fill="#1f2a44" text-anchor="middle">You + your agent</text>
+
+    <path d="M600 54 V82" stroke="#6d8bff" stroke-width="2"/>
+
+    <rect x="490" y="82" width="220" height="54" rx="27" fill="#3b5ccc"/>
+    <text x="600" y="117" font-size="22" font-weight="700" fill="#ffffff" text-anchor="middle">RTL Buddy</text>
+
+    <path d="M600 136 V160 M175 160 H1050 M175 160 V184 M475 160 V184 M775 160 V184 M1050 160 V184" fill="none" stroke="#6d8bff" stroke-width="2"/>
+
+    <!-- Architect -->
+    <g transform="translate(40 184)">
+      <rect width="270" height="320" rx="20" fill="#ffffff" stroke="#a78bfa" stroke-width="2"/>
+      <circle cx="50" cy="52" r="26" fill="#a78bfa"/>
+      <g transform="translate(50 52)" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M-11 11 H11 L-11 -11 Z"/>
+        <path d="M-5 5 H0 L-5 0 Z"/>
+      </g>
+      <text x="90" y="61" font-size="26" font-weight="700" fill="#1f2a44">Architect</text>
+      <g font-size="17" fill="#3d4866">
+        <circle cx="30" cy="118" r="3.5" fill="#a78bfa"/><text x="44" y="124">Spec traceability</text>
+        <circle cx="30" cy="152" r="3.5" fill="#a78bfa"/><text x="44" y="158">Design-space exploration</text>
+      </g>
+    </g>
+
+    <!-- Verify -->
+    <g transform="translate(340 184)">
+      <rect width="270" height="320" rx="20" fill="#ffffff" stroke="#34d399" stroke-width="2"/>
+      <circle cx="50" cy="52" r="26" fill="#34d399"/>
+      <path transform="translate(50 52)" d="M-10 1 L-3 8 L11 -7" fill="none" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="90" y="61" font-size="26" font-weight="700" fill="#1f2a44">Verify</text>
+      <g font-size="17" fill="#3d4866">
+        <circle cx="30" cy="118" r="3.5" fill="#34d399"/><text x="44" y="124">Simulation and cocotb</text>
+        <circle cx="30" cy="152" r="3.5" fill="#34d399"/><text x="44" y="158">Regressions</text>
+        <circle cx="30" cy="186" r="3.5" fill="#34d399"/><text x="44" y="192">Coverage</text>
+        <circle cx="30" cy="220" r="3.5" fill="#34d399"/><text x="44" y="226">Formal proofs</text>
+        <circle cx="30" cy="254" r="3.5" fill="#34d399"/><text x="44" y="260">CDC lint</text>
+        <circle cx="30" cy="288" r="3.5" fill="#34d399"/><text x="44" y="294">Mutation testing</text>
+      </g>
+    </g>
+
+    <!-- Implement -->
+    <g transform="translate(640 184)">
+      <rect width="270" height="320" rx="20" fill="#ffffff" stroke="#f5b324" stroke-width="2"/>
+      <circle cx="50" cy="52" r="26" fill="#f5b324"/>
+      <g transform="translate(50 52)" fill="#ffffff">
+        <rect x="-11" y="-11" width="6" height="6" rx="1"/><rect x="-3" y="-11" width="6" height="6" rx="1"/><rect x="5" y="-11" width="6" height="6" rx="1"/>
+        <rect x="-11" y="-3" width="6" height="6" rx="1"/><rect x="-3" y="-3" width="6" height="6" rx="1" fill-opacity="0.5"/><rect x="5" y="-3" width="6" height="6" rx="1"/>
+        <rect x="-11" y="5" width="6" height="6" rx="1"/><rect x="-3" y="5" width="6" height="6" rx="1"/><rect x="5" y="5" width="6" height="6" rx="1" fill-opacity="0.5"/>
+      </g>
+      <text x="90" y="61" font-size="26" font-weight="700" fill="#1f2a44">Implement</text>
+      <g font-size="17" fill="#3d4866">
+        <circle cx="30" cy="118" r="3.5" fill="#f5b324"/><text x="44" y="124">Synthesis</text>
+        <circle cx="30" cy="152" r="3.5" fill="#f5b324"/><text x="44" y="158">Place and route</text>
+        <circle cx="30" cy="186" r="3.5" fill="#f5b324"/><text x="44" y="192">Power analysis</text>
+        <circle cx="30" cy="220" r="3.5" fill="#f5b324"/><text x="44" y="226">Sign-off</text>
+        <circle cx="30" cy="254" r="3.5" fill="#f5b324"/><text x="44" y="260">FPGA builds</text>
+      </g>
+    </g>
+
+    <!-- GDS -->
+    <g transform="translate(940 184)">
+      <rect width="220" height="320" rx="20" fill="#3b5ccc"/>
+      <g transform="translate(110 125)" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round">
+        <rect x="-34" y="-34" width="68" height="68" rx="8"/>
+        <rect x="-18" y="-18" width="36" height="36" rx="4"/>
+        <path d="M-20 -34 V-46 M-7 -34 V-46 M7 -34 V-46 M20 -34 V-46"/>
+        <path d="M-20 34 V46 M-7 34 V46 M7 34 V46 M20 34 V46"/>
+        <path d="M-34 -20 H-46 M-34 -7 H-46 M-34 7 H-46 M-34 20 H-46"/>
+        <path d="M34 -20 H46 M34 -7 H46 M34 7 H46 M34 20 H46"/>
+      </g>
+      <text x="110" y="237" font-size="44" font-weight="800" fill="#ffffff" text-anchor="middle" letter-spacing="2">GDS</text>
+    </g>
+
+    <g fill="none" stroke="#8b95a7" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M319 334 L329 344 L319 354"/>
+      <path d="M619 334 L629 344 L619 354"/>
+      <path d="M919 334 L929 344 L919 354"/>
+    </g>
+  </g>
+</svg>

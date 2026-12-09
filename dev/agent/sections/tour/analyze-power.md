@@ -9,4 +9,4 @@ uv run rb saif verif/demo_tiny_alu_subsys/artefacts/csr_smoke/dump.fst \
 uv run rb power -c power/demo_tiny_alu_subsys/power.yaml -l 1000
 ```
 
-Look for the row ending in `power_postpnr` to see the estimate using the routed layout and activity from the simulation. This run estimated 2.81 mW total. Other rows use the synthesized netlist and different activity inputs. [Power Analysis](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/power/)
+Look for the row ending in `power_postpnr` to see the estimate using the routed layout and activity from the simulation. This run estimated 3.05 mW total. Other rows use the synthesized netlist and different activity inputs. [Power Analysis](https://rtl-buddy.github.io/rtl_buddy/dev/concepts/power/)

@@ -14,6 +14,7 @@ To check whether RTL Buddy can find a tool and see its installation instructions
 | `pnr`, `power` | OpenROAD 25Q1 or newer | KLayout is optional for P&R GDS and PNG output. |
 | `signoff` | KLayout for `klayout-*` checks, Magic for `magic-drc`, Magic and Netgen for `lvs` | Install the tools for the checks you select. See [Sign-off](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/signoff/#install-the-sign-off-tools). |
 | `phys` | None | Reads the `phys-model.json` and `phys-manifest.json` written by `rb synth` and `rb power`. See [Physical Metrics](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/phys/). |
+| `cdc`, `cdc-regression` | `uv add "rtl-buddy-cdc[slang]"` and the [rtl-buddy Yosys fork](https://github.com/rtl-buddy/yosys) | An analysis with a `blackbox` list also needs yosys-slang. See [Clock-domain crossing lint](https://rtl-buddy.github.io/rtl_buddy/v8/concepts/cdc/#install-the-analyzer). |
 | `fpv`, `fpv-regression` | SymbiYosys 0.40 or newer and at least one SMT solver | Yosys supports cone-of-influence analysis. Some project configurations also need yosys-slang. |
 | `wave` | Surfer | Use the [rtl-buddy fork of Surfer](https://github.com/rtl-buddy/surfer/tree/rtl-buddy) to see live signal values in your editor. `rb nvim-install` needs Git and network access. |
 | `hier`, `hier-query`, `hier-regression` | `uv tool install rtl-buddy-sch` | Add Graphviz to render DOT files, pyslang for the slang frontend, or `verible-verilog-kythe-extractor` for cross-reference queries. |

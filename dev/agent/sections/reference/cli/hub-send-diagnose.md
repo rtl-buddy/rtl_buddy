@@ -9,7 +9,7 @@ Usage: rtl-buddy hub send diagnose [OPTIONS] SOURCE [ITEMS]...
  file-and-line resolution.
 
 ╭─ Arguments ──────────────────────────────────────────────────────────────────────────╮
-│ *    source      TEXT        producer key, e.g. 'analysis-tool'; a new push replaces │
+│ *    source      TEXT        producer key, e.g. 'rtl-buddy-cdc'; a new push replaces │
 │                              the previous one for the same key                       │
 │                              [required]                                              │
 │      items       [ITEMS]...  <file>:<line>:<sev>:<code>:<msg> ...                    │
