@@ -680,6 +680,38 @@ def test_lint_supports_incdir_probe(monkeypatch):
     mod._lint_supports_incdir.cache_clear()
 
 
+def test_lint_help_probe_reads_coloured_help(monkeypatch):
+    """A help text Rich coloured for CI still lists its flags.
+
+    Under ``GITHUB_ACTIONS`` (or ``FORCE_COLOR``) Typer colours ``lint --help``
+    even into a pipe and styles each ``-`` of an option name on its own, so a
+    plain substring search misses ``--single-unit``. The line below is
+    rtl-buddy-cdc 0.8.2's, captured with ``GITHUB_ACTIONS=true``.
+    """
+    from types import SimpleNamespace
+    from rtl_buddy.tools import cdc_rtl_buddy as mod
+
+    coloured = (
+        "\x1b[2m\u2502\x1b[0m    \x1b[1;36m-\x1b[0m\x1b[1;36m-single\x1b[0m"
+        "\x1b[1;36m-unit\x1b[0m    \x1b[1;2;33m<\x1b[0m\x1b[1;33mbool\x1b[0m"
+        "\x1b[1;2;33m>\x1b[0m  Yosys Slang\n"
+        "\x1b[2m\u2502\x1b[0m \x1b[1;32m-I\x1b[0m  \x1b[1;36m-\x1b[0m\x1b[1;36m-incdir\x1b[0m"
+        "  \x1b[1;33mDIRECTORY\x1b[0m\n"
+    )
+    assert "--single-unit" not in coloured
+    monkeypatch.setattr(
+        mod.subprocess,
+        "run",
+        lambda cmd, **kw: SimpleNamespace(stdout=coloured, stderr=""),
+    )
+    for probe in (mod._lint_supports_single_unit, mod._lint_supports_incdir):
+        probe.cache_clear()
+    assert mod._lint_supports_single_unit("cdc-ci") is True
+    assert mod._lint_supports_incdir("cdc-ci") is True
+    for probe in (mod._lint_supports_single_unit, mod._lint_supports_incdir):
+        probe.cache_clear()
+
+
 def test_lint_supports_project_root_probe(monkeypatch):
     """The capability probe greps `lint --help` and is False for a missing or erroring binary."""
     from types import SimpleNamespace

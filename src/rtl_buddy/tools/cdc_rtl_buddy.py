@@ -10,6 +10,7 @@ import functools
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -33,11 +34,19 @@ from ..runner.cdc_results import (
 _FILELIST_SKIP_PREFIXES = ("+incdir+", "+libext+", "+define+", "-y ", "-F ", "-f ")
 
 
+# A CSI escape sequence (colour, bold, dim). Typer renders help through Rich,
+# which colours it even into a pipe when it detects CI (``GITHUB_ACTIONS``,
+# ``FORCE_COLOR``) and styles each ``-`` of an option name separately, so
+# ``--single-unit`` reaches us as ``-`` ESC[..m ``-single`` ESC[..m ``-unit``.
+_ANSI_CSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+
+
 def _lint_help_lists(executable: str, flag: str) -> bool:
     """Whether ``<executable> lint --help`` lists ``flag``; False on any probe failure.
 
     The analyzer version is not pinned and its ``version`` output is static, so
-    ``--help`` is the only capability signal.
+    ``--help`` is the only capability signal. Escape sequences are stripped
+    before matching, so a coloured help text (CI) answers like a plain one.
     """
     try:
         proc = subprocess.run(
@@ -48,7 +57,7 @@ def _lint_help_lists(executable: str, flag: str) -> bool:
         )
     except (OSError, subprocess.SubprocessError):
         return False
-    return flag in (proc.stdout + proc.stderr)
+    return flag in _ANSI_CSI.sub("", proc.stdout + proc.stderr)
 
 
 @functools.lru_cache(maxsize=None)
