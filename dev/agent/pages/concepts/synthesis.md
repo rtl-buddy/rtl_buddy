@@ -352,6 +352,23 @@ Set the minimum in an effort, in `cfg-synth-tools.opts`, or under `tool_override
 
 Set `clock-gating-max-flops` to split groups larger than the limit across copies of the gate. The default `0` means no limit. Keep the maximum at or above the minimum. Look for `icg_split:` in `synth.log`. Multiple-output gates are left whole with `synth.icg_not_split`, and gates instantiated in RTL are left alone. Setting a maximum without enabling gating warns `synth.clock_gating_max_ignored`.
 
+## Map latches with the platform's latch map
+
+A level-sensitive latch, such as the enable latch of a clock gate written in RTL, is a Yosys `$_DLATCH_P_` or `$_DLATCH_N_` cell after `synth`. From Yosys 0.69, `dfflibmap` maps it to a latch cell of the Liberty, and stops with `D latches are not supported` when the Liberty has none it can use. Before 0.69, `dfflibmap` maps flops only: `write_verilog` prints the latch as an `always @*` block, and OpenROAD's `read_verilog` rejects the netlist with `STA-0171 ... syntax error`. Name a Yosys techmap file for the library's latches on the synth platform:
+
+```yaml
+cfg-synth-platforms:
+  - name: asap7_rvt_tt
+    pdk: asap7
+    latch-map: pdk/asap7/yoSys/cells_latch_R.v
+```
+
+- The map runs before `dfflibmap`, so it also chooses the latch cell where `dfflibmap` would pick one, as in ORFS.
+- A relative path resolves against `root_config.yaml`. ORFS platforms ship the file and name it `LATCH_MAP_FILE` in their `config.mk`; rtl_buddy does not read `config.mk`, so name it here.
+- Mapped runs on both backends write `techmap -map <file>` after `synth`, `chformal -remove` and any clock gating, and before `dfflibmap`, as ORFS's synth script does.
+- A `latch-map` that does not exist stops the run before Yosys starts.
+- The file's sha256 joins the run's options fingerprint only when set, so editing the map re-runs synthesis.
+
 ## Run ABC in batch mode
 
 If a run stalls after ABC writes `output.blif`, set `abc-persistent: false` in `cfg-synth-tools.opts` or `tool_overrides.<tool>.abc_persistent` for one run. Both backends then run each ABC script in a separate process using the same `yosys-abc` binary. That binary must be next to Yosys or on `PATH`. [YAML reference](../reference/yaml.md#synthesis-and-physical-design-tools)
@@ -385,6 +402,7 @@ Each entry is a console message and the action it calls for.
 - **`tool_overrides.yosys` unknown key ignored:** override keys are snake case; the message lists the accepted ones.
 - **`cfg-synth-tools` openroad opts ignored:** a `yosys` entry exists, so the Yosys stage reads its opts. Move the named options to the `yosys` entry.
 - **`tool_overrides` key ignored, or `tool_overrides.yosys.strategy` ignored:** a run reads only its own `tool:` key and `yosys`; set `strategy` under `tool_overrides.openroad`.
+- **OpenROAD `read_verilog` fails with `STA-0171 ... syntax error`, or `dfflibmap` stops with `D latches are not supported`, on a design with latches:** Yosys could not map a latch to a library cell. Set `latch-map` on the synth platform; see [Map latches with the platform's latch map](#map-latches-with-the-platforms-latch-map).
 - **OpenROAD synthesis requires LEF files:** set `tech-lef` and `macro-lef` on the `cfg-pdks` entry, or `lef-paths` on the run.
 - **OpenROAD synthesis requires a mapped library:** set `platform:` on the run and define the matching `cfg-synth-platforms` entry.
 - **`phys-model.json` has no per-module breakdown:** Yosys wrote no readable `stat -json`. The run still passes, but `rb phys module` has no rows for it.
