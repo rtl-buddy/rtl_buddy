@@ -265,11 +265,11 @@ Compare at the same `threads:`. A staged run loses resizer state, so a hook that
 
 ## Post-route repair works around OpenROAD routing failures
 
-If a round warns `pnr.post_route_eco_unguarded` and then fails with `RSZ-0074`, use `post-route-repair.reroute: full`. The failing ECO round is set aside. Repair rounds use fresh sessions to avoid `DRT-0218`. The flow orders repair and reroute to avoid `RSZ-0074` on split nets and `GRT-0229` when the router receives the same change twice. [Post-route repair](concepts/pnr.md#post-route-repair-rounds)
+If a round warns `pnr.post_route_eco_unguarded` and then fails with `RSZ-0074`, use `post-route-repair.reroute: full`. The failing ECO round is set aside. Repair rounds use fresh sessions to avoid `DRT-0218`. The flow orders repair and reroute to avoid `RSZ-0074` on split nets and `GRT-0229` when the router receives the same change twice. [Post-route repair](concepts/pnr-timing.md#post-route-repair-rounds)
 
 ## Post-route hold repair drops the extracted parasitics of a net it leaves unchanged
 
-An ECO hold repair can try a buffer, undo it, and leave that net on a slower estimate. The endpoint appears to pass until extraction reports the original hold miss again. An `eco` round works around that by putting every net whose pins are unchanged back on the SPEF after each hold repair call, then counting the endpoints still under the margin ([Post-route repair rounds](concepts/pnr.md#post-route-repair-rounds)). Where the session cannot put the nets back (no per-net estimate, or a multi-corner `read_spef` without `-name`), the hold repair runs once without the workaround, and `pnr.log` says so.
+An ECO hold repair can try a buffer, undo it, and leave that net on a slower estimate. The endpoint appears to pass until extraction reports the original hold miss again. An `eco` round works around that by putting every net whose pins are unchanged back on the SPEF after each hold repair call, then counting the endpoints still under the margin ([Post-route repair rounds](concepts/pnr-timing.md#post-route-repair-rounds)). Where the session cannot put the nets back (no per-net estimate, or a multi-corner `read_spef` without `-name`), the hold repair runs once without the workaround, and `pnr.log` says so.
 
 ## Post-route `repair_design` sizes its buffering on the placement estimate
 

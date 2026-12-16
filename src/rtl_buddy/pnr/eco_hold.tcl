@@ -7,7 +7,7 @@
 # `rb::eco::hold::restore` puts every net whose pins are as they were when the
 # round read its SPEF back on that SPEF and estimates the others again, and the
 # hold repair is called again while it inserted something and endpoints remain
-# under the margin, as docs/concepts/pnr.md#post-route-repair-rounds describes.
+# under the margin, as docs/concepts/pnr-timing.md#post-route-repair-rounds describes.
 namespace eval rb::eco::hold {
     # {name path ...}: the SPEF name and file of each read, "" for a session
     # without scenes.
