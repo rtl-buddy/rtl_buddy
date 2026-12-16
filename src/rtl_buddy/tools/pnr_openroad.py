@@ -127,6 +127,9 @@ _ECO_REPAIR_FILE = "eco_repair.tcl"
 _WIRE_RC_FILE = "wire_rc.tcl"
 # Repeats a setup repair while it leaves endpoints under its margin and makes progress; see `_repair_steps_tcl`.
 _SETUP_REPAIR_FILE = "setup_repair.tcl"
+_ECO_HOLD_FILE = "eco_hold.tcl"
+#: The most `repair_timing -hold` calls the hold repair of an `eco` post-route round makes (`eco_hold.tcl`).
+ECO_HOLD_REPAIR_CALLS = 3
 # Names the electrical round's violators its `repair_design` judged within limits on the placement estimate; see `_unseen_tcl`.
 _ELECTRICAL_UNSEEN_FILE = "electrical_unseen.tcl"
 # `buffer_ports -outputs` with `skip-clock-outputs` or `hold-outputs-at-pins`; see `_buffer_ports_tcl`.
@@ -982,7 +985,7 @@ def _repair_steps_tcl(
     log_prefix: str | None = None,
     after_timing: str = "",
     max_buffer_percent: float | None = None,
-    ideal_hold: bool = False,
+    restore_hold: bool = False,
     timing_wire_rc: WireRc | None = None,
     setup_calls: int = 1,
     stage: str = "",
@@ -990,7 +993,7 @@ def _repair_steps_tcl(
 ) -> str:
     """Return `repair_design`, then setup and hold `repair_timing`, each after a log line naming it, each with `platform`'s repair options (`_repair_command`), then `after_timing` (the `after-timing-repair` hooks, `_after_timing_repair_block`) when a `repair_timing` ran.
 
-    With `setup_calls` above 1 the setup repair runs in `rb::setup::repair` (`setup_repair.tcl`, which the caller includes with `_setup_repair_procs`): it counts the endpoints under the setup margin before and after each call and calls again while some remain and the call before made progress, up to `setup_calls` calls. Its count lines are indented under the step, and its `setup_repair` events name `stage` and, in a post-route round, `round_`. The hold repair runs once, after the last setup call.
+    With `setup_calls` above 1 the setup repair runs in `rb::setup::repair` (`setup_repair.tcl`, which the caller includes with `_setup_repair_procs`): it counts the endpoints under the setup margin before and after each call and calls again while some remain and the call before made progress, up to `setup_calls` calls. Its count lines are indented under the step, and its `setup_repair` events name `stage` and, in a post-route round, `round_`. The hold repair follows the last setup call.
 
     `sides` are the `repair_timing` sides that run, by default each whose margin is set; a side that runs without a margin passes no margin option, and a set `setup_ns` is still passed to the hold repair when the setup side does not run. Each log line starts with `log_prefix`, by default `title` and a colon, and names only the margins that are set.
 
@@ -1004,7 +1007,7 @@ def _repair_steps_tcl(
 
     `timing_wire_rc` (`post-route-repair.timing-wire-rc`) is the signal wire RC of the `repair_timing` calls and the `after-timing-repair` hooks alone: it is applied before the first of them, and a `repair_design` after them runs at `wire-rc` again, or at the session's RC without one.
 
-    `ideal_hold` is for repairs that time on extracted parasitics read over an estimate (an `eco` post-route round). A hold buffer `repair_timing` tries at a driver and rolls back leaves that net on the estimate; where the estimate is slower than the extraction, the endpoint reads as met and the repair leaves the rest of its path alone. So the hold repair first runs without a hold margin in `rb::rc::ideal` (`wire_rc.tcl`), which estimates with no signal wire RC: an endpoint that fails on the extracted parasitics then reads as met only once delay is on its path. The call with the hold margin follows at the steps' RC; a hold repair without a margin is that first call alone.
+    `restore_hold` is for repairs that time on extracted parasitics read over an estimate (an `eco` post-route round, which records the nets' pins with `rb::eco::hold::snapshot` after it reads the SPEF). A hold buffer `repair_timing` tries at a driver and rolls back leaves that net on an estimate; where the estimate is slower than the extraction, the endpoint reads as met. So the hold repair runs in `rb::eco::hold::repair` (`eco_hold.tcl`, which the caller includes): after each call it reads the SPEF again and estimates only the nets whose pins changed, then calls again while the call added instances and endpoints remain under the hold margin, up to `ECO_HOLD_REPAIR_CALLS` calls. Its count lines are indented under the step, and its `hold_repair` events name `stage` and `round_`.
     """
     wire_rc = design.wire_rc if design is not None else None
     sets_rc = wire_rc is not None or timing_wire_rc is not None
@@ -1060,8 +1063,8 @@ def _repair_steps_tcl(
         if kind == "hold" and setup_ns is not None:
             options.append(_option("setup", setup_ns))
 
-        def _call(options: list[tuple[str, str]], ideal: bool) -> list[str]:
-            """The log line and the `repair_timing` of this side with `options`, in `rb::rc::ideal` when `ideal`."""
+        def _call(options: list[tuple[str, str]]) -> list[str]:
+            """The log line and the `repair_timing` of this side with `options`."""
             command = _repair_command(
                 f"repair_timing -{kind}"
                 + "".join(opt for opt, _ in options)
@@ -1071,13 +1074,14 @@ def _repair_steps_tcl(
             note = ", ".join(n for _, n in options)
             if any(opt for opt, _ in options):
                 note += f" in Liberty time unit {format_time_unit(ps_per_unit)}"
-            if ideal:
-                note += ", no signal wire RC for the nets it changes"
-            elif sets_rc:
+            if sets_rc:
                 note += ", signal wire RC [rb::rc::describe] for the nets it changes"
             note = f" ({note.removeprefix(', ')})" if note else ""
-            if ideal:
-                run = f"rb::rc::ideal {{ {command} }}"
+            if kind == "hold" and restore_hold:
+                run = (
+                    f"rb::eco::hold::repair {{{stage}}} {{{'' if round_ is None else round_}}} "
+                    f"{ECO_HOLD_REPAIR_CALLS} {_value(margin)} {{{prefix}}} {{{command}}}"
+                )
             elif kind == "setup" and setup_calls > 1:
                 run = (
                     f"rb::setup::repair {{{stage}}} {{{'' if round_ is None else round_}}} "
@@ -1087,12 +1091,7 @@ def _repair_steps_tcl(
                 run = command
             return [f'puts ">>> {prefix}{command}{note}"', run]
 
-        if kind == "hold" and ideal_hold:
-            first = [_option("hold", 0.0), *options[1:]] if margin else options
-            lines += _call(first, True)
-            if not margin:
-                continue
-        lines += _call(options, False)
+        lines += _call(options)
     if timed and after_timing:
         held = hold_ns if "hold" in sides else None
         block = _with_margins(after_timing, _value(setup_ns), _value(held))
@@ -1111,6 +1110,13 @@ def _setup_repair_procs(text: str) -> str:
     if "rb::setup::repair " not in text:
         return ""
     return files(_TEMPLATE_PACKAGE).joinpath(_SETUP_REPAIR_FILE).read_text()
+
+
+def _eco_hold_procs(text: str) -> str:
+    """The `rb::eco::hold` procedures (`eco_hold.tcl`) when `text` runs `rb::eco::hold::repair`, else `""`."""
+    if "rb::eco::hold::repair " not in text:
+        return ""
+    return files(_TEMPLATE_PACKAGE).joinpath(_ECO_HOLD_FILE).read_text()
 
 
 def _with_setup_repair_procs(text: str) -> str:
@@ -4694,6 +4700,12 @@ class OpenRoadPnr:
             return "".join(f"read_spef -corner {c} {path}\n" for c in self._corners)
         return f"read_spef {path}\n"
 
+    def _eco_hold_snapshot_tcl(self, path: str) -> str:
+        """`rb::eco::hold::snapshot` with the reads `_read_spef_tcl` makes of `path`: each corner's parasitics name and the file, or `""` and the file without corners."""
+        names = self._corners or [""]
+        reads = " ".join(f"{{{name}}} {path}" for name in names)
+        return f"rb::eco::hold::snapshot [list {reads}]\n"
+
     def _gates(self) -> tuple[str, ...]:
         """The gates that fail a routed run, in `SIGNOFF_GATES` order: `signoff.fail-on`, with `electrical` for `fail-on-electrical: true`."""
         return effective_gates(self._signoff, self.pnr_cfg.get_fail_on_electrical())
@@ -4796,7 +4808,7 @@ class OpenRoadPnr:
 
         The rounds work on the unfilled database; `finish` fills after the last. Each round starts with `remove_fillers`, which removes every CORE_SPACER instance that is not LOCKED, spacers a hook placed included. A repair in the session that routed fails detailed routing (DRT-0218), so each round is a fresh session that reads the routed database.
 
-        With `reroute: eco` the session keeps the routed database's wires. It removes the fillers first, since each instance `remove_fillers` destroys disconnects its pins and leaves their nets' parasitics invalid (EST-0104 in the first repair), then estimates placement parasitics and reads the SPEF over them, opens an incremental global route and runs the repairs in `rb::eco::repair` (`eco_repair.tcl`), which makes `design_is_routed` answer 0 for them alone: `repair_timing` then keeps the placement source instead of switching to detailed-routing parasitics, times the nets it does not change on the SPEF and the nets it changes on Steiner trees, and opens no incremental route of its own, so the session's one sees each netlist change once. The hold repair first clears the endpoints that fail, estimating with no signal wire RC (`ideal_hold` of `_repair_steps_tcl`). Legalizing closes that route, which reroutes only the changed nets, and the detailed route keeps every other net's wires. On detailed-routing parasitics the repairs would build buffer trees from the global routes a fresh session rebuilds from the guides, which can miss pins (RSZ-0074), and a second incremental route open around them delivers each change twice (GRT-0229 on a later rip-up).
+        With `reroute: eco` the session keeps the routed database's wires. It removes the fillers first, since each instance `remove_fillers` destroys disconnects its pins and leaves their nets' parasitics invalid (EST-0104 in the first repair), then estimates placement parasitics and reads the SPEF over them, opens an incremental global route and runs the repairs in `rb::eco::repair` (`eco_repair.tcl`), which makes `design_is_routed` answer 0 for them alone: `repair_timing` then keeps the placement source instead of switching to detailed-routing parasitics, times the nets it does not change on the SPEF and the nets it changes on Steiner trees, and opens no incremental route of its own, so the session's one sees each netlist change once. After the SPEF read `rb::eco::hold::snapshot` records each net's pins, and after each hold repair call `rb::eco::hold::restore` puts every net whose pins are unchanged back on the SPEF (`restore_hold` of `_repair_steps_tcl`). Legalizing closes that route, which reroutes only the changed nets, and the detailed route keeps every other net's wires. On detailed-routing parasitics the repairs would build buffer trees from the global routes a fresh session rebuilds from the guides, which can miss pins (RSZ-0074), and a second incremental route open around them delivers each change twice (GRT-0229 on a later rip-up).
 
         With `reroute: full` it removes the detailed route and routes globally first, then reads the SPEF over the global-route estimate; the repairs run before `global_route -start_incremental`, in ORFS order, since `repair_timing` on global-route parasitics opens its own incremental route. Its detailed route routes every net again.
 
@@ -4823,7 +4835,8 @@ class OpenRoadPnr:
             source = self._round_source(round_ - 1)
             spef_name = _post_route_file(f".r{round_ - 1}.spef")
             heading = f"{title} of {repair.rounds}: repair on extracted parasitics"
-        spef = self._read_spef_tcl(f"[file join $RB_RUN_DIR {spef_name}]")
+        spef_path = f"[file join $RB_RUN_DIR {spef_name}]"
+        spef = self._read_spef_tcl(spef_path)
         parts = self._prelude(POST_ROUTE_REPAIR_STAGE, source)
         parts.append(f'\nputs ">>> {heading} (reroute {repair.reroute.value})"\n')
         eco = repair.reroute is PostRouteReroute.ECO
@@ -4840,7 +4853,7 @@ class OpenRoadPnr:
             self._platform,
             after_timing=after_timing,
             max_buffer_percent=repair.max_buffer_percent,
-            ideal_hold=eco,
+            restore_hold=eco,
             timing_wire_rc=repair.timing_wire_rc,
             setup_calls=self._platform.get_setup_repair_calls(),
             stage=POST_ROUTE_REPAIR_STAGE,
@@ -4861,11 +4874,14 @@ class OpenRoadPnr:
                 legalize,
             ]
         else:
+            hold_procs = _eco_hold_procs(steps)
             parts += [
                 files(_TEMPLATE_PACKAGE).joinpath(_ECO_REPAIR_FILE).read_text(),
+                hold_procs,
                 "remove_fillers\n",
                 "estimate_parasitics -placement\n",
                 spef,
+                self._eco_hold_snapshot_tcl(spef_path) if hold_procs else "",
                 _start_incremental_cmd(gr),
                 f"rb::eco::repair {round_} {{\n{steps}}}\n",
                 "detailed_placement{{ post_route_repair_dpl_options }}\n",

@@ -269,7 +269,7 @@ If a round warns `pnr.post_route_eco_unguarded` and then fails with `RSZ-0074`, 
 
 ## Post-route hold repair drops the extracted parasitics of a net it leaves unchanged
 
-An ECO hold repair can try a buffer, undo it, and leave that net on a slower estimate. The endpoint appears to pass until extraction reports the original hold miss again. The [two-pass hold repair](concepts/pnr.md#post-route-repair-rounds) works around that. With OpenROAD older than 26Q2 or signal RC set per technology, both passes use the session's RC. `pnr.log` identifies that case.
+An ECO hold repair can try a buffer, undo it, and leave that net on a slower estimate. The endpoint appears to pass until extraction reports the original hold miss again. An `eco` round works around that by putting every net whose pins are unchanged back on the SPEF after each hold repair call, then counting the endpoints still under the margin ([Post-route repair rounds](concepts/pnr.md#post-route-repair-rounds)). On an OpenROAD whose `read_spef` has no `-name`, the hold repair runs once without the workaround, and `pnr.log` says so.
 
 ## Post-route `repair_design` sizes its buffering on the placement estimate
 

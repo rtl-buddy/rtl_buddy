@@ -1321,8 +1321,7 @@ def test_an_eco_round_overrides_design_is_routed_around_its_repairs_only(
     assert commands == [
         "repair_design",
         "rb::setup::repair",
-        "rb::rc::ideal",
-        "repair_timing",
+        "rb::eco::hold::repair",
     ]
     assert r1.count("rb::eco::repair 1 ") == 1
 
@@ -2162,7 +2161,7 @@ def test_negative_hold_repairs_when_the_block_repairs_hold(tmp_path, monkeypatch
     assert [r["setup_margin_ns"] for r in rounds] == [None, None, None]
     assert _done(run_dir)["reason"] == "timing met"
     r1 = (run_dir / "06_post_route_repair.r1.repair.tcl").read_text()
-    assert "\nrepair_timing -hold -hold_margin 0.01\n" in r1
+    assert " {repair_timing -hold -hold_margin 0.01}\n" in r1
     assert "repair_timing -setup" not in r1
 
 
@@ -3465,85 +3464,13 @@ def test_the_log_names_the_signal_wire_rc_of_each_repair_step(build):
     ]
 
 
-@pytest.mark.parametrize(
-    "hold_ns, sides",
-    [(0.0, None), (None, ("hold",))],
-    ids=["zero margin", "no margin"],
-)
-def test_an_ideal_hold_repair_without_a_margin_is_one_call(hold_ns, sides):
-    steps = pnr_openroad._repair_steps_tcl(
-        "T", None, 0.1, hold_ns, 1000.0, None, sides=sides, ideal_hold=True
-    ).splitlines()
-    assert [line for line in steps if not line.startswith("puts")][-1:] == [
-        "rb::rc::ideal { repair_timing -hold -setup_margin 0.1 }"
-    ]
-    assert sum("repair_timing -hold" in line for line in steps) == 2
-    assert steps[-2].endswith(', no signal wire RC for the nets it changes)"')
-
-
-def test_an_ideal_hold_repair_clears_failing_endpoints_before_it_adds_the_margin():
-    """The first hold call passes no hold margin and runs in `rb::rc::ideal`; the call with the margin follows outside it. The setup repair and a hold repair without `ideal_hold` are as before."""
-    args = ("T", None, 0.1, 0.05, 1000.0, None)
-    plain = pnr_openroad._repair_steps_tcl(*args, max_buffer_percent=5.0)
-    steps = pnr_openroad._repair_steps_tcl(
-        *args, max_buffer_percent=5.0, ideal_hold=True
-    )
-    assert "rb::rc" not in plain
-    setup, hold = (
-        plain[: plain.index('puts ">>> T: repair_timing -hold')],
-        (plain[plain.index('puts ">>> T: repair_timing -hold') :]),
-    )
-    assert steps == (
-        setup
-        + 'puts ">>> T: repair_timing -hold -setup_margin 0.1 -max_buffer_percent 5 '
-        "(hold margin 0 ns, setup margin 0.1 ns in Liberty time unit 1ns, "
-        'no signal wire RC for the nets it changes)"\n'
-        "rb::rc::ideal { repair_timing -hold -setup_margin 0.1 "
-        "-max_buffer_percent 5 }\n" + hold
-    )
-    assert hold.endswith(
-        "\nrepair_timing -hold -hold_margin 0.05 -setup_margin 0.1 "
-        "-max_buffer_percent 5\n"
-    )
-
-
-@pytest.mark.parametrize(
-    "design, around",
-    [
-        (None, _rc_state()),
-        (
-            RepairDesign(wire_rc=WireRc(resistance=0.06, capacitance=0.17)),
-            _rc_state(ss="6e+07 1.7e-10", ff="6e+07 1.7e-10"),
-        ),
-    ],
-    ids=["session rc", "wire-rc"],
-)
-@pytest.mark.parametrize("build", list(_BUILDS))
-def test_the_ideal_hold_repair_sees_no_signal_wire_rc_and_the_next_gets_it_back(
-    design, around, build
-):
-    """Inside `rb::rc::ideal` every scene's signal RC is zero and the clock RC is untouched; the hold call with the margin sees the RC the steps had (the session's, or `wire-rc`), horizontal and vertical apart, and the session after them its own."""
-    steps = pnr_openroad._repair_steps_tcl(
-        "T", design, None, 0.05, 1.0, None, ideal_hold=True
-    )
-    result = _wire_rc_tcl(
-        steps + "set result [join [concat $::seen [list [state]]] \\n]\n", build
-    )
-    *_printed, first, second, after = result.split("\n")
-    if design is not None:
-        _repair_design, first, second, after = result.split("\n")[-4:]
-    assert first == f"repair_timing: {_rc_state(ss='0 0', ff='0 0')}"
-    assert second == f"repair_timing: {around}"
-    assert after == _rc_state()
-
-
 @pytest.mark.parametrize("build", list(_BUILDS))
 def test_the_signal_rc_setters_are_probed_once_and_the_probe_sets_nothing(build):
     """`rb::rc::set_signal` finds the setters' form with one call they reject before setting anything, then calls every setter in that form."""
     result = _wire_rc_tcl(
         "rb::rc::save\n"
         "rb::rc::apply {resistance 0.06 capacitance 0.17}\n"
-        "rb::rc::ideal { repair_timing -hold }\n"
+        "repair_timing -hold\n"
         "rb::rc::restore\n"
         "set result [list $::est_rejected [array names ::rc NULL,*]"
         " [expr {[state] eq $before}] $rb::rc::lead]\n",
@@ -3560,79 +3487,7 @@ def test_the_signal_wire_rc_is_described_per_scene_by_name(build):
     assert result == f"{slow} 0.003 kohm/um, 0.2 fF/um; {fast} 0.001 kohm/um, 0.1 fF/um"
 
 
-def test_a_failed_ideal_hold_repair_puts_the_signal_wire_rc_back():
-    result = _wire_rc_tcl(
-        "proc repair_timing {args} { error {RSZ-0060 Max buffer count reached.} }\n"
-        "set code [catch {rb::rc::ideal { repair_timing -hold }} message]\n"
-        "set result [list $code $message [expr {[state] eq $before}]]\n"
-    )
-    assert result == "1 {RSZ-0060 Max buffer count reached.} 1"
-
-
-@pytest.mark.parametrize(
-    "missing", ["sta::scenes", "est::set_h_wire_signal_rc_cmd"], ids=["scenes", "est"]
-)
-def test_an_ideal_hold_repair_runs_at_the_session_rc_without_scenes_or_est(missing):
-    """An OpenROAD before 26Q2 has no way to read and set the RC per scene: the hold repair still runs, and the log says at which RC."""
-    result = _wire_rc_tcl(
-        f"rename {missing} {{}}\n"
-        "set result [list [rb::rc::ideal { repair_timing -hold; expr {6 * 7} }]]\n"
-        "lappend result $::seen [expr {[state] eq $before}]\n"
-    )
-    printed, _, result = result.rpartition("\n")
-    assert "the hold repair estimates at the session's signal wire RC" in " ".join(
-        printed.split()
-    )
-    assert result == f"42 {{{{repair_timing: {_rc_state()}}}}} 1"
-
-
-def test_an_ideal_hold_repair_says_so_when_the_session_shadows_the_wire_rc():
-    """A session that sets signal wire RC per technology keeps it whatever the per-scene setters are given: the hold repair runs, at that RC, and the log says so."""
-    result = _wire_rc_tcl(
-        "proc est::set_h_wire_signal_rc_cmd {args} {}\n"
-        "proc est::set_v_wire_signal_rc_cmd {args} {}\n"
-        "set result [list [rb::rc::ideal { repair_timing -hold; expr {6 * 7} }]]\n"
-        "lappend result $::seen [expr {[state] eq $before}]\n"
-    )
-    printed, _, result = result.rpartition("\n")
-    assert " ".join(printed.split()) == (
-        "rb: the session sets signal wire RC per technology; the hold repair "
-        "estimates at the session's signal wire RC"
-    )
-    assert result == f"42 {{{{repair_timing: {_rc_state()}}}}} 1"
-
-
-@pytest.mark.parametrize("reroute", ["eco", "full"])
-def test_only_an_eco_round_repairs_hold_on_ideal_wires_first(
-    tmp_path, monkeypatch, reroute
-):
-    """An `eco` round times on the SPEF read over a placement estimate, so its hold repair runs twice and its script carries `wire_rc.tcl`; a `full` round estimates from global routes and repairs hold once."""
-    backend, artefacts = _repair_backend(
-        tmp_path,
-        monkeypatch,
-        post_route={"setup-margin": 0.1, "hold-margin": 0.05, "reroute": reroute},
-        env={"RB_STUB_SETUP": "-0.2"},
-    )
-
-    assert backend.run().results["result"] == "PASS"
-    (run_dir,) = _runs(artefacts)
-    r1 = (run_dir / "06_post_route_repair.r1.repair.tcl").read_text()
-    hold = "repair_timing -hold -hold_margin 0.05 -setup_margin 0.1\n"
-    ideal = "\nrb::rc::ideal { repair_timing -hold -setup_margin 0.1 }\n"
-    wire_rc = files("rtl_buddy.pnr").joinpath("wire_rc.tcl").read_text()
-    if reroute == "eco":
-        assert r1.index(wire_rc) < r1.index("\nrb::eco::repair 1 {\n")
-        assert r1.index(ideal) < r1.index("\n" + hold)
-        # The stub has no scenes or `est::` setters.
-        log = (artefacts / "pnr.log").read_text()
-        assert "estimates at the session's signal wire RC" in " ".join(log.split())
-    else:
-        assert "rb::rc" not in r1
-        assert r1.count("repair_timing -hold") == 2  # the log line and the call
-        assert "\n" + hold in r1
-
-
-def test_an_eco_round_without_a_hold_repair_carries_no_wire_rc_commands(
+def test_an_eco_round_without_a_hold_repair_carries_no_wire_rc_or_hold_restore_commands(
     tmp_path, monkeypatch
 ):
     backend, artefacts = _repair_backend(
@@ -3647,6 +3502,7 @@ def test_an_eco_round_without_a_hold_repair_carries_no_wire_rc_commands(
     r1 = (run_dir / "06_post_route_repair.r1.repair.tcl").read_text()
     assert "rb::eco::repair 1 {" in r1
     assert "rb::rc" not in r1
+    assert "rb::eco::hold" not in r1
 
 
 _TIMING_RC = WireRc(resistance=0.03, capacitance=0.15)
@@ -3661,7 +3517,7 @@ _TIMING_RC = WireRc(resistance=0.03, capacitance=0.15)
     ids=["with wire-rc", "alone"],
 )
 def test_timing_wire_rc_is_the_rc_of_the_timing_repairs_alone(design_rc, design_state):
-    """`repair_design`, before and after the timing repair, sees `wire-rc`, or the session's RC without one; each `repair_timing` sees `timing-wire-rc`, the first hold call none; the session gets its own back."""
+    """`repair_design`, before and after the timing repair, sees `wire-rc`, or the session's RC without one; each `repair_timing` sees `timing-wire-rc`; the session gets its own back."""
     if design_state:
         design_state["ff"] = design_state["ss"]
     steps = pnr_openroad._repair_steps_tcl(
@@ -3671,7 +3527,6 @@ def test_timing_wire_rc_is_the_rc_of_the_timing_repairs_alone(design_rc, design_
         0.05,
         1000.0,
         None,
-        ideal_hold=True,
         timing_wire_rc=_TIMING_RC,
     )
     commands = [line.split()[0] for line in steps.splitlines() if "puts" not in line]
@@ -3681,7 +3536,6 @@ def test_timing_wire_rc_is_the_rc_of_the_timing_repairs_alone(design_rc, design_
         "repair_design",
         "rb::rc::apply",
         "repair_timing",
-        "rb::rc::ideal",
         "repair_timing",
         "rb::rc::apply" if design_rc else "rb::rc::restore",
         "repair_design",
@@ -3691,13 +3545,12 @@ def test_timing_wire_rc_is_the_rc_of_the_timing_repairs_alone(design_rc, design_
     result = _wire_rc_tcl(
         steps + "set result [join [concat $::seen [list [state]]] \\n]\n"
     )
-    design, setup, ideal, hold, again, after = result.split("\n")[-6:]
+    design, setup, hold, again, after = result.split("\n")[-5:]
     timing = _rc_state(ss="3e+07 1.5e-10", ff="3e+07 1.5e-10")
     assert design == again == f"repair_design: {_rc_state(**design_state)}"
     assert setup == hold == f"repair_timing: {timing}"
-    assert ideal == f"repair_timing: {_rc_state(ss='0 0', ff='0 0')}"
     assert after == _rc_state()
-    printed = result.split("\n")[:-6]
+    printed = result.split("\n")[:-5]
     assert sum("signal wire RC 0.03 kohm/um, 0.15 fF/um" in p for p in printed) == 2
 
 
@@ -3845,7 +3698,7 @@ def test_a_round_repairs_at_the_wire_rc_and_designs_again_before_legalizing(
         "\nrb::rc::save\n" + apply,
         "repair_design -slew_margin 20\n",
         " {repair_timing -setup -setup_margin 0.1}\n",
-        f"\nrb::rc::ideal {{ {hold} }}\n" if reroute == "eco" else f"\n{hold}\n",
+        f" {{{hold}}}\n" if reroute == "eco" else f"\n{hold}\n",
         "after timing repair (wire-rc",
         "repair_design -slew_margin 20\nrb::rc::restore\n",
     ]
@@ -4974,7 +4827,7 @@ def test_max_buffer_percent_goes_to_the_post_route_hold_repair(tmp_path, monkeyp
     assert backend.run().results["result"] == "PASS"
     (run_dir,) = _runs(artefacts)
     r1 = (run_dir / "06_post_route_repair.r1.repair.tcl").read_text()
-    assert "\nrepair_timing -hold -hold_margin 0.01 -max_buffer_percent 45\n" in r1
+    assert " {repair_timing -hold -hold_margin 0.01 -max_buffer_percent 45}\n" in r1
 
 
 def test_the_abstract_digest_names_max_buffer_percent_only_when_set(tmp_path):

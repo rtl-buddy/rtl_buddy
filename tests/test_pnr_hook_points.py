@@ -796,7 +796,7 @@ def test_after_timing_repair_runs_after_each_timing_repair_before_legalizing(
     for round_ in (1, 2):
         text = (run_dir / f"06_post_route_repair.r{round_}.repair.tcl").read_text()
         steps = [
-            "\nrepair_timing -hold",
+            "\nrb::eco::hold::repair " if reroute == "eco" else "\nrepair_timing -hold",
             f"\nset rb_repair post_route\nset rb_repair_round {round_}\n",
             run,
             "after timing repair",

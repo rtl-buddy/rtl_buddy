@@ -272,7 +272,7 @@ Each output net then ends at a buffer input with a Liberty limit, which placemen
 
 ## Repeat setup repair until the margin is met
 
-Each setup repair after CTS, after global route and in each post-route round calls `repair_timing -setup` up to `setup-repair-calls` times (default 3), because one call can stop with endpoints still under its margin ([Known Issues](../known-issues.md#one-setup-repair-call-can-stop-with-endpoints-under-the-margin)). rb calls again while endpoints remain under the setup margin, or under 0 without one, and the call before left fewer of them or raised the worst setup slack by more than 1 ps. Hold repair runs once, after the last setup call. The floorplan's setup repair makes one call.
+Each setup repair after CTS, after global route and in each post-route round calls `repair_timing -setup` up to `setup-repair-calls` times (default 3), because one call can stop with endpoints still under its margin ([Known Issues](../known-issues.md#one-setup-repair-call-can-stop-with-endpoints-under-the-margin)). rb calls again while endpoints remain under the setup margin, or under 0 without one, and the call before left fewer of them or raised the worst setup slack by more than 1 ps. Hold repair follows the last setup call; it runs once, except in an `eco` post-route round ([Post-route repair rounds](#post-route-repair-rounds)). The floorplan's setup repair makes one call.
 
 `pnr.log` shows the count before and after each call and why a repair stopped with endpoints left. [`progress.jsonl`](pnr-runs.md#keep-stage-checkpoints) records each count as a `setup_repair` event, and the last one of a repair carries `stop`:
 
@@ -358,12 +358,12 @@ A block runs `repair_design` when `repair-design` is set (`{}` for OpenROAD's de
 3. Repairs antennas as after detailed route, with `detailed-route-antenna-repair`.
 4. Extracts and times.
 
-An `eco` round repairs hold in two calls:
+An `eco` round times the nets its repairs leave alone on the extracted parasitics and estimates the nets they change. Its hold repair calls `repair_timing -hold` with `hold-margin` at the round's signal wire RC, up to 3 times:
 
-1. Without a hold margin, estimating the nets it changes with no signal wire RC. Each endpoint that fails on the extracted parasitics gets delay on its path.
-2. With `hold-margin`, at the round's signal wire RC. A block with `hold-margin: 0` runs the first call alone.
+1. After each call, every net whose pins are as they were when the round read its SPEF goes back on the SPEF, and the nets the call changed are estimated again. A buffer the call tried and rolled back leaves its net on an estimate, which can read a failing endpoint as met ([Known Issues](../known-issues.md#post-route-hold-repair-drops-the-extracted-parasitics-of-a-net-it-leaves-unchanged)).
+2. rb then counts the endpoints under the hold margin, or under 0 without one, and calls again while some remain and the call added instances. A call that added nothing would see the same design again.
 
-Both calls take `max-buffer-percent`. The first can add extra delay, and the second can fall short of `hold-margin` if a rolled-back change alters the estimate. A `full` round repairs hold in one call with global-route estimates. [Known Issues](../known-issues.md#post-route-hold-repair-drops-the-extracted-parasitics-of-a-net-it-leaves-unchanged)
+`pnr.log` shows the count after each call and why the repair stopped. `progress.jsonl` records each count as a `hold_repair` event with the instances the call added; the last one carries `stop`: `margin_met`, `no_insertion` or `max_calls`. An endpoint left under the margin stays in the count, and the round's extraction judges it. Each call takes `max-buffer-percent`. On an OpenROAD whose `read_spef` has no `-name`, the hold repair runs once on the estimates it leaves, and `pnr.log` says so. A `full` round repairs hold in one call with global-route estimates.
 
 Each round, the electrical round included, starts with `remove_fillers`, which removes every `CORE_SPACER` instance that is not `LOCKED`. A spacer a hook placed `FIRM` or `FIXED` to reserve sites is gone after the first round; place it `LOCKED`.
 
@@ -379,7 +379,7 @@ post-route-repair:
   setup-margin: 0.05
 ```
 
-- `wire-rc` sets the signal wire RC at which each round's repairs (`repair_design`, `repair_timing`, `after-timing-repair` hooks) estimate the nets they change, except an `eco` round's first hold call. The session's RC is set for placement, but routed nets are often longer and higher in the stack: at that RC `repair_design` can leave them over their slew limit, and `repair_timing` can judge that removing a repeater from a long wire saves time.
+- `wire-rc` sets the signal wire RC at which each round's repairs (`repair_design`, `repair_timing`, `after-timing-repair` hooks) estimate the nets they change. The session's RC is set for placement, but routed nets are often longer and higher in the stack: at that RC `repair_design` can leave them over their slew limit, and `repair_timing` can judge that removing a repeater from a long wire saves time.
 - `{layer: M5}` takes that layer's RC per corner from `set_layer_rc`, else the LEF. Clock wire RC is unchanged, and each repair line in `pnr.log` names the signal wire RC it used.
 - The session's signal wire RC, including one a `session` hook set, returns after the round's last repair. Changed nets keep the `wire-rc` estimate until OpenROAD estimates them again, such as after legalization moves their cells.
 - `timing-wire-rc` gives `repair_timing` and the `after-timing-repair` hooks an RC of their own, in either form `wire-rc` takes; `repair_design` keeps `wire-rc`, or the session's RC without one. Set it when `wire-rc` is above the routed mean so that `repair_design` buffers the nets that route worst: at that RC the timing repair over-estimates the nets it changes. It needs a margin.
