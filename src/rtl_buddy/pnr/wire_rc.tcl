@@ -1,12 +1,11 @@
 # The signal wire RC a post-route repair estimates the nets it changes at (see
 # `_repair_steps_tcl`). With `repair-design.wire-rc` or `timing-wire-rc`,
 # `rb::rc::save` keeps every scene's signal wire RC, `rb::rc::apply` replaces it
-# and `rb::rc::restore` puts it back after the last repair of the steps. `rb::rc::ideal` runs a hold repair
-# with it at zero. No setter invalidates parasitics: a net a repair changed keeps
-# the estimate it got until OpenROAD estimates it again. Clock wire RC is left
-# alone. OpenROAD reads back only the mean of the horizontal and vertical signal
-# RC, so `rb::rc::current` reads the horizontal one with the vertical one set to
-# zero.
+# and `rb::rc::restore` puts it back after the last repair of the steps. No
+# setter invalidates parasitics: a net a repair changed keeps the estimate it
+# got until OpenROAD estimates it again. Clock wire RC is left alone. OpenROAD
+# reads back only the mean of the horizontal and vertical signal RC, so
+# `rb::rc::current` reads the horizontal one with the vertical one set to zero.
 namespace eval rb::rc {
     variable saved {}
     # The arguments `set_signal` passes before the scene, once it has probed.
@@ -61,42 +60,6 @@ proc rb::rc::save {} {
 proc rb::rc::restore {} {
     variable saved
     put $saved
-}
-
-# Run `script`, a hold repair, with every scene's signal wire RC at zero, then
-# put the RC back. A hold buffer the repair tries and rolls back leaves its net
-# on an estimate in place of the extracted parasitics; with no wire that estimate
-# is never slower than the route, so an endpoint behind it cannot read as met
-# while it fails. Where the RC cannot be zeroed (an OpenROAD without scenes or
-# the `est::` setters, a session that sets signal wire RC per technology),
-# `script` runs at the RC the session has and the log says why.
-proc rb::rc::ideal {script} {
-    set why ""
-    if {![llength [info commands ::sta::scenes]]
-        || ![llength [info commands ::est::set_h_wire_signal_rc_cmd]]} {
-        set why "no sta::scenes or est:: wire RC commands"
-    } else {
-        set held [current]
-        set none {}
-        foreach entry $held {
-            lappend none [list [lindex $entry 0] 0 0 0 0]
-        }
-        put $none
-        foreach scene [sta::scenes] {
-            if {[est::wire_signal_resistance $scene] != 0
-                || [est::wire_signal_capacitance $scene] != 0} {
-                set why "the session sets signal wire RC per technology"
-            }
-        }
-    }
-    if {$why ne ""} {
-        puts "rb: $why; the hold repair estimates at the session's signal\
-            wire RC"
-    }
-    set code [catch {uplevel 1 $script} result options]
-    if {[info exists held]} { put $held }
-    if {$code == 0} { return $result }
-    return -options [dict incr options -level] $result
 }
 
 # Set every scene's signal wire RC to `spec`: {resistance R capacitance C} in

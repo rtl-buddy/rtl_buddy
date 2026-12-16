@@ -401,7 +401,7 @@ def test_a_post_route_round_repeats_its_setup_repair_and_then_repairs_hold():
         *repair.margins(2),
         1.0,
         None,
-        ideal_hold=True,
+        restore_hold=True,
         setup_calls=3,
         stage="post_route_repair",
         round_=2,
@@ -412,9 +412,12 @@ def test_a_post_route_round_repeats_its_setup_repair_and_then_repairs_hold():
         "rb::setup::repair {post_route_repair} {2} 3 40 {Post-route repair round 2: } "
         "{repair_timing -setup -setup_margin 40}"
     )
-    assert [line.split()[0] for line in lines[2:] if not line.startswith("puts")] == [
-        "rb::rc::ideal",
-        "repair_timing",
+    assert lines[2:] == [
+        'puts ">>> Post-route repair round 2: repair_timing -hold -hold_margin 10 '
+        "-setup_margin 40 (hold margin 0.01 ns, setup margin 0.04 ns in Liberty time "
+        'unit 1ps)"',
+        "rb::eco::hold::repair {post_route_repair} {2} 3 10 {Post-route repair round 2: } "
+        "{repair_timing -hold -hold_margin 10 -setup_margin 40}",
     ]
 
 
@@ -449,14 +452,11 @@ _ONE_CALL = {
     ),
     "post-route-eco": (
         _POST_ROUTE_SETUP
-        + 'puts ">>> Post-route repair round 2: repair_timing -hold -setup_margin 40 '
-        "(hold margin 0 ns, setup margin 0.04 ns in Liberty time unit 1ps, no signal "
-        'wire RC for the nets it changes)"\n'
-        "rb::rc::ideal { repair_timing -hold -setup_margin 40 }\n"
-        'puts ">>> Post-route repair round 2: repair_timing -hold -hold_margin 10 '
+        + 'puts ">>> Post-route repair round 2: repair_timing -hold -hold_margin 10 '
         "-setup_margin 40 (hold margin 0.01 ns, setup margin 0.04 ns in Liberty time "
         'unit 1ps)"\n'
-        "repair_timing -hold -hold_margin 10 -setup_margin 40\n"
+        "rb::eco::hold::repair {post_route_repair} {2} 3 10 {Post-route repair round 2: } "
+        "{repair_timing -hold -hold_margin 10 -setup_margin 40}\n"
     ),
     "post-route-full": (
         _POST_ROUTE_SETUP
@@ -516,7 +516,7 @@ def _one_call(case: str, tmp_path) -> str:
         1.0,
         None if eco else _legalize_tcl(""),
         None,
-        ideal_hold=eco,
+        restore_hold=eco,
         setup_calls=1,
         stage="post_route_repair",
         round_=2,
