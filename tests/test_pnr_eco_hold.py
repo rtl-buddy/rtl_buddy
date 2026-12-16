@@ -188,6 +188,25 @@ def test_a_session_without_corners_reads_the_spef_as_the_round_did():
     assert did["reads"] == [["r0.spef"]]
 
 
+def test_a_changed_net_the_timer_cannot_find_fails_the_restore():
+    out = _tcl_eval(
+        _STUBS
+        + files("rtl_buddy.pnr").joinpath("eco_hold.tcl").read_text()
+        + f"set ::nets {{{_NETS0}}}\nset ::insts {{{_INSTS0}}}\n"
+        + "rb::eco::hold::snapshot [list {} r0.spef]\n"
+        + f"set ::nets {{{_NETS1}}}\n"
+        + "proc sta::find_net {name} { expr {$name eq {n1} ? {NULL} : {sta_net:$name}} }\n"
+        + "set code [catch {rb::eco::hold::restore} message]\n"
+        + "set result [list $code [string map {{ } +} $message]]\n"
+    )
+    code, message = _tcl_list(out.rstrip("\n").rsplit("\n", 1)[-1])
+
+    assert code == "1"
+    assert message.replace("+", " ") == (
+        "rb::eco::hold::restore: the timer has no net n1, which the hold repair changed"
+    )
+
+
 def test_a_net_the_repair_removed_is_not_estimated():
     nets = "a {u0/Z r1/D out_o} c {r2/Q r3/D}"
     _lines, did = _hold([_step(nets, "u0 r1 r2 r3", "0.03", "0.02")])

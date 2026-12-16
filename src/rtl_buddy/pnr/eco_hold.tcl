@@ -90,9 +90,11 @@ proc rb::eco::hold::restore {} {
     }
     foreach name $changed {
         set net [sta::find_net $name]
-        if {$net ne "" && $net ne "NULL"} {
-            est::estimate_parasitic_net $net
+        if {$net eq "" || $net eq "NULL"} {
+            error "rb::eco::hold::restore: the timer has no net $name, which the\
+                hold repair changed"
         }
+        est::estimate_parasitic_net $net
     }
     return [llength $changed]
 }
